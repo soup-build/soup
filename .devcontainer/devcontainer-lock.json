@@ -1,24 +1,29 @@
 {
   "features": {
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {
+      "version": "1.0.5",
+      "resolved": "ghcr.io/anthropics/devcontainer-features/claude-code@sha256:cfc2e7d3e9fd3b9b01f8d5cb158508a884c8c0ede2e23ed10f32dea5d4ffe69a",
+      "integrity": "sha256:cfc2e7d3e9fd3b9b01f8d5cb158508a884c8c0ede2e23ed10f32dea5d4ffe69a"
+    },
     "ghcr.io/devcontainers/features/dotnet:2": {
       "version": "2.5.0",
       "resolved": "ghcr.io/devcontainers/features/dotnet@sha256:0fc16547ed4db6d7ff2a9f5981d2b93eb314e568affb9958029ad794f1f9a093",
       "integrity": "sha256:0fc16547ed4db6d7ff2a9f5981d2b93eb314e568affb9958029ad794f1f9a093"
     },
-    "gitea.mwasplund.com/mwasplund/devcontainers/mils:0": {
-      "version": "0.2.3",
-      "resolved": "gitea.mwasplund.com/mwasplund/devcontainers/mils@sha256:40b8d28351d0bb15b8ef7cfd823e9c165b2a8eba05df352c08b4a5a939a4a21a",
-      "integrity": "sha256:40b8d28351d0bb15b8ef7cfd823e9c165b2a8eba05df352c08b4a5a939a4a21a"
-    },
-    "gitea.mwasplund.com/mwasplund/devcontainers/neovim:0": {
+    "ghcr.io/mwasplund/devcontainers/claude-agent-acp:0": {
       "version": "0.1.0",
-      "resolved": "gitea.mwasplund.com/mwasplund/devcontainers/neovim@sha256:9d433c57d30f0f5f8709898c69b51c054995373fee48e9960fa26d81d80ee773",
-      "integrity": "sha256:9d433c57d30f0f5f8709898c69b51c054995373fee48e9960fa26d81d80ee773"
+      "resolved": "ghcr.io/mwasplund/devcontainers/claude-agent-acp@sha256:0113e17ff05bc15d96f1faa98d60470230765a9fc02367a70241e996413ee001",
+      "integrity": "sha256:0113e17ff05bc15d96f1faa98d60470230765a9fc02367a70241e996413ee001"
     },
-    "gitea.mwasplund.com/mwasplund/devcontainers/opencode:0": {
-      "version": "0.2.0",
-      "resolved": "gitea.mwasplund.com/mwasplund/devcontainers/opencode@sha256:0203c64dd48af5ab5c801f60201ee0e7f742849fcb22509230a2196716ee7f55",
-      "integrity": "sha256:0203c64dd48af5ab5c801f60201ee0e7f742849fcb22509230a2196716ee7f55"
+    "ghcr.io/mwasplund/devcontainers/neovim:0": {
+      "version": "0.1.1",
+      "resolved": "ghcr.io/mwasplund/devcontainers/neovim@sha256:c964f3ead23193420d7c7f6710b7049fffc09e10d8c2284dd80478c31cf6ed2c",
+      "integrity": "sha256:c964f3ead23193420d7c7f6710b7049fffc09e10d8c2284dd80478c31cf6ed2c"
+    },
+    "ghcr.io/mwasplund/devcontainers/opencode:0": {
+      "version": "0.4.1",
+      "resolved": "ghcr.io/mwasplund/devcontainers/opencode@sha256:c1fcc91c52afb55b21b9c7dae70e6c84b30a14b896e5e884f2630f0dde6508ca",
+      "integrity": "sha256:c1fcc91c52afb55b21b9c7dae70e6c84b30a14b896e5e884f2630f0dde6508ca"
     }
   }
 }
