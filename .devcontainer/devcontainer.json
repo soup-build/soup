@@ -1,25 +1,22 @@
 {
-    "name": "C++",
-    "build": {
-        "dockerfile": "Containerfile"
+  "name": "C++",
+  "build": {
+    "dockerfile": "Containerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/dotnet:2": {
+      "version": "10.0"
     },
-    "initializeCommand": "sh ${localWorkspaceFolder}/.devcontainer/opencode-extract-auth.sh ${localWorkspaceFolder}/.devcontainer/opencode-auth-seed.json",
-    "remoteEnv": {
-        "MILS_HOSTNAME": "soup"
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
+    "ghcr.io/mwasplund/devcontainers/claude-agent-acp:0": {
+      "version": "0.117.0"
     },
-    "features": {
-        "forgejo.mwasplund.com/mwasplund/devcontainers/mils:0": {
-            "version": "0.1.225"
-        },
-        "forgejo.mwasplund.com/mwasplund/devcontainers/neovim:0": {
-            "version": "0.12.5",
-            "gitConfig": "https://github.com/mwasplund/config-nvim.git"
-        },
-        "forgejo.mwasplund.com/mwasplund/devcontainers/opencode:0": {
-            "version": "2.1.4"
-        },
-        "ghcr.io/devcontainers/features/dotnet:2": {
-            "version": "10.0"
-        }
+    "ghcr.io/mwasplund/devcontainers/opencode:0": {
+      "version": "2.1.4"
+    },
+    "ghcr.io/mwasplund/devcontainers/neovim:0": {
+      "version": "0.12.6",
+      "gitConfig": "https://github.com/mwasplund/config-nvim.git"
     }
+  }
 }
