@@ -22,6 +22,17 @@ import :TreeView;
 import :ValueTreeConverter;
 
 namespace Soup::View {
+	std::string format_bool(bool value) {
+		return value ? "true" : "false";
+	}
+
+	std::string format_time(std::chrono::time_point<std::chrono::file_clock> time) {
+		auto sys_time =
+			std::chrono::clock_cast<std::chrono::system_clock>(time);
+		std::chrono::zoned_time local_time{std::chrono::current_zone(), sys_time};
+		return std::format("{:%Y-%m-%d %H:%M:%S}", local_time);
+	}
+
 	ftxui::Component LayoutOperations(
 		const Core::OperationGraph &graph,
 		std::optional<Core::OperationResults>& operationResults,
