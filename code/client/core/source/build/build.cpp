@@ -37,6 +37,7 @@ namespace Soup::Core::Build {
 			{"C", KnownLanguage("soup", "c")},
 			{"C++", KnownLanguage("soup", "cpp")},
 			{"C#", KnownLanguage("soup", "csharp")},
+			{"Go", KnownLanguage("soup", "go")},
 			{"Wren", KnownLanguage("soup", "wren")},
 		});
 
