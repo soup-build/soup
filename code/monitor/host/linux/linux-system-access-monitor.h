@@ -29,7 +29,8 @@ namespace Monitor::Linux {
 		// FileApi
 		void OnCreat(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileWrite(pathname, wasBlocked);
+			if (result != -1)
+				TouchFileWrite(pathname, wasBlocked);
 		}
 
 		void OnLink(
@@ -47,13 +48,15 @@ namespace Monitor::Linux {
 
 		void OnMkdir(std::string_view path, uint32_t mode, int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileWrite(path, wasBlocked);
+			if (result != -1)
+				TouchDirectoryWrite(path, wasBlocked);
 		}
 
 		void OnMkdirAt(
 			int32_t dirfd, std::string_view path, uint32_t mode, int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileWrite(path, wasBlocked);
+			if (result != -1)
+				TouchDirectoryWrite(path, wasBlocked);
 		}
 
 		void OnOpen(std::string_view path, int32_t oflag, int32_t result) override final {
@@ -66,7 +69,7 @@ namespace Monitor::Linux {
 			// TODO: Warn about RW
 
 			// Treat a RW that does not exist as a read only for now
-			if (isWriteOnly || (isReadWrite && exists)) {
+			if (exists && (isWriteOnly || isReadWrite)) {
 				TouchFileWrite(path, wasBlocked);
 			}
 
@@ -86,7 +89,7 @@ namespace Monitor::Linux {
 			// TODO: Warn about RW
 
 			// Treat a RW that does not exist as a read only for now
-			if (isWriteOnly || (isReadWrite && exists)) {
+			if (exists && (isWriteOnly || isReadWrite)) {
 				TouchFileWrite(pathname, wasBlocked);
 			}
 
@@ -106,7 +109,7 @@ namespace Monitor::Linux {
 			// TODO: Warn about RW
 
 			// Treat a RW that does not exist as a read only for now
-			if (isWriteOnly || (isReadWrite && exists)) {
+			if (exists && (isWriteOnly || isReadWrite)) {
 				TouchFileWrite(pathname, wasBlocked);
 			}
 
@@ -117,14 +120,17 @@ namespace Monitor::Linux {
 
 		void OnRemove(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileDelete(pathname, wasBlocked);
+			if (result != -1)
+				TouchFileDelete(pathname, wasBlocked);
 		}
 
 		void OnRename(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileDelete(oldpath, wasBlocked);
-			TouchFileWrite(newpath, wasBlocked);
+			if (result != -1) {
+				TouchFileDelete(oldpath, wasBlocked);
+				TouchFileWrite(newpath, wasBlocked);
+			}
 		}
 
 		void OnRenameAt(
@@ -134,8 +140,10 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileDelete(oldpath, wasBlocked);
-			TouchFileWrite(newpath, wasBlocked);
+			if (result != -1) {
+				TouchFileDelete(oldpath, wasBlocked);
+				TouchFileWrite(newpath, wasBlocked);
+			}
 		}
 
 		void OnRenameAt2(
@@ -145,18 +153,22 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileDelete(oldpath, wasBlocked);
-			TouchFileWrite(newpath, wasBlocked);
+			if (result != -1) {
+				TouchFileDelete(oldpath, wasBlocked);
+				TouchFileWrite(newpath, wasBlocked);
+			}
 		}
 
 		void OnRmdir(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileDelete(pathname, wasBlocked);
+			if (result != -1)
+				TouchFileDelete(pathname, wasBlocked);
 		}
 
 		void OnUnlink(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
-			TouchFileDelete(pathname, wasBlocked);
+			if (result != -1)
+				TouchFileDelete(pathname, wasBlocked);
 		}
 
 		// ProcessApi
@@ -209,12 +221,24 @@ namespace Monitor::Linux {
 			}
 		}
 
+		void TouchDirectoryWrite(std::string_view directory, bool wasBlocked) {
+			if (!IsSpecialFile(directory)) {
+				auto trimmed = std::string(TrimTrailingSeparator(directory));
+				if (trimmed != "/")
+					trimmed += "/";
+				_monitor->TouchFileWrite(Path::Parse(trimmed), wasBlocked);
+			}
+		}
+
 		void TouchFileDelete(std::wstring_view fileName, bool wasBlocked) {
 			TouchFileDelete(StringConverter::ToUTF8(fileName), wasBlocked);
 		}
 
 		void TouchFileDelete(std::string_view fileName, bool wasBlocked) {
-			_monitor->TouchFileDelete(Path::Parse(fileName), wasBlocked);
+			auto trimmed = std::string(TrimTrailingSeparator(fileName));
+			_monitor->TouchFileDelete(Path::Parse(trimmed), wasBlocked);
+			if (trimmed != "/")
+				_monitor->TouchFileDelete(Path::Parse(trimmed + "/"), wasBlocked);
 		}
 
 		void TouchFileDeleteOnClose(std::wstring_view fileName) {
@@ -227,7 +251,19 @@ namespace Monitor::Linux {
 
 		bool IsSpecialFile(std::string_view fileName) {
 			// Check if the file name is a special file
-			return fileName.starts_with("/proc/");
+			// Device and kernel file systems change on use and are never build inputs.
+			// An executable that was removed while running is reported with a suffix.
+			return fileName.starts_with("/proc/") || fileName.starts_with("/dev/") ||
+				fileName.starts_with("/sys/") || fileName.ends_with(" (deleted)");
+		}
+
+		/// <summary>
+		/// Remove any trailing separator from a path
+		/// </summary>
+		static std::string_view TrimTrailingSeparator(std::string_view fileName) {
+			while (fileName.size() > 1 && fileName.ends_with('/'))
+				fileName.remove_suffix(1);
+			return fileName;
 		}
 
 		void SearchPath(std::wstring_view path, std::wstring_view filename) {
