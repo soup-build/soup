@@ -4,17 +4,9 @@
 
 #pragma once
 #include "ilinux-system-monitor.h"
+#include "tracee-gone-exception.h"
 
 namespace Monitor::Linux {
-	/// <summary>
-	/// The traced task was killed between its stop and our attempt to read its state
-	/// </summary>
-	class TraceeGoneException : public std::runtime_error {
-	public:
-		TraceeGoneException() : std::runtime_error("The traced task is gone") {
-		}
-	};
-
 	struct SysCallStatus {
 		long Command;
 		long Return;
