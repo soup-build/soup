@@ -270,6 +270,8 @@ namespace Monitor::Linux {
 						throw std::runtime_error("seccomp_rule_add failed");
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlink), 0) < 0)
 						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlinkat), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(mkdir), 0) < 0)
 						throw std::runtime_error("seccomp_rule_add failed");
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(mkdirat), 0) < 0)
@@ -585,6 +587,7 @@ namespace Monitor::Linux {
 									}
 
 									FindProcess(activeProcesses, currentProcessId).InSystemCall = false;
+									m_eventListener.ProcessExec(currentProcessId);
 									break;
 								}
 								case PTRACE_EVENT_EXIT: {

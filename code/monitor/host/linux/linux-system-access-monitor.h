@@ -179,6 +179,9 @@ namespace Monitor::Linux {
 		}
 
 		void OnExecve(std::string_view file, int32_t result) override final {
+			bool wasBlocked = false;
+			bool exists = result != -1;
+			TouchFileRead(file, exists, wasBlocked);
 		}
 
 		void OnExecveAt(std::string_view file, int32_t result) override final {
