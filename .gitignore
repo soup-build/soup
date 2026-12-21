@@ -3,10 +3,12 @@
 
 # VSCode
 .vscode/settings.json
+*.lscache
 
 # clangd
 .cache/
 compile_commands.json
+build_database.json
 
 # Soup
 /out/

@@ -32,10 +32,8 @@ import :Value;
 using namespace Opal;
 using namespace Soup::SML;
 
-namespace Soup::Core::Build
-{
-	struct PackageLockState
-	{
+namespace Soup::Core::Build {
+	struct PackageLockState {
 		bool HasPackageLock;
 		Path RootDirectory;
 		PackageClosure Closure;
@@ -47,11 +45,11 @@ namespace Soup::Core::Build
 
 	/// <summary>
 	/// The build load engine that loads the package build graph.
-	/// It is responsible for loading up the entire closure and validating build state to
-	/// create a package graph that can be evaluated by the build runner.
+	/// It is responsible for loading up the entire closure and validating build
+	/// state to create a package graph that can be evaluated by the build
+	/// runner.
 	/// </summary>
-	export class BuildLoadEngine
-	{
+	export class BuildLoadEngine {
 	private:
 		const int _packageLockVersion = 6;
 		const std::string _wrenLanguage = "Wren";
@@ -59,21 +57,21 @@ namespace Soup::Core::Build
 		const std::string _dependencyTypeTool = "Tool";
 
 		// Built ins
-		const std::map<std::string, KnownLanguage>& _knownLanguageLookup;
+		const std::map<std::string, KnownLanguage> &_knownLanguageLookup;
 
 		// Location Manager
-		RecipeBuildLocationManager& _locationManager;
+		RecipeBuildLocationManager &_locationManager;
 
 		// Arguments
-		const ValueTable& _targetBuildGlobalParameters;
+		const ValueTable &_targetBuildGlobalParameters;
 
 		// System Parameters
 		Path _userDataPath;
-		const ValueTable& _hostBuildGlobalParameters;
+		const ValueTable &_hostBuildGlobalParameters;
 		std::string_view _hostPlatform;
 
 		// Shared Runtime State
-		RecipeCache& _recipeCache;
+		RecipeCache &_recipeCache;
 		std::map<std::string, PackageLockState> _knownPackageLocks;
 
 		int _uniquePackageId;
@@ -88,46 +86,45 @@ namespace Soup::Core::Build
 
 	public:
 		/// <summary>
-		/// Initializes a new instance of the <see cref="BuildLoadEngine"/> class.
+		/// Initializes a new instance of the <see cref="BuildLoadEngine"/>
+		/// class.
 		/// </summary>
 		BuildLoadEngine(
-			const std::map<std::string, KnownLanguage>& knownLanguageLookup,
-			RecipeBuildLocationManager& locationManager,
-			const ValueTable& targetBuildGlobalParameters,
-			const ValueTable& hostBuildGlobalParameters,
+			const std::map<std::string, KnownLanguage> &knownLanguageLookup,
+			RecipeBuildLocationManager &locationManager,
+			const ValueTable &targetBuildGlobalParameters,
+			const ValueTable &hostBuildGlobalParameters,
 			std::string_view hostPlatform,
 			Path userDataPath,
-			RecipeCache& recipeCache) :
-			_knownLanguageLookup(knownLanguageLookup),
-			_locationManager(locationManager),
-			_targetBuildGlobalParameters(targetBuildGlobalParameters),
-			_hostBuildGlobalParameters(hostBuildGlobalParameters),
-			_hostPlatform(hostPlatform),
-			_userDataPath(std::move(userDataPath)),
-			_recipeCache(recipeCache),
-			_knownPackageLocks(),
-			_packageGraphLookup(),
-			_packageLookup(),
-			_knownSubGraphSet()
-		{
+			RecipeCache &recipeCache)
+			: _knownLanguageLookup(knownLanguageLookup),
+			  _locationManager(locationManager),
+			  _targetBuildGlobalParameters(targetBuildGlobalParameters),
+			  _hostBuildGlobalParameters(hostBuildGlobalParameters),
+			  _hostPlatform(hostPlatform),
+			  _userDataPath(std::move(userDataPath)),
+			  _recipeCache(recipeCache),
+			  _knownPackageLocks(),
+			  _packageGraphLookup(),
+			  _packageLookup(),
+			  _knownSubGraphSet() {
 		}
 
 		/// <summary>
-		/// Load the package lock and using it recursively load up all packages that are a part of the build closure
-		/// Validates that there are no circular dependencies and all required packages are available
+		/// Load the package lock and using it recursively load up all packages
+		/// that are a part of the build closure Validates that there are no
+		/// circular dependencies and all required packages are available
 		/// </summary>
-		PackageProvider Load(const Path& projectRoot, std::optional<std::string> owner)
-		{
+		PackageProvider Load(const Path &projectRoot, std::optional<std::string> owner) {
 			// Load the package lock from project folder
-			const auto& packageLockState = LoadPackageLock(projectRoot);
+			const auto &packageLockState = LoadPackageLock(projectRoot);
 
 			// There is no parent, create empty state
 			auto parentPackageLockState = PackageLockState();
 
 			auto recipePath = projectRoot + Build::Constants::RecipeFileName();
-			const Recipe* recipe;
-			if (!_recipeCache.TryGetOrLoadRecipe(recipePath, recipe))
-			{
+			const Recipe *recipe;
+			if (!_recipeCache.TryGetOrLoadRecipe(recipePath, recipe)) {
 				Log::Error("The target Recipe does not exist: {}", recipePath.ToString());
 				Log::HighPriority("Make sure the path is correct and try again");
 
@@ -148,9 +145,7 @@ namespace Soup::Core::Build
 
 			// Build up the unique identifier
 			auto packageIdentifier = PackageIdentifier(
-				recipe->GetLanguage().GetName(),
-				std::move(owner),
-				recipe->GetName());
+				recipe->GetLanguage().GetName(), std::move(owner), recipe->GetName());
 
 			auto parentRuntimeSet = std::set<PackageName>();
 			auto parentBuildSet = std::set<PackageReference>();
@@ -170,8 +165,10 @@ namespace Soup::Core::Build
 				parentPackageLockState,
 				toolDependencyProjects);
 
-			for (auto& toolDependency : toolDependencyProjects)
-				Log::Warning("Top Level Tool Dependency discarded: {}", toolDependency.OriginalReference.ToString());
+			for (auto &toolDependency : toolDependencyProjects)
+				Log::Warning(
+					"Top Level Tool Dependency discarded: {}",
+					toolDependency.OriginalReference.ToString());
 
 			auto packageTargetDirectories = LoadTargetDirectories();
 
@@ -183,17 +180,13 @@ namespace Soup::Core::Build
 		}
 
 	private:
-		PackageTargetDirectories LoadTargetDirectories()
-		{
+		PackageTargetDirectories LoadTargetDirectories() {
 			auto result = PackageTargetDirectories();
 
-			for (const auto& [_, graph] : _packageGraphLookup)
-			{
+			for (const auto &[_, graph] : _packageGraphLookup) {
 				auto packageTargetDirectories = std::map<PackageId, Path>();
 				LoadTargetDirectories(
-					packageTargetDirectories,
-					graph.GlobalParameters,
-					graph.RootPackageId);
+					packageTargetDirectories, graph.GlobalParameters, graph.RootPackageId);
 
 				result.emplace(graph.Id, std::move(packageTargetDirectories));
 			}
@@ -202,30 +195,26 @@ namespace Soup::Core::Build
 		}
 
 		void LoadTargetDirectories(
-			std::map<PackageId, Path>& targetDirectories,
-			const ValueTable& globalParameters,
-			const PackageId packageId)
-		{
+			std::map<PackageId, Path> &targetDirectories,
+			const ValueTable &globalParameters,
+			const PackageId packageId) {
 			auto findPackageInfo = _packageLookup.find(packageId);
-			if (findPackageInfo != _packageLookup.end())
-			{
-				const auto& packageInfo = findPackageInfo->second;
+			if (findPackageInfo != _packageLookup.end()) {
+				const auto &packageInfo = findPackageInfo->second;
 				Path targetDirectory;
-				if (packageInfo.IsPrebuilt())
-				{
+				if (packageInfo.IsPrebuilt()) {
 					// Use the prebuilt version in the artifact store
 					auto packageStore = _userDataPath + Path("./artifacts/");
-					targetDirectory = packageStore +
-						Path(std::format(
-							"./{}/{}/{}/{}/{}/",
-							packageInfo.Recipe->GetLanguage().GetName(),
-							packageInfo.Name.GetOwner(),
-							packageInfo.Name.GetName(),
-							packageInfo.Recipe->GetVersion().ToString(),
-							packageInfo.ArtifactDigest.value().GetHash()));
-				}
-				else
-				{
+					targetDirectory =
+						packageStore + Path(
+										   std::format(
+											   "./{}/{}/{}/{}/{}/",
+											   packageInfo.Recipe->GetLanguage().GetName(),
+											   packageInfo.Name.GetOwner(),
+											   packageInfo.Name.GetName(),
+											   packageInfo.Recipe->GetVersion().ToString(),
+											   packageInfo.ArtifactDigest.value().GetHash()));
+				} else {
 					targetDirectory = _locationManager.GetOutputDirectory(
 						packageInfo.Name,
 						packageInfo.PackageRoot,
@@ -236,66 +225,50 @@ namespace Soup::Core::Build
 
 				targetDirectories.emplace(packageInfo.Id, std::move(targetDirectory));
 
-				for (const auto& [dependencyType, dependencies] : packageInfo.Dependencies)
-				{
-					for (const auto& dependency : dependencies)
-					{
-						if (!dependency.IsSubGraph)
-						{
+				for (const auto &[dependencyType, dependencies] : packageInfo.Dependencies) {
+					for (const auto &dependency : dependencies) {
+						if (!dependency.IsSubGraph) {
 							LoadTargetDirectories(
-								targetDirectories,
-								globalParameters,
-								dependency.PackageId);
+								targetDirectories, globalParameters, dependency.PackageId);
 						}
 					}
 				}
-			}
-			else
-			{
+			} else {
 				throw std::runtime_error(
 					std::format("packageId [{}] not found in lookup", packageId));
 			}
 		}
 
-		const PackageLockState& LoadPackageLock(const Path& projectRoot)
-		{
+		const PackageLockState &LoadPackageLock(const Path &projectRoot) {
 			auto packageLockPath = projectRoot + Build::Constants::PackageLockFileName();
 
-			// Check if the package lock has already been processed from another graph
+			// Check if the package lock has already been processed from another
+			// graph
 			auto findKnownPackageLock = _knownPackageLocks.find(packageLockPath.ToString());
-			if (findKnownPackageLock != _knownPackageLocks.end())
-			{
+			if (findKnownPackageLock != _knownPackageLocks.end()) {
 				Log::Diag("Package Lock already loaded: {}", packageLockPath.ToString());
 				return findKnownPackageLock->second;
-			}
-			else
-			{
+			} else {
 				// Load the package lock if present
 				auto packageLockState = PackageLockState();
 				packageLockState.HasPackageLock = false;
 				PackageLock packageLock = {};
-				if (PackageLockExtensions::TryLoadFromFile(packageLockPath, packageLock))
-				{
+				if (PackageLockExtensions::TryLoadFromFile(packageLockPath, packageLock)) {
 					Log::Info("Package lock loaded");
-					if (packageLock.GetVersion() == _packageLockVersion)
-					{
+					if (packageLock.GetVersion() == _packageLockVersion) {
 						packageLockState.RootDirectory = projectRoot;
 						packageLockState.Closure = packageLock.GetClosure();
 						packageLockState.Builds = packageLock.GetBuildSets(_hostPlatform);
 						packageLockState.Tools = packageLock.GetToolSets(_hostPlatform);
 						packageLockState.HasPackageLock = true;
-					}
-					else
-					{
+					} else {
 						Log::Error("Package lock version is out of date");
 						Log::HighPriority("Run `restore` and try again");
 
 						// Nothing we can do, exit
 						throw HandledException(91781861);
 					}
-				}
-				else
-				{
+				} else {
 					Log::Error("Missing or invalid package lock {}", packageLockPath.ToString());
 					Log::HighPriority("Run `restore` and try again");
 
@@ -305,26 +278,22 @@ namespace Soup::Core::Build
 
 				// Save the package lock
 				auto result = _knownPackageLocks.emplace(
-					packageLockPath.ToString(),
-					std::move(packageLockState));
+					packageLockPath.ToString(), std::move(packageLockState));
 
 				return result.first->second;
 			}
 		}
 
 		std::pair<std::string, std::string> GetPackageSubGraphsClosure(
-			const PackageIdentifier& packageIdentifier,
-			const PackageLockState& packageLockState) const
-		{
-			if (!packageLockState.HasPackageLock)
-			{
+			const PackageIdentifier &packageIdentifier,
+			const PackageLockState &packageLockState) const {
+			if (!packageLockState.HasPackageLock) {
 				return std::make_pair("", "");
 			}
 
 			// Find the package version in the lock
 			auto findPackageLock = packageLockState.Closure.find(packageIdentifier.GetLanguage());
-			if (findPackageLock == packageLockState.Closure.end())
-			{
+			if (findPackageLock == packageLockState.Closure.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Language [{}] not found in lock [{}]",
@@ -333,8 +302,7 @@ namespace Soup::Core::Build
 			}
 
 			auto packageVersion = findPackageLock->second.find(packageIdentifier.GetPackageName());
-			if (packageVersion == findPackageLock->second.end())
-			{
+			if (packageVersion == findPackageLock->second.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Package [{}] not found in lock [{}]",
@@ -342,84 +310,69 @@ namespace Soup::Core::Build
 						packageLockState.RootDirectory.ToString()));
 			}
 
-			auto& packageBuild = packageVersion->second.Build;
-			auto& packageTool = packageVersion->second.Tool;
+			auto &packageBuild = packageVersion->second.Build;
+			auto &packageTool = packageVersion->second.Tool;
 
 			return std::make_pair(packageBuild, packageTool);
 		}
 
 		Path GetPackageReferencePath(
-			const PackageReference& activeReference,
-			const PackageLockState& packageLockState) const
-		{
+			const PackageReference &activeReference,
+			const PackageLockState &packageLockState) const {
 			Path packagePath;
-			if (activeReference.IsLocal())
-			{
+			if (activeReference.IsLocal()) {
 				// Use local reference relative to lock directory
 				packagePath = activeReference.GetPath();
-				if (!packagePath.HasRoot())
-				{
+				if (!packagePath.HasRoot()) {
 					packagePath = packageLockState.RootDirectory + packagePath;
 				}
-			}
-			else
-			{
+			} else {
 				// Build the global store location path
 				auto packageStore = _userDataPath + Path("./packages/");
-				auto& languageName = activeReference.GetLanguage();
+				auto &languageName = activeReference.GetLanguage();
 				auto activeVersionString = activeReference.GetVersion().ToString();
-				packagePath = packageStore +
-					Path(
-						std::format(
-							"./{}/{}/{}/{}/",
-							languageName,
-							activeReference.GetOwner(),
-							activeReference.GetName(),
-							activeVersionString));
+				packagePath = packageStore + Path(
+												 std::format(
+													 "./{}/{}/{}/{}/",
+													 languageName,
+													 activeReference.GetOwner(),
+													 activeReference.GetName(),
+													 activeVersionString));
 			}
 
 			return packagePath;
 		}
 
 		Path GetPackageLockPath(
-			const PackageReference& originalReference,
-			const PackageReference& activeReference,
-			const Path& workingDirectory,
-			const PackageLockState& packageLockState) const
-		{
+			const PackageReference &originalReference,
+			const PackageReference &activeReference,
+			const Path &workingDirectory,
+			const PackageLockState &packageLockState) const {
 			Path packagePath;
-			if (originalReference.IsLocal())
-			{
+			if (originalReference.IsLocal()) {
 				// Use local reference relative to package directory
 				packagePath = originalReference.GetPath();
-				if (!packagePath.HasRoot())
-				{
+				if (!packagePath.HasRoot()) {
 					packagePath = workingDirectory + packagePath;
 				}
-			}
-			else
-			{
-				if (activeReference.IsLocal())
-				{
+			} else {
+				if (activeReference.IsLocal()) {
 					// Use local reference relative to lock directory
 					packagePath = activeReference.GetPath();
-					if (!packagePath.HasRoot())
-					{
+					if (!packagePath.HasRoot()) {
 						packagePath = packageLockState.RootDirectory + packagePath;
 					}
-				}
-				else
-				{
+				} else {
 					// Build the global store location path
 					auto packageStore = _userDataPath + Path("./locks/");
-					auto& languageName = activeReference.GetLanguage();
-					packagePath = packageStore +
-						Path(std::format(
-							"./{}/{}/{}/{}/",
-							languageName,
-							activeReference.GetOwner(),
-							activeReference.GetName(),
-							activeReference.GetVersion().ToString()));
+					auto &languageName = activeReference.GetLanguage();
+					packagePath = packageStore + Path(
+													 std::format(
+														 "./{}/{}/{}/{}/",
+														 languageName,
+														 activeReference.GetOwner(),
+														 activeReference.GetName(),
+														 activeReference.GetVersion().ToString()));
 				}
 			}
 
@@ -427,18 +380,14 @@ namespace Soup::Core::Build
 		}
 
 		PackageReference GetActivePackageReference(
-			const PackageIdentifier& identifier,
-			const PackageLockState& packageLockState) const
-		{
-			if (!packageLockState.HasPackageLock)
-			{
+			const PackageIdentifier &identifier, const PackageLockState &packageLockState) const {
+			if (!packageLockState.HasPackageLock) {
 				throw std::runtime_error("Package locks are currently required.");
 			}
 
 			// Find the package version in the lock
 			auto findPackageLock = packageLockState.Closure.find(identifier.GetLanguage());
-			if (findPackageLock == packageLockState.Closure.end())
-			{
+			if (findPackageLock == packageLockState.Closure.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Language [{}] not found in lock [{}]",
@@ -447,8 +396,7 @@ namespace Soup::Core::Build
 			}
 
 			auto findPackageVersion = findPackageLock->second.find(identifier.GetPackageName());
-			if (findPackageVersion == findPackageLock->second.end())
-			{
+			if (findPackageVersion == findPackageLock->second.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Package [{}] not found in lock [{}]",
@@ -456,32 +404,29 @@ namespace Soup::Core::Build
 						packageLockState.RootDirectory.ToString()));
 			}
 
-			auto& lockReference = findPackageVersion->second.Reference;
-			if (lockReference.IsLocal())
-			{
+			auto &lockReference = findPackageVersion->second.Reference;
+			if (lockReference.IsLocal()) {
 				return lockReference;
-			}
-			else
-			{
+			} else {
 				return PackageReference(
-					identifier.GetLanguage(), lockReference.GetOwner(), lockReference.GetName(), lockReference.GetVersion());
+					identifier.GetLanguage(),
+					lockReference.GetOwner(),
+					lockReference.GetName(),
+					lockReference.GetVersion());
 			}
 		}
 
 		PackageWithArtifactReference GetActiveBuildPackageReference(
-			const PackageIdentifier& identifier,
-			const std::string& closureName,
-			const PackageLockState& packageLockState) const
-		{
-			if (!packageLockState.HasPackageLock)
-			{
+			const PackageIdentifier &identifier,
+			const std::string &closureName,
+			const PackageLockState &packageLockState) const {
+			if (!packageLockState.HasPackageLock) {
 				throw std::runtime_error("Package locks are currently required.");
 			}
 
 			// Find the required closure
 			auto findClosure = packageLockState.Builds.find(closureName);
-			if (findClosure == packageLockState.Builds.end())
-			{
+			if (findClosure == packageLockState.Builds.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Build closure [{}] not found in lock [{}]",
@@ -491,8 +436,7 @@ namespace Soup::Core::Build
 
 			// Find the package version in the lock
 			auto findPackageLock = findClosure->second.find(identifier.GetLanguage());
-			if (findPackageLock == findClosure->second.end())
-			{
+			if (findPackageLock == findClosure->second.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Language [{}] [{}] not found in lock [{}]",
@@ -502,8 +446,7 @@ namespace Soup::Core::Build
 			}
 
 			auto findPackageVersion = findPackageLock->second.find(identifier.GetPackageName());
-			if (findPackageVersion == findPackageLock->second.end())
-			{
+			if (findPackageVersion == findPackageLock->second.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Package [{}] [{}] not found in lock [{}]",
@@ -512,33 +455,31 @@ namespace Soup::Core::Build
 						packageLockState.RootDirectory.ToString()));
 			}
 
-			auto& lockReference = findPackageVersion->second;
-			if (lockReference.GetPackage().IsLocal())
-			{
+			auto &lockReference = findPackageVersion->second;
+			if (lockReference.GetPackage().IsLocal()) {
 				return lockReference;
-			}
-			else
-			{
+			} else {
 				return PackageWithArtifactReference(
-					PackageReference(identifier.GetLanguage(), lockReference.GetPackage().GetOwner(), lockReference.GetPackage().GetName(), lockReference.GetPackage().GetVersion()),
+					PackageReference(
+						identifier.GetLanguage(),
+						lockReference.GetPackage().GetOwner(),
+						lockReference.GetPackage().GetName(),
+						lockReference.GetPackage().GetVersion()),
 					lockReference.GetArtifactDigestValue());
 			}
 		}
 
 		PackageWithArtifactReference GetActiveToolPackageReference(
-			const PackageIdentifier& identifier,
-			const std::string& closureName,
-			const PackageLockState& packageLockState) const
-		{
-			if (!packageLockState.HasPackageLock)
-			{
+			const PackageIdentifier &identifier,
+			const std::string &closureName,
+			const PackageLockState &packageLockState) const {
+			if (!packageLockState.HasPackageLock) {
 				throw std::runtime_error("Package locks are currently required.");
 			}
 
 			// Find the required closure
 			auto findClosure = packageLockState.Tools.find(closureName);
-			if (findClosure == packageLockState.Tools.end())
-			{
+			if (findClosure == packageLockState.Tools.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Build closure [{}] not found in lock [{}]",
@@ -548,8 +489,7 @@ namespace Soup::Core::Build
 
 			// Find the package version in the lock
 			auto findPackageLock = findClosure->second.find(identifier.GetLanguage());
-			if (findPackageLock == findClosure->second.end())
-			{
+			if (findPackageLock == findClosure->second.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Language [{}] [{}] not found in lock [{}]",
@@ -559,8 +499,7 @@ namespace Soup::Core::Build
 			}
 
 			auto findPackageVersion = findPackageLock->second.find(identifier.GetPackageName());
-			if (findPackageVersion == findPackageLock->second.end())
-			{
+			if (findPackageVersion == findPackageLock->second.end()) {
 				throw std::runtime_error(
 					std::format(
 						"Package [{}] [{}] not found in lock [{}]",
@@ -569,56 +508,53 @@ namespace Soup::Core::Build
 						packageLockState.RootDirectory.ToString()));
 			}
 
-			auto& lockReference = findPackageVersion->second;
-			if (lockReference.GetPackage().IsLocal())
-			{
+			auto &lockReference = findPackageVersion->second;
+			if (lockReference.GetPackage().IsLocal()) {
 				return lockReference;
-			}
-			else
-			{
+			} else {
 				return PackageWithArtifactReference(
-					PackageReference(identifier.GetLanguage(), lockReference.GetPackage().GetOwner(), lockReference.GetPackage().GetName(), lockReference.GetPackage().GetVersion()),
+					PackageReference(
+						identifier.GetLanguage(),
+						lockReference.GetPackage().GetOwner(),
+						lockReference.GetPackage().GetName(),
+						lockReference.GetPackage().GetVersion()),
 					lockReference.GetArtifactDigestValue());
 			}
 		}
 
 		void LoadClosure(
-			const std::optional<std::string>& buildToolClosureName,
-			const PackageIdentifier& packageIdentifier,
-			const Recipe& recipe,
-			const Path& projectRoot,
+			const std::optional<std::string> &buildToolClosureName,
+			const PackageIdentifier &packageIdentifier,
+			const Recipe &recipe,
+			const Path &projectRoot,
 			PackageId packageId,
-			const std::set<PackageName>& parentRuntimeSet,
-			const std::set<PackageReference>& parentBuildSet,
-			KnownPackageMap& knownPackageSet,
-			const PackageLockState& packageLockState,
-			const PackageLockState& parentPackageLockState,
-			std::vector<PackageChildInfo>& toolDependencies)
-		{
-			// Add current package to the parent set when building child dependencies
+			const std::set<PackageName> &parentRuntimeSet,
+			const std::set<PackageReference> &parentBuildSet,
+			KnownPackageMap &knownPackageSet,
+			const PackageLockState &packageLockState,
+			const PackageLockState &parentPackageLockState,
+			std::vector<PackageChildInfo> &toolDependencies) {
+			// Add current package to the parent set when building child
+			// dependencies
 			auto activeParentRuntimeSet = parentRuntimeSet;
 			activeParentRuntimeSet.insert(packageIdentifier.GetPackageName());
 
 			// Keep track of the packages we have already seen
-			auto insertKnown = knownPackageSet.emplace(
-				packageIdentifier,
-				std::make_pair(packageId, projectRoot));
+			auto insertKnown =
+				knownPackageSet.emplace(packageIdentifier, std::make_pair(packageId, projectRoot));
 
 			// Same language as parent is implied
 			if (!recipe.HasLanguage())
 				throw std::runtime_error("Recipe does not have a language reference.");
 
 			// Get the current package build closure
-			auto [buildClosureName, toolClosureName] = GetPackageSubGraphsClosure(
-				packageIdentifier,
-				packageLockState);
+			auto [buildClosureName, toolClosureName] =
+				GetPackageSubGraphsClosure(packageIdentifier, packageLockState);
 
 			auto dependencyProjects = std::map<std::string, std::vector<PackageChildInfo>>();
 			auto buildDependencyToolDependencies = std::vector<PackageChildInfo>();
-			for (auto dependencyType : recipe.GetDependencyTypes())
-			{
-				if (dependencyType == _dependencyTypeBuild)
-				{
+			for (auto dependencyType : recipe.GetDependencyTypes()) {
+				if (dependencyType == _dependencyTypeBuild) {
 					auto [buildDependencies, buildToolDependencies] = LoadBuildDependencies(
 						packageIdentifier,
 						recipe,
@@ -629,11 +565,8 @@ namespace Soup::Core::Build
 						packageLockState);
 					dependencyProjects.emplace(_dependencyTypeBuild, std::move(buildDependencies));
 					buildDependencyToolDependencies = std::move(buildToolDependencies);
-				}
-				else if (dependencyType == _dependencyTypeTool)
-				{
-					if (buildToolClosureName.has_value())
-					{
+				} else if (dependencyType == _dependencyTypeTool) {
+					if (buildToolClosureName.has_value()) {
 						toolDependencies = LoadToolDependencies(
 							packageIdentifier,
 							recipe,
@@ -642,14 +575,12 @@ namespace Soup::Core::Build
 							parentBuildSet,
 							packageLockState,
 							parentPackageLockState);
+					} else {
+						Log::Diag(
+							"Skipping tool dependencies outside direct "
+							"dependencies of a Build dependency");
 					}
-					else
-					{
-						Log::Diag("Skipping tool dependencies outside direct dependencies of a Build dependency");
-					}
-				}
-				else
-				{
+				} else {
 					auto dependencyTypeProjects = LoadRuntimeDependencies(
 						packageIdentifier,
 						recipe,
@@ -682,10 +613,11 @@ namespace Soup::Core::Build
 			dependencyProjects[_dependencyTypeBuild].push_back(
 				std::move(languageExtensionPackageChildInfo));
 
-			// Tool dependencies for build dependencies are implicit dependencies for the project itself
-			if (!buildDependencyToolDependencies.empty())
-			{
-				dependencyProjects.emplace(_dependencyTypeTool, std::move(buildDependencyToolDependencies));
+			// Tool dependencies for build dependencies are implicit
+			// dependencies for the project itself
+			if (!buildDependencyToolDependencies.empty()) {
+				dependencyProjects.emplace(
+					_dependencyTypeTool, std::move(buildDependencyToolDependencies));
 			}
 
 			// Save the package info
@@ -701,19 +633,17 @@ namespace Soup::Core::Build
 		}
 
 		std::vector<PackageChildInfo> LoadRuntimeDependencies(
-			const PackageIdentifier& packageIdentifier,
-			const Recipe& recipe,
-			const Path& projectRoot,
-			const std::string& dependencyType,
-			const std::set<PackageName>& parentRuntimeSet,
-			const std::set<PackageReference>& parentBuildSet,
-			KnownPackageMap& knownPackageSet,
-			const PackageLockState& packageLockState,
-			const PackageLockState& parentPackageLockState)
-		{
+			const PackageIdentifier &packageIdentifier,
+			const Recipe &recipe,
+			const Path &projectRoot,
+			const std::string &dependencyType,
+			const std::set<PackageName> &parentRuntimeSet,
+			const std::set<PackageReference> &parentBuildSet,
+			KnownPackageMap &knownPackageSet,
+			const PackageLockState &packageLockState,
+			const PackageLockState &parentPackageLockState) {
 			auto dependencyTypeProjects = std::vector<PackageChildInfo>();
-			for (auto dependency : recipe.GetNamedDependencies(dependencyType))
-			{
+			for (auto dependency : recipe.GetNamedDependencies(dependencyType)) {
 				auto dependencyInfo = LoadRuntimeDependency(
 					packageIdentifier,
 					dependency,
@@ -724,40 +654,36 @@ namespace Soup::Core::Build
 					packageLockState,
 					parentPackageLockState);
 
-				dependencyTypeProjects.push_back(
-					std::move(dependencyInfo));
+				dependencyTypeProjects.push_back(std::move(dependencyInfo));
 			}
 
 			return dependencyTypeProjects;
 		}
 
 		PackageChildInfo LoadRuntimeDependency(
-			const PackageIdentifier& parentIdentifier,
-			const PackageReference& originalReference,
-			const Path& projectRoot,
-			const std::set<PackageName>& parentRuntimeSet,
-			const std::set<PackageReference>& parentBuildSet,
-			KnownPackageMap& knownPackageSet,
-			const PackageLockState& packageLockState,
-			const PackageLockState& parentPackageLockState)
-		{
-			const Recipe* dependencyRecipe;
+			const PackageIdentifier &parentIdentifier,
+			const PackageReference &originalReference,
+			const Path &projectRoot,
+			const std::set<PackageName> &parentRuntimeSet,
+			const std::set<PackageReference> &parentBuildSet,
+			KnownPackageMap &knownPackageSet,
+			const PackageLockState &packageLockState,
+			const PackageLockState &parentPackageLockState) {
+			const Recipe *dependencyRecipe;
 			Path dependencyProjectRoot;
 			PackageIdentifier dependencyIdentifier;
 			PackageReference activeReference;
-			if (originalReference.IsLocal())
-			{
+			if (originalReference.IsLocal()) {
 				// Use local reference relative to package directory
 				dependencyProjectRoot = originalReference.GetPath();
-				if (!dependencyProjectRoot.HasRoot())
-				{
+				if (!dependencyProjectRoot.HasRoot()) {
 					dependencyProjectRoot = projectRoot + dependencyProjectRoot;
 				}
 
 				auto packageRecipePath = dependencyProjectRoot + Build::Constants::RecipeFileName();
-				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe))
-				{
-					Log::Error("The dependency Recipe does not exist: {}", packageRecipePath.ToString());
+				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe)) {
+					Log::Error(
+						"The dependency Recipe does not exist: {}", packageRecipePath.ToString());
 					Log::HighPriority("Make sure the path is correct and try again");
 
 					// Nothing we can do, exit
@@ -772,37 +698,28 @@ namespace Soup::Core::Build
 
 				// Use the original reference unchanged
 				activeReference = originalReference;
-			}
-			else
-			{
+			} else {
 				// Resolve the actual package language
 				std::string language;
-				if (originalReference.HasLanguage())
-				{
+				if (originalReference.HasLanguage()) {
 					language = originalReference.GetLanguage();
-				}
-				else
-				{
+				} else {
 					// Use the parent recipe language as the implicit language
 					language = parentIdentifier.GetLanguage();
 				}
 
 				// Resolve the owner
 				std::optional<std::string> owner = std::nullopt;
-				if (originalReference.HasOwner())
-				{
+				if (originalReference.HasOwner()) {
 					owner = originalReference.GetOwner();
-				}
-				else
-				{
-					if (parentIdentifier.HasOwner())
-					{
+				} else {
+					if (parentIdentifier.HasOwner()) {
 						// Use the parent recipe owner as the implicit owner
 						owner = parentIdentifier.GetOwner();
-					}
-					else
-					{
-						Log::Error("Implicit owner not allowed on local packages: {}", parentIdentifier.ToString());
+					} else {
+						Log::Error(
+							"Implicit owner not allowed on local packages: {}",
+							parentIdentifier.ToString());
 
 						// Nothing we can do, exit
 						throw HandledException(9571836);
@@ -810,24 +727,22 @@ namespace Soup::Core::Build
 				}
 
 				// Build up the unique identifier
-				dependencyIdentifier = PackageIdentifier(
-					language,
-					owner,
-					originalReference.GetName());
+				dependencyIdentifier =
+					PackageIdentifier(language, owner, originalReference.GetName());
 
 				// Resolve the actual package that will be used
-				activeReference = GetActivePackageReference(
-					dependencyIdentifier,
-					packageLockState);
+				activeReference = GetActivePackageReference(dependencyIdentifier, packageLockState);
 
 				// Load this package recipe
-				dependencyProjectRoot = GetPackageReferencePath(
-					activeReference,
-					packageLockState);
+				dependencyProjectRoot = GetPackageReferencePath(activeReference, packageLockState);
 				auto packageRecipePath = dependencyProjectRoot + Constants::RecipeFileName();
-				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe))
-				{
-					Log::Error("The dependency Recipe version has not been installed: {} -> {} [{}]", activeReference.ToString(), dependencyProjectRoot.ToString(), projectRoot.ToString());
+				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe)) {
+					Log::Error(
+						"The dependency Recipe version has not been "
+						"installed: {} -> {} [{}]",
+						activeReference.ToString(),
+						dependencyProjectRoot.ToString(),
+						projectRoot.ToString());
 					Log::HighPriority("Run `restore` and try again");
 
 					// Nothing we can do, exit
@@ -836,30 +751,33 @@ namespace Soup::Core::Build
 			}
 
 			// Ensure we do not have any circular dependencies
-			if (parentRuntimeSet.contains(dependencyIdentifier.GetPackageName()))
-			{
-				Log::Error("Found circular runtime dependency: {} -> {}", parentIdentifier.ToString(), dependencyIdentifier.ToString());
-				throw std::runtime_error("BuildRecipeAndDependencies: Circular runtime dependency.");
+			if (parentRuntimeSet.contains(dependencyIdentifier.GetPackageName())) {
+				Log::Error(
+					"Found circular runtime dependency: {} -> {}",
+					parentIdentifier.ToString(),
+					dependencyIdentifier.ToString());
+				throw std::runtime_error(
+					"BuildRecipeAndDependencies: Circular runtime dependency.");
 			}
 
-			// Check if the package has already been processed from another reference
+			// Check if the package has already been processed from another
+			// reference
 			auto findKnownPackage = knownPackageSet.find(dependencyIdentifier);
-			if (findKnownPackage != knownPackageSet.end())
-			{
+			if (findKnownPackage != knownPackageSet.end()) {
 				// Verify the project name is unique
-				if (findKnownPackage->second.second != dependencyProjectRoot)
-				{
-					Log::Error("Recipe with this name already exists: {} [{}] [{}]", dependencyIdentifier.ToString(), projectRoot.ToString(), findKnownPackage->second.second.ToString());
+				if (findKnownPackage->second.second != dependencyProjectRoot) {
+					Log::Error(
+						"Recipe with this name already exists: {} [{}] [{}]",
+						dependencyIdentifier.ToString(),
+						projectRoot.ToString(),
+						findKnownPackage->second.second.ToString());
 					throw std::runtime_error("Recipe name not unique");
-				}
-				else
-				{
+				} else {
 					Log::Diag("Recipe already loaded: {}", dependencyIdentifier.ToString());
-					return PackageChildInfo(activeReference, false, findKnownPackage->second.first, -1);
+					return PackageChildInfo(
+						activeReference, false, findKnownPackage->second.first, -1);
 				}
-			}
-			else
-			{
+			} else {
 				// Discover all recursive dependencies
 				auto childPackageId = ++_uniquePackageId;
 				auto toolDependencyProjects = std::vector<PackageChildInfo>();
@@ -877,27 +795,28 @@ namespace Soup::Core::Build
 					parentPackageLockState,
 					toolDependencyProjects);
 
-				for (auto& toolDependency : toolDependencyProjects)
-					Log::Warning("Runtime Dependency Tool Dependency discarded: {}", toolDependency.OriginalReference.ToString());
+				for (auto &toolDependency : toolDependencyProjects)
+					Log::Warning(
+						"Runtime Dependency Tool Dependency discarded: {}",
+						toolDependency.OriginalReference.ToString());
 
 				// Update the child project id
 				return PackageChildInfo(activeReference, false, childPackageId, -1);
 			}
 		}
 
-		std::pair<std::vector<PackageChildInfo>, std::vector<PackageChildInfo>> LoadBuildDependencies(
-			const PackageIdentifier& packageIdentifier,
-			const Recipe& recipe,
-			const Path& projectRoot,
-			const std::string& buildClosureName,
-			const std::string& toolClosureName,
-			const std::set<PackageReference>& parentBuildSet,
-			const PackageLockState& packageLockState)
-		{
+		std::pair<std::vector<PackageChildInfo>, std::vector<PackageChildInfo>>
+		LoadBuildDependencies(
+			const PackageIdentifier &packageIdentifier,
+			const Recipe &recipe,
+			const Path &projectRoot,
+			const std::string &buildClosureName,
+			const std::string &toolClosureName,
+			const std::set<PackageReference> &parentBuildSet,
+			const PackageLockState &packageLockState) {
 			auto buildProjects = std::vector<PackageChildInfo>();
 			auto buildToolProjects = std::vector<PackageChildInfo>();
-			for (auto dependency : recipe.GetNamedDependencies(_dependencyTypeBuild))
-			{
+			for (auto dependency : recipe.GetNamedDependencies(_dependencyTypeBuild)) {
 				auto [buildDependency, buildToolDependencies] = LoadBuildDependency(
 					packageIdentifier,
 					dependency,
@@ -919,56 +838,50 @@ namespace Soup::Core::Build
 		}
 
 		std::vector<PackageChildInfo> LoadToolDependencies(
-			const PackageIdentifier& packageIdentifier,
-			const Recipe& recipe,
-			const Path& projectRoot,
-			const std::string& toolClosureName,
-			const std::set<PackageReference>& parentBuildSet,
-			const PackageLockState& packageLockState,
-			const PackageLockState& parentPackageLockState)
-		{
+			const PackageIdentifier &packageIdentifier,
+			const Recipe &recipe,
+			const Path &projectRoot,
+			const std::string &toolClosureName,
+			const std::set<PackageReference> &parentBuildSet,
+			const PackageLockState &packageLockState,
+			const PackageLockState &parentPackageLockState) {
 			auto dependencyTypeProjects = std::vector<PackageChildInfo>();
-			for (auto dependency : recipe.GetNamedDependencies(_dependencyTypeTool))
-			{
-				dependencyTypeProjects.push_back(
-					LoadToolDependency(
-						packageIdentifier,
-						dependency,
-						projectRoot,
-						toolClosureName,
-						parentBuildSet,
-						packageLockState,
-						parentPackageLockState));
+			for (auto dependency : recipe.GetNamedDependencies(_dependencyTypeTool)) {
+				dependencyTypeProjects.push_back(LoadToolDependency(
+					packageIdentifier,
+					dependency,
+					projectRoot,
+					toolClosureName,
+					parentBuildSet,
+					packageLockState,
+					parentPackageLockState));
 			}
 
 			return dependencyTypeProjects;
 		}
 
 		std::pair<PackageChildInfo, std::vector<PackageChildInfo>> LoadBuildDependency(
-			const PackageIdentifier& parentIdentifier,
-			const PackageReference& originalReference,
-			const Path& projectRoot,
-			const std::string& buildClosureName,
-			const std::string& toolClosureName,
-			const std::set<PackageReference>& parentBuildSet,
-			const PackageLockState& packageLockState)
-		{
+			const PackageIdentifier &parentIdentifier,
+			const PackageReference &originalReference,
+			const Path &projectRoot,
+			const std::string &buildClosureName,
+			const std::string &toolClosureName,
+			const std::set<PackageReference> &parentBuildSet,
+			const PackageLockState &packageLockState) {
 			PackageIdentifier dependencyIdentifier;
 			PackageWithArtifactReference activeReference;
-			if (originalReference.IsLocal())
-			{
+			if (originalReference.IsLocal()) {
 				// Use local reference relative to package directory
 				auto dependencyProjectRoot = originalReference.GetPath();
-				if (!dependencyProjectRoot.HasRoot())
-				{
+				if (!dependencyProjectRoot.HasRoot()) {
 					dependencyProjectRoot = projectRoot + dependencyProjectRoot;
 				}
 
 				auto packageRecipePath = dependencyProjectRoot + Constants::RecipeFileName();
-				const Recipe* dependencyRecipe;
-				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe))
-				{
-					Log::Error("The dependency Recipe does not exist: {}", packageRecipePath.ToString());
+				const Recipe *dependencyRecipe;
+				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe)) {
+					Log::Error(
+						"The dependency Recipe does not exist: {}", packageRecipePath.ToString());
 					Log::HighPriority("Make sure the path is correct and try again");
 
 					// Nothing we can do, exit
@@ -983,17 +896,12 @@ namespace Soup::Core::Build
 
 				// Use the original reference unchanged
 				activeReference = PackageWithArtifactReference(originalReference, std::nullopt);
-			}
-			else
-			{
+			} else {
 				// Resolve the actual package language
 				std::string language;
-				if (originalReference.HasLanguage())
-				{
+				if (originalReference.HasLanguage()) {
 					language = originalReference.GetLanguage();
-				}
-				else
-				{
+				} else {
 					// Build dependencies do not inherit the parent language
 					// Instead, they default to Wren
 					language = _wrenLanguage;
@@ -1001,20 +909,16 @@ namespace Soup::Core::Build
 
 				// Resolve the owner
 				std::optional<std::string> owner = std::nullopt;
-				if (originalReference.HasOwner())
-				{
+				if (originalReference.HasOwner()) {
 					owner = originalReference.GetOwner();
-				}
-				else
-				{
-					if (parentIdentifier.HasOwner())
-					{
+				} else {
+					if (parentIdentifier.HasOwner()) {
 						// Use the parent recipe owner as the implicit owner
 						owner = parentIdentifier.GetOwner();
-					}
-					else
-					{
-						Log::Error("Implicit owner not allowed on local packages: {}", parentIdentifier.ToString());
+					} else {
+						Log::Error(
+							"Implicit owner not allowed on local packages: {}",
+							parentIdentifier.ToString());
 
 						// Nothing we can do, exit
 						throw HandledException(9571836);
@@ -1022,16 +926,12 @@ namespace Soup::Core::Build
 				}
 
 				// Build up the unique identifier
-				dependencyIdentifier = PackageIdentifier(
-					language,
-					owner,
-					originalReference.GetName());
+				dependencyIdentifier =
+					PackageIdentifier(language, owner, originalReference.GetName());
 
 				// Resolve the actual package that will be used
 				activeReference = GetActiveBuildPackageReference(
-					dependencyIdentifier,
-					buildClosureName,
-					packageLockState);
+					dependencyIdentifier, buildClosureName, packageLockState);
 			}
 
 			return LoadSubGraphDependency(
@@ -1045,30 +945,27 @@ namespace Soup::Core::Build
 		}
 
 		PackageChildInfo LoadToolDependency(
-			const PackageIdentifier& parentIdentifier,
-			const PackageReference& originalReference,
-			const Path& projectRoot,
-			const std::string& toolClosureName,
-			const std::set<PackageReference>& parentBuildSet,
-			const PackageLockState& packageLockState,
-			const PackageLockState& parentPackageLockState)
-		{
+			const PackageIdentifier &parentIdentifier,
+			const PackageReference &originalReference,
+			const Path &projectRoot,
+			const std::string &toolClosureName,
+			const std::set<PackageReference> &parentBuildSet,
+			const PackageLockState &packageLockState,
+			const PackageLockState &parentPackageLockState) {
 			PackageIdentifier dependencyIdentifier;
 			PackageWithArtifactReference activeReference;
-			if (originalReference.IsLocal())
-			{
+			if (originalReference.IsLocal()) {
 				// Use local reference relative to package directory
 				auto dependencyProjectRoot = originalReference.GetPath();
-				if (!dependencyProjectRoot.HasRoot())
-				{
+				if (!dependencyProjectRoot.HasRoot()) {
 					dependencyProjectRoot = projectRoot + dependencyProjectRoot;
 				}
 
 				auto packageRecipePath = dependencyProjectRoot + Constants::RecipeFileName();
-				const Recipe* dependencyRecipe;
-				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe))
-				{
-					Log::Error("The dependency Recipe does not exist: {}", packageRecipePath.ToString());
+				const Recipe *dependencyRecipe;
+				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe)) {
+					Log::Error(
+						"The dependency Recipe does not exist: {}", packageRecipePath.ToString());
 					Log::HighPriority("Make sure the path is correct and try again");
 
 					// Nothing we can do, exit
@@ -1083,41 +980,33 @@ namespace Soup::Core::Build
 
 				// Use the original reference unchanged
 				activeReference = PackageWithArtifactReference(originalReference, std::nullopt);
-			}
-			else
-			{
+			} else {
 				// Resolve the actual package language
 				std::string language;
-				if (originalReference.HasLanguage())
-				{
+				if (originalReference.HasLanguage()) {
 					language = originalReference.GetLanguage();
-				}
-				else
-				{
+				} else {
 					// Tool dependencies do not inherit the parent language
 					// They must be explicitly defined
 					throw std::runtime_error(
 						std::format(
-							"Tool dependency must have explicit language defined: {}",
+							"Tool dependency must have explicit "
+							"language defined: {}",
 							originalReference.ToString()));
 				}
 
 				// Resolve the owner
 				std::optional<std::string> owner = std::nullopt;
-				if (originalReference.HasOwner())
-				{
+				if (originalReference.HasOwner()) {
 					owner = originalReference.GetOwner();
-				}
-				else
-				{
-					if (parentIdentifier.HasOwner())
-					{
+				} else {
+					if (parentIdentifier.HasOwner()) {
 						// Use the parent recipe owner as the implicit owner
 						owner = parentIdentifier.GetOwner();
-					}
-					else
-					{
-						Log::Error("Implicit owner not allowed on local packages: {}", parentIdentifier.ToString());
+					} else {
+						Log::Error(
+							"Implicit owner not allowed on local packages: {}",
+							parentIdentifier.ToString());
 
 						// Nothing we can do, exit
 						throw HandledException(9571836);
@@ -1125,16 +1014,13 @@ namespace Soup::Core::Build
 				}
 
 				// Build up the unique identifier
-				dependencyIdentifier = PackageIdentifier(
-					language,
-					owner,
-					originalReference.GetName());
+				dependencyIdentifier =
+					PackageIdentifier(language, owner, originalReference.GetName());
 
-				// Retrieve the tool version from the build dependency parent lock
+				// Retrieve the tool version from the build dependency parent
+				// lock
 				activeReference = GetActiveToolPackageReference(
-					dependencyIdentifier,
-					toolClosureName,
-					parentPackageLockState);
+					dependencyIdentifier, toolClosureName, parentPackageLockState);
 			}
 
 			PackageChildInfo toolDependency;
@@ -1151,63 +1037,61 @@ namespace Soup::Core::Build
 				parentBuildSet,
 				packageLockState);
 
-			for (auto& toolToolDependency : toolToolDependencies)
-				Log::Warning("Tool Tool Dependency discarded: {}", toolToolDependency.OriginalReference.ToString());
+			for (auto &toolToolDependency : toolToolDependencies)
+				Log::Warning(
+					"Tool Tool Dependency discarded: {}",
+					toolToolDependency.OriginalReference.ToString());
 
 			return toolDependency;
 		}
 
 		std::pair<PackageChildInfo, std::vector<PackageChildInfo>> LoadSubGraphDependency(
-			const PackageIdentifier& parentIdentifier,
-			const PackageReference& originalReference,
-			const PackageWithArtifactReference& activeReference,
-			const Path& projectRoot,
-			const std::string& toolClosureName,
-			const std::set<PackageReference>& parentBuildSet,
-			const PackageLockState& packageLockState)
-		{
+			const PackageIdentifier &parentIdentifier,
+			const PackageReference &originalReference,
+			const PackageWithArtifactReference &activeReference,
+			const Path &projectRoot,
+			const std::string &toolClosureName,
+			const std::set<PackageReference> &parentBuildSet,
+			const PackageLockState &packageLockState) {
 			// Load this package recipe
 			Path dependencyProjectRoot;
-			if (originalReference.IsLocal())
-			{
+			if (originalReference.IsLocal()) {
 				// Use local reference relative to package directory
 				dependencyProjectRoot = originalReference.GetPath();
-				if (!dependencyProjectRoot.HasRoot())
-				{
+				if (!dependencyProjectRoot.HasRoot()) {
 					dependencyProjectRoot = projectRoot + dependencyProjectRoot;
 				}
-			}
-			else
-			{
-				dependencyProjectRoot = GetPackageReferencePath(
-					activeReference.GetPackage(),
-					packageLockState);
+			} else {
+				dependencyProjectRoot =
+					GetPackageReferencePath(activeReference.GetPackage(), packageLockState);
 			}
 
-			// Check if the package has already been processed from another graph
+			// Check if the package has already been processed from another
+			// graph
 			auto findKnownGraph = _knownSubGraphSet.find(dependencyProjectRoot);
-			if (findKnownGraph != _knownSubGraphSet.end())
-			{
+			if (findKnownGraph != _knownSubGraphSet.end()) {
 				// Verify the project name is unique
 				Log::Diag("Graph already loaded: {}", dependencyProjectRoot.ToString());
 				return std::make_pair(
-					PackageChildInfo(activeReference.GetPackage(), true, -1, findKnownGraph->second.first),
+					PackageChildInfo(
+						activeReference.GetPackage(), true, -1, findKnownGraph->second.first),
 					findKnownGraph->second.second);
-			}
-			else
-			{
+			} else {
 				auto packageRecipePath = dependencyProjectRoot + Constants::RecipeFileName();
-				const Recipe* dependencyRecipe = nullptr;
-				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe))
-				{
-					if (activeReference.GetPackage().IsLocal())
-					{
-						Log::Error("The dependency Recipe does not exist: {}", packageRecipePath.ToString());
+				const Recipe *dependencyRecipe = nullptr;
+				if (!_recipeCache.TryGetOrLoadRecipe(packageRecipePath, dependencyRecipe)) {
+					if (activeReference.GetPackage().IsLocal()) {
+						Log::Error(
+							"The dependency Recipe does not exist: {}",
+							packageRecipePath.ToString());
 						Log::HighPriority("Make sure the path is correct and try again");
-					}
-					else
-					{
-						Log::Error("The dependency Recipe version has not been installed: {} -> {} [{}]", activeReference.GetPackage().ToString(), dependencyProjectRoot.ToString(), projectRoot.ToString());
+					} else {
+						Log::Error(
+							"The dependency Recipe version has not been "
+							"installed: {} -> {} [{}]",
+							activeReference.GetPackage().ToString(),
+							dependencyProjectRoot.ToString(),
+							projectRoot.ToString());
 						Log::HighPriority("Run `restore` and try again");
 					}
 
@@ -1217,22 +1101,18 @@ namespace Soup::Core::Build
 
 				// Resolve the owner
 				std::optional<std::string> owner = std::nullopt;
-				if (!originalReference.IsLocal())
-				{
-					if (originalReference.HasOwner())
-					{
+				if (!originalReference.IsLocal()) {
+					if (originalReference.HasOwner()) {
 						owner = originalReference.GetOwner();
-					}
-					else
-					{
-						if (parentIdentifier.HasOwner())
-						{
+					} else {
+						if (parentIdentifier.HasOwner()) {
 							// Use the parent recipe owner as the implicit owner
 							owner = parentIdentifier.GetOwner();
-						}
-						else
-						{
-							Log::Error("Implicit owner not allowed on local packages: {}", parentIdentifier.ToString());
+						} else {
+							Log::Error(
+								"Implicit owner not allowed on local "
+								"packages: {}",
+								parentIdentifier.ToString());
 
 							// Nothing we can do, exit
 							throw HandledException(9571836);
@@ -1242,18 +1122,19 @@ namespace Soup::Core::Build
 
 				// Build up the unique identifier
 				auto dependencyIdentifier = PackageIdentifier(
-					dependencyRecipe->GetLanguage().GetName(),
-					owner,
-					dependencyRecipe->GetName());
+					dependencyRecipe->GetLanguage().GetName(), owner, dependencyRecipe->GetName());
 
 				// Ensure we do not have any circular dependencies
-				if (parentBuildSet.contains(originalReference))
-				{
-					Log::Error("Found circular build dependency: {} -> {}", parentIdentifier.ToString(), originalReference.ToString());
+				if (parentBuildSet.contains(originalReference)) {
+					Log::Error(
+						"Found circular build dependency: {} -> {}",
+						parentIdentifier.ToString(),
+						originalReference.ToString());
 					throw std::runtime_error("Circular build dependency.");
 				}
 
-				// Add current package to the parent set when building child dependencies
+				// Add current package to the parent set when building child
+				// dependencies
 				auto activeParentBuildSet = parentBuildSet;
 				activeParentBuildSet.insert(originalReference);
 
@@ -1261,15 +1142,14 @@ namespace Soup::Core::Build
 				auto childPackageId = ++_uniquePackageId;
 
 				auto toolDependencyProjects = std::vector<PackageChildInfo>();
-				if (!activeReference.HasArtifactDigest())
-				{
+				if (!activeReference.HasArtifactDigest()) {
 					// Load the package lock if present for the build dependency
 					auto packageLockRoot = GetPackageLockPath(
 						originalReference,
 						activeReference.GetPackage(),
 						projectRoot,
 						packageLockState);
-					const auto& dependencyPackageLockState = LoadPackageLock(packageLockRoot);
+					const auto &dependencyPackageLockState = LoadPackageLock(packageLockRoot);
 
 					// Reset parent set to allow uniqueness within sub graph
 					auto parentRuntimeSet = std::set<PackageName>();
@@ -1287,13 +1167,10 @@ namespace Soup::Core::Build
 						dependencyPackageLockState,
 						packageLockState,
 						toolDependencyProjects);
-				}
-				else
-				{
+				} else {
 					Log::Info("Skip loading sub graph for prebuilt package");
 
-					if (dependencyRecipe->HasNamedDependencies(_dependencyTypeTool))
-					{
+					if (dependencyRecipe->HasNamedDependencies(_dependencyTypeTool)) {
 						// Prebuilt packages do not load the lock
 						auto dependencyPackageLockState = PackageLockState();
 						toolDependencyProjects = LoadToolDependencies(
@@ -1308,7 +1185,8 @@ namespace Soup::Core::Build
 
 					// Save the package info
 					auto packageName = PackageName(
-						activeReference.GetPackage().GetOwner(), activeReference.GetPackage().GetName());
+						activeReference.GetPackage().GetOwner(),
+						activeReference.GetPackage().GetName());
 					_packageLookup.emplace(
 						childPackageId,
 						PackageInfo(
@@ -1325,13 +1203,11 @@ namespace Soup::Core::Build
 
 				// Save the package graph
 				_packageGraphLookup.emplace(
-					graphId,
-					PackageGraph(graphId, childPackageId, _hostBuildGlobalParameters));
+					graphId, PackageGraph(graphId, childPackageId, _hostBuildGlobalParameters));
 
 				// Keep track of the build graphs we have already seen
 				auto insertKnown = _knownSubGraphSet.emplace(
-					dependencyProjectRoot,
-					std::make_pair(graphId, toolDependencyProjects));
+					dependencyProjectRoot, std::make_pair(graphId, toolDependencyProjects));
 
 				// Update the child project id
 				return std::make_pair(
@@ -1341,25 +1217,22 @@ namespace Soup::Core::Build
 		}
 
 		std::pair<PackageChildInfo, std::vector<PackageChildInfo>> LoadLanguageBuildDependency(
-			const PackageIdentifier& packageIdentifier,
-			const Recipe& recipe,
-			const Path& projectRoot,
-			const std::string& buildClosureName,
-			const std::string& toolClosureName,
-			const std::set<PackageReference>& parentBuildSet,
-			const PackageLockState& packageLockState)
-		{
+			const PackageIdentifier &packageIdentifier,
+			const Recipe &recipe,
+			const Path &projectRoot,
+			const std::string &buildClosureName,
+			const std::string &toolClosureName,
+			const std::set<PackageReference> &parentBuildSet,
+			const PackageLockState &packageLockState) {
 			auto language = recipe.GetLanguage();
 
 			// Get the active version
 			auto knownLanguageResult = _knownLanguageLookup.find(language.GetName());
-			if (knownLanguageResult == _knownLanguageLookup.end())
-			{
-				throw std::runtime_error(
-					std::format("Unknown language: {}", language.GetName()));
+			if (knownLanguageResult == _knownLanguageLookup.end()) {
+				throw std::runtime_error(std::format("Unknown language: {}", language.GetName()));
 			}
 
-			auto& knownLanguage = knownLanguageResult->second;
+			auto &knownLanguage = knownLanguageResult->second;
 
 			auto buildExtensionReference = PackageReference(
 				std::nullopt,

@@ -11,11 +11,11 @@ RUN_DIR=$OUT_DIR/run
 BIN_DIR=$RUN_DIR/bin
 LIB_DIR=$RUN_DIR/lib/soup
 
-CONFIG_HASH=Oltq7cGwk0Rbgy1I-3mCMDDE5yM
+CONFIG_HASH=Oltq7cGwk0Rb
 
 OWNER=mwasplund
 
-SOUP_VERSION="0.47.2"
+SOUP_VERSION="0.48.2"
 
 # Cleanup previous runs
 rm -rf $RUN_DIR
@@ -26,8 +26,7 @@ mkdir -p $LIB_DIR
 cp -p $OUT_DIR/cpp/local/soup/$SOUP_VERSION/$CONFIG_HASH/bin/soup $BIN_DIR/soup
 cp -p $OUT_DIR/cpp/local/soup/$SOUP_VERSION/$CONFIG_HASH/bin/soup-generate $LIB_DIR/generate
 
-cp -p -R $MSBUILD_DIR/bin/soup.build.package-manager/Release/net10.0/linux-x64/publish/ $LIB_DIR/package-manager
-
-cp -p -R $MSBUILD_DIR/bin/swhere/Release/net10.0/linux-x64/publish/swhere $BIN_DIR/swhere
+cp -p $MSBUILD_DIR/bin/soup.build.package-manager/Release/net10.0/linux-x64/publish/package-manager $LIB_DIR/package-manager
+cp -p $MSBUILD_DIR/bin/swhere/Release/net10.0/linux-x64/publish/swhere $BIN_DIR/swhere
 
 $BIN_DIR/soup "$@"

@@ -1,5 +1,5 @@
 Name: 'soup'
-Version: 0.47.2
+Version: 0.48.2
 Language: 'C++|0'
 Type: 'Executable'
 Source: [
@@ -18,10 +18,10 @@ Dependencies: {
 		'../../monitor/host/'
 	]
 	Build: [
-		# TODO: 'soup-test-cpp@0.4.0'
+		# 'soup-test-cpp@0'
 	]
 	Test: [
-		# TODO: 'soup-test-assert@0.3.0'
+		# 'mwasplund|soup-test-assert@0'
 	]
 }
 Tests: {

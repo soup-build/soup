@@ -25,14 +25,11 @@ using namespace Opal;
 using namespace Opal::System;
 using namespace Soup::Test;
 
-namespace Soup::Core::UnitTests
-{
-	export class PackageManagerTests
-	{
+namespace Soup::Core::UnitTests {
+	export class PackageManagerTests {
 	public:
 		// [[Fact]]
-		void RestorePackages()
-		{
+		void RestorePackages() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -48,11 +45,14 @@ namespace Soup::Core::UnitTests
 				std::vector<std::string>({
 					"INFO: RestorePackages",
 					"INFO: Running PackageManager",
-					#ifdef _WIN32
-						"DIAG:   C:/testlocation/package-manager/package-manager.exe restore-packages C:/TestLocation",
-					#else
-						"DIAG:   C:/lib/soup/package-manager/package-manager restore-packages C:/TestLocation",
-					#endif
+#ifdef _WIN32
+					"DIAG:   "
+					"C:/testlocation/package-manager.exe "
+					"restore-packages C:/TestLocation",
+#else
+					"DIAG:   C:/lib/soup/package-manager "
+					"restore-packages C:/TestLocation",
+#endif
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
@@ -60,11 +60,15 @@ namespace Soup::Core::UnitTests
 			Assert::AreEqual(
 				std::vector<std::string>({
 					"GetCurrentProcessFileName",
-					#ifdef _WIN32
-						"CreateProcess: 1 0 [C:/testlocation/package-manager/] C:/testlocation/package-manager/package-manager.exe restore-packages C:/TestLocation",
-					#else
-						"CreateProcess: 1 0 [C:/lib/soup/package-manager/] C:/lib/soup/package-manager/package-manager restore-packages C:/TestLocation",
-					#endif
+#ifdef _WIN32
+					"CreateProcess: 1 0 [C:/testlocation/] "
+					"C:/testlocation/package-manager.exe "
+					"restore-packages C:/TestLocation",
+#else
+					"CreateProcess: 1 0 [C:/lib/soup/] "
+					"C:/lib/soup/package-manager "
+					"restore-packages C:/TestLocation",
+#endif
 					"ProcessStart: 1",
 					"WaitForExit: 1",
 					"GetExitCode: 1",
@@ -74,8 +78,7 @@ namespace Soup::Core::UnitTests
 		}
 
 		// [[Fact]]
-		void InitializePackage()
-		{
+		void InitializePackage() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -91,11 +94,14 @@ namespace Soup::Core::UnitTests
 				std::vector<std::string>({
 					"INFO: InitializePackage",
 					"INFO: Running PackageManager",
-					#ifdef _WIN32
-						"DIAG:   C:/testlocation/package-manager/package-manager.exe initialize-package C:/TestLocation",
-					#else
-						"DIAG:   C:/lib/soup/package-manager/package-manager initialize-package C:/TestLocation",
-					#endif
+#ifdef _WIN32
+					"DIAG:   "
+					"C:/testlocation/package-manager.exe "
+					"initialize-package C:/TestLocation",
+#else
+					"DIAG:   C:/lib/soup/package-manager "
+					"initialize-package C:/TestLocation",
+#endif
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
@@ -103,11 +109,15 @@ namespace Soup::Core::UnitTests
 			Assert::AreEqual(
 				std::vector<std::string>({
 					"GetCurrentProcessFileName",
-					#ifdef _WIN32
-						"CreateProcess: 1 0 [C:/testlocation/package-manager/] C:/testlocation/package-manager/package-manager.exe initialize-package C:/TestLocation",
-					#else
-						"CreateProcess: 1 0 [C:/lib/soup/package-manager/] C:/lib/soup/package-manager/package-manager initialize-package C:/TestLocation",
-					#endif
+#ifdef _WIN32
+					"CreateProcess: 1 0 [C:/testlocation/] "
+					"C:/testlocation/package-manager.exe "
+					"initialize-package C:/TestLocation",
+#else
+					"CreateProcess: 1 0 [C:/lib/soup/] "
+					"C:/lib/soup/package-manager "
+					"initialize-package C:/TestLocation",
+#endif
 					"ProcessStart: 1",
 					"WaitForExit: 1",
 					"GetExitCode: 1",
@@ -117,8 +127,7 @@ namespace Soup::Core::UnitTests
 		}
 
 		// [[Fact]]
-		void InstallPackageReference_Version()
-		{
+		void InstallPackageReference_Version() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -135,11 +144,14 @@ namespace Soup::Core::UnitTests
 				std::vector<std::string>({
 					"INFO: InstallPackageReference",
 					"INFO: Running PackageManager",
-					#ifdef _WIN32
-						"DIAG:   C:/testlocation/package-manager/package-manager.exe install-package C:/TestLocation TheirPackage@2.2.2",
-					#else
-						"DIAG:   C:/lib/soup/package-manager/package-manager install-package C:/TestLocation TheirPackage@2.2.2",
-					#endif
+#ifdef _WIN32
+					"DIAG:   "
+					"C:/testlocation/package-manager.exe "
+					"install-package C:/TestLocation TheirPackage@2.2.2",
+#else
+					"DIAG:   C:/lib/soup/package-manager "
+					"install-package C:/TestLocation TheirPackage@2.2.2",
+#endif
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
@@ -147,11 +159,15 @@ namespace Soup::Core::UnitTests
 			Assert::AreEqual(
 				std::vector<std::string>({
 					"GetCurrentProcessFileName",
-					#ifdef _WIN32
-						"CreateProcess: 1 0 [C:/testlocation/package-manager/] C:/testlocation/package-manager/package-manager.exe install-package C:/TestLocation TheirPackage@2.2.2",
-					#else
-						"CreateProcess: 1 0 [C:/lib/soup/package-manager/] C:/lib/soup/package-manager/package-manager install-package C:/TestLocation TheirPackage@2.2.2",
-					#endif
+#ifdef _WIN32
+					"CreateProcess: 1 0 [C:/testlocation/] "
+					"C:/testlocation/package-manager.exe "
+					"install-package C:/TestLocation TheirPackage@2.2.2",
+#else
+					"CreateProcess: 1 0 [C:/lib/soup/] "
+					"C:/lib/soup/package-manager "
+					"install-package C:/TestLocation TheirPackage@2.2.2",
+#endif
 					"ProcessStart: 1",
 					"WaitForExit: 1",
 					"GetExitCode: 1",
@@ -161,8 +177,7 @@ namespace Soup::Core::UnitTests
 		}
 
 		// [[Fact]]
-		void InstallPackageReference_NoVersion()
-		{
+		void InstallPackageReference_NoVersion() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -179,11 +194,14 @@ namespace Soup::Core::UnitTests
 				std::vector<std::string>({
 					"INFO: InstallPackageReference",
 					"INFO: Running PackageManager",
-					#ifdef _WIN32
-						"DIAG:   C:/testlocation/package-manager/package-manager.exe install-package C:/TestLocation TheirPackage",
-					#else
-						"DIAG:   C:/lib/soup/package-manager/package-manager install-package C:/TestLocation TheirPackage",
-					#endif
+#ifdef _WIN32
+					"DIAG:   "
+					"C:/testlocation/package-manager.exe "
+					"install-package C:/TestLocation TheirPackage",
+#else
+					"DIAG:   C:/lib/soup/package-manager "
+					"install-package C:/TestLocation TheirPackage",
+#endif
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
@@ -191,11 +209,15 @@ namespace Soup::Core::UnitTests
 			Assert::AreEqual(
 				std::vector<std::string>({
 					"GetCurrentProcessFileName",
-					#ifdef _WIN32
-						"CreateProcess: 1 0 [C:/testlocation/package-manager/] C:/testlocation/package-manager/package-manager.exe install-package C:/TestLocation TheirPackage",
-					#else
-						"CreateProcess: 1 0 [C:/lib/soup/package-manager/] C:/lib/soup/package-manager/package-manager install-package C:/TestLocation TheirPackage",
-					#endif
+#ifdef _WIN32
+					"CreateProcess: 1 0 [C:/testlocation/] "
+					"C:/testlocation/package-manager.exe "
+					"install-package C:/TestLocation TheirPackage",
+#else
+					"CreateProcess: 1 0 [C:/lib/soup/] "
+					"C:/lib/soup/package-manager "
+					"install-package C:/TestLocation TheirPackage",
+#endif
 					"ProcessStart: 1",
 					"WaitForExit: 1",
 					"GetExitCode: 1",
@@ -205,8 +227,7 @@ namespace Soup::Core::UnitTests
 		}
 
 		// [[Fact]]
-		void PublishPackage()
-		{
+		void PublishPackage() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -222,11 +243,14 @@ namespace Soup::Core::UnitTests
 				std::vector<std::string>({
 					"INFO: PublishPackage",
 					"INFO: Running PackageManager",
-					#ifdef _WIN32
-						"DIAG:   C:/testlocation/package-manager/package-manager.exe publish-package C:/TestLocation",
-					#else
-						"DIAG:   C:/lib/soup/package-manager/package-manager publish-package C:/TestLocation",
-					#endif
+#ifdef _WIN32
+					"DIAG:   "
+					"C:/testlocation/package-manager.exe "
+					"publish-package C:/TestLocation",
+#else
+					"DIAG:   C:/lib/soup/package-manager "
+					"publish-package C:/TestLocation",
+#endif
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
@@ -234,11 +258,15 @@ namespace Soup::Core::UnitTests
 			Assert::AreEqual(
 				std::vector<std::string>({
 					"GetCurrentProcessFileName",
-					#ifdef _WIN32
-						"CreateProcess: 1 0 [C:/testlocation/package-manager/] C:/testlocation/package-manager/package-manager.exe publish-package C:/TestLocation",
-					#else
-						"CreateProcess: 1 0 [C:/lib/soup/package-manager/] C:/lib/soup/package-manager/package-manager publish-package C:/TestLocation",
-					#endif
+#ifdef _WIN32
+					"CreateProcess: 1 0 [C:/testlocation/] "
+					"C:/testlocation/package-manager.exe "
+					"publish-package C:/TestLocation",
+#else
+					"CreateProcess: 1 0 [C:/lib/soup/] "
+					"C:/lib/soup/package-manager "
+					"publish-package C:/TestLocation",
+#endif
 					"ProcessStart: 1",
 					"WaitForExit: 1",
 					"GetExitCode: 1",
@@ -248,8 +276,7 @@ namespace Soup::Core::UnitTests
 		}
 
 		// [[Fact]]
-		void PublishArtifact()
-		{
+		void PublishArtifact() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -266,11 +293,13 @@ namespace Soup::Core::UnitTests
 				std::vector<std::string>({
 					"INFO: PublishArtifact",
 					"INFO: Running PackageManager",
-					#ifdef _WIN32
-						"DIAG:   C:/testlocation/package-manager/package-manager.exe publish-artifact C:/TestLocation C:/TestLocation/target",
-					#else
-						"DIAG:   C:/lib/soup/package-manager/package-manager publish-artifact C:/TestLocation C:/TestLocation/target",
-					#endif
+#ifdef _WIN32
+					"DIAG:   C:/testlocation/package-manager.exe "
+					"publish-artifact C:/TestLocation C:/TestLocation/target",
+#else
+					"DIAG:   C:/lib/soup/package-manager publish-artifact "
+					"C:/TestLocation C:/TestLocation/target",
+#endif
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
@@ -278,11 +307,15 @@ namespace Soup::Core::UnitTests
 			Assert::AreEqual(
 				std::vector<std::string>({
 					"GetCurrentProcessFileName",
-					#ifdef _WIN32
-						"CreateProcess: 1 0 [C:/testlocation/package-manager/] C:/testlocation/package-manager/package-manager.exe publish-artifact C:/TestLocation C:/TestLocation/target",
-					#else
-						"CreateProcess: 1 0 [C:/lib/soup/package-manager/] C:/lib/soup/package-manager/package-manager publish-artifact C:/TestLocation C:/TestLocation/target",
-					#endif
+#ifdef _WIN32
+					"CreateProcess: 1 0 [C:/testlocation/] "
+					"C:/testlocation/package-manager.exe "
+					"publish-artifact C:/TestLocation C:/TestLocation/target",
+#else
+					"CreateProcess: 1 0 [C:/lib/soup/] "
+					"C:/lib/soup/package-manager "
+					"publish-artifact C:/TestLocation C:/TestLocation/target",
+#endif
 					"ProcessStart: 1",
 					"WaitForExit: 1",
 					"GetExitCode: 1",

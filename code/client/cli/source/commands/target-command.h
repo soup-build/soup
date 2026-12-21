@@ -6,55 +6,45 @@
 #include "i-command.h"
 #include "target-options.h"
 
-namespace Soup::Client
-{
+namespace Soup::Client {
 	/// <summary>
 	/// Target Command
 	/// </summary>
-	class TargetCommand : public ICommand
-	{
+	class TargetCommand : public ICommand {
 	public:
 		/// <summary>
 		/// Initializes a new instance of the <see cref="TargetCommand"/> class.
 		/// </summary>
-		TargetCommand(TargetOptions options) :
-			_options(std::move(options))
-		{
+		TargetCommand(TargetOptions options)
+			: _options(std::move(options)) {
 		}
 
 		/// <summary>
 		/// Main entry point for a unique command
 		/// </summary>
-		virtual void Run() override final
-		{
+		virtual void Run() override final {
 			Log::Diag("TargetCommand::Run");
 
 			auto workingDirectory = Path();
-			if (_options.Path.empty())
-			{
+			if (_options.Path.empty()) {
 				// Build in the current directory
 				workingDirectory = System::IFileSystem::Current().GetCurrentDirectory();
-			}
-			else
-			{
+			} else {
 				// Parse the path in any system valid format
-				workingDirectory = Path::Parse(std::format("{}/", _options.Path));
+				workingDirectory = Path::ParseRelaxed(std::format("{}/", _options.Path));
 
 				// Check if this is relative to current directory
-				if (!workingDirectory.HasRoot())
-				{
-					workingDirectory = System::IFileSystem::Current().GetCurrentDirectory() + workingDirectory;
+				if (!workingDirectory.HasRoot()) {
+					workingDirectory =
+						System::IFileSystem::Current().GetCurrentDirectory() + workingDirectory;
 				}
 			}
 
 			// Load the recipe
 			auto recipeCache = Core::RecipeCache();
-			auto recipePath =
-				workingDirectory +
-				Core::Build::Constants::RecipeFileName();
-			const Core::Recipe* recipe;
-			if (!recipeCache.TryGetOrLoadRecipe(recipePath, recipe))
-			{
+			auto recipePath = workingDirectory + Core::Build::Constants::RecipeFileName();
+			const Core::Recipe *recipe;
+			if (!recipeCache.TryGetOrLoadRecipe(recipePath, recipe)) {
 				Log::Error("The Recipe does not exist: {}", recipePath.ToString());
 				Log::HighPriority("Make sure the path is correct and try again");
 
@@ -80,11 +70,7 @@ namespace Soup::Client
 			auto knownLanguages = Core::Build::GetKnownLanguages();
 			auto locationManager = Core::RecipeBuildLocationManager(knownLanguages);
 			auto targetDirectory = locationManager.GetOutputDirectory(
-				packageName,
-				workingDirectory,
-				*recipe,
-				globalParameters,
-				recipeCache);
+				packageName, workingDirectory, *recipe, globalParameters, recipeCache);
 
 			std::cout << targetDirectory.ToString() << std::flush;
 		}

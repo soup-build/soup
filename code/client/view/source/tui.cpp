@@ -4,10 +4,9 @@
 
 module;
 
-#include <format>
+#include <algorithm>
 #include <functional>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -23,13 +22,11 @@ import :PackageLoadState;
 import :PropertiesView;
 import :TasksView;
 
-namespace Soup::View
-{
+namespace Soup::View {
 	/// <summary>
 	/// Text/Terminal UI
 	/// </summary>
-	export class TUI
-	{
+	export class TUI {
 	private:
 		AppState _state;
 
@@ -37,8 +34,7 @@ namespace Soup::View
 		/// <summary>
 		/// Main entry point for a unique command
 		/// </summary>
-		void Run(Core::PackageProvider& packageProvider)
-		{
+		void Run(Core::PackageProvider &packageProvider) {
 			auto fileSystemState = Core::FileSystemState();
 
 			_state = AppState();
@@ -50,63 +46,65 @@ namespace Soup::View
 
 			auto asciiArt = AppAsciiArt(&_state.ShowAsciiArt);
 
-			auto packagesMenu = ScrollFrame(CreateSingleItemMenu(_state.PackagesList, &_state.PackagesListSelected));
+			auto packagesMenu = ScrollFrame(
+				CreateSingleItemMenu(_state.PackagesList, &_state.PackagesListSelected));
 
 			auto tabComponents = CreateAllPackageTabs(fileSystemState, packageProvider);
 
-			auto packagesPropertiesView = ftxui::Container::Tab(
-				std::move(tabComponents),
-				&_state.PackagesListSelected);
+			auto packagesPropertiesView =
+				ftxui::Container::Tab(std::move(tabComponents), &_state.PackagesListSelected);
 
-			auto packagesView = ftxui::Container::Horizontal({
-				packagesMenu,
-				packagesPropertiesView,
-			});
+			auto packagesView = ftxui::Container::Horizontal(
+				{
+					packagesMenu,
+					packagesPropertiesView,
+				});
 
 			auto packagesViewRenderer = ftxui::Renderer(packagesView, [&] {
-				return ftxui::hbox({
-					packagesMenu->Render(),
-					ftxui::separator(),
-					packagesPropertiesView->Render() | ftxui::flex,
-				});
+				return ftxui::hbox(
+					{
+						packagesMenu->Render(),
+						ftxui::separator(),
+						packagesPropertiesView->Render() | ftxui::flex,
+					});
 			});
 
-			auto packagesGraphView = ScrollFrame(GraphView(std::move(packagesGraph), _state.PackagesNameList));
+			auto packagesGraphView =
+				ScrollFrame(GraphView(std::move(packagesGraph), _state.PackagesNameList));
 
-			auto packagesToggle = ftxui::Container::Tab({
+			auto packagesToggle = ftxui::Container::Tab(
+				{
 					std::move(packagesViewRenderer),
 					std::move(packagesGraphView),
 				},
 				&_state.ShowPackagesGraphView);
 
-			auto statusBar = ftxui::Renderer([] {
-				return ftxui::text("<v> Toggle Graph View | <c> Toggle Child Graph View");
-			});
+			auto statusBar = ftxui::Renderer(
+				[] { return ftxui::text("<v> Toggle Graph View | <c> Toggle Child Graph View"); });
 
 			auto appView = ftxui::Renderer(packagesView, [&] {
 				// Allow for small screens to use optimal space
 				// Hide pretty artwork
 				_state.ShowAsciiArt = app.dimy() > 30;
 
-				return ftxui::vbox({
-					asciiArt->Render(),
-					ftxui::vbox({
-						packagesToggle->Render() | ftxui::yflex,
-						ftxui::separator(),
-						statusBar->Render(),
-					}) | ftxui::border | ftxui::yflex,
-				});
+				return ftxui::vbox(
+					{
+						asciiArt->Render(),
+						ftxui::vbox(
+							{
+								packagesToggle->Render() | ftxui::yflex,
+								ftxui::separator(),
+								statusBar->Render(),
+							}) |
+							ftxui::border | ftxui::yflex,
+					});
 			});
 
-			appView |= ftxui::CatchEvent([&](ftxui::Event event)
-			{
-				if (event == ftxui::Event::v)
-				{
+			appView |= ftxui::CatchEvent([&](ftxui::Event event) {
+				if (event == ftxui::Event::v) {
 					_state.ShowPackagesGraphView = !_state.ShowPackagesGraphView;
 					return true;
-				}
-				else if (event == ftxui::Event::c)
-				{
+				} else if (event == ftxui::Event::c) {
 					_state.ShowChildGraphView = !_state.ShowChildGraphView;
 					return true;
 				}
@@ -119,11 +117,8 @@ namespace Soup::View
 
 	private:
 		int InitializeGraph(
-			Core::PackageProvider& packageProvider,
-			Graph& packagesGraph,
-			int packageId)
-		{
-			auto& packageInfo = packageProvider.GetPackageInfo(packageId);
+			Core::PackageProvider &packageProvider, Graph &packagesGraph, int packageId) {
+			auto &packageInfo = packageProvider.GetPackageInfo(packageId);
 
 			auto packageIndex = static_cast<int>(_state.PackagesIdList.size());
 
@@ -131,15 +126,16 @@ namespace Soup::View
 			_state.PackagesNameList.push_back(packageInfo.Name.GetName());
 			_state.PackagesIdList.push_back(packageInfo.Id);
 
-			for (auto& [dependencyType, dependencyTypeSet] : packageInfo.Dependencies)
-			{
-				for (auto& dependency : dependencyTypeSet)
-				{
+			for (auto &[dependencyType, dependencyTypeSet] : packageInfo.Dependencies) {
+				for (auto &dependency : dependencyTypeSet) {
 					// Stop at the edge of the graph and ignore duplicates
 					if (!dependency.IsSubGraph &&
-						std::find(_state.PackagesIdList.begin(), _state.PackagesIdList.end(), dependency.PackageId) == _state.PackagesIdList.end())
-					{
-						auto childIndex = InitializeGraph(packageProvider, packagesGraph, dependency.PackageId);
+						std::find(
+							_state.PackagesIdList.begin(),
+							_state.PackagesIdList.end(),
+							dependency.PackageId) == _state.PackagesIdList.end()) {
+						auto childIndex =
+							InitializeGraph(packageProvider, packagesGraph, dependency.PackageId);
 
 						// Add an edge for the graph
 						packagesGraph.Edges.push_back({packageIndex, childIndex});
@@ -149,10 +145,9 @@ namespace Soup::View
 
 			return packageIndex;
 		}
-		
-		void InitializeState(Core::PackageProvider& packageProvider, Graph& packagesGraph)
-		{
-			auto& packageGraph = packageProvider.GetRootPackageGraph();
+
+		void InitializeState(Core::PackageProvider &packageProvider, Graph &packagesGraph) {
+			auto &packageGraph = packageProvider.GetRootPackageGraph();
 			InitializeGraph(packageProvider, packagesGraph, packageGraph.RootPackageId);
 			packagesGraph.Vertices = static_cast<int>(_state.PackagesIdList.size());
 
@@ -164,110 +159,113 @@ namespace Soup::View
 		}
 
 		ftxui::Components CreateAllPackageTabs(
-			Core::FileSystemState& fileSystemState,
-			Core::PackageProvider& packageProvider)
-		{
+			Core::FileSystemState &fileSystemState, Core::PackageProvider &packageProvider) {
 			auto rootPackageGraphId = packageProvider.GetRootPackageGraphId();
 
 			_state.PackagesState.resize(_state.PackagesIdList.size());
 
 			auto tabComponents = ftxui::Components();
-			for (auto i = 0u; i < _state.PackagesIdList.size(); i++)
-			{
+			for (auto i = 0u; i < _state.PackagesIdList.size(); i++) {
 				auto packageId = _state.PackagesIdList[i];
-				auto& packageState = _state.PackagesState[i];
+				auto &packageState = _state.PackagesState[i];
 
-				auto& packageInfo = packageProvider.GetPackageInfo(packageId);
-				auto packageLoadState = LoadPackage(
-					fileSystemState, packageProvider, rootPackageGraphId, packageId);
+				auto &packageInfo = packageProvider.GetPackageInfo(packageId);
+				auto packageLoadState =
+					LoadPackage(fileSystemState, packageProvider, rootPackageGraphId, packageId);
 
 				auto propertiesList = LayoutProperties(packageInfo);
 
 				auto packageTabList = std::vector<std::string>({
 					"Properties",
 				});
-				auto packageTabComponents = ftxui::Components({
-					propertiesList,
-				});
+				auto packageTabComponents = ftxui::Components(
+					{
+						propertiesList,
+					});
 
-				auto hasPreprocessor = packageLoadState.GeneratePhase1Result.has_value() && 
+				auto hasPreprocessor =
+					packageLoadState.GeneratePhase1Result.has_value() &&
 					packageLoadState.GeneratePhase1Result.value().HasPreprocessor();
 
-				if (packageLoadState.GeneratePhase1Info.has_value())
-				{
-					auto& generatePhase1Info = packageLoadState.GeneratePhase1Info.value();
-					auto selected = hasPreprocessor ? &packageState.SelectedPreprocessorTask : &packageState.SelectedTask;
+				if (packageLoadState.GeneratePhase1Info.has_value()) {
+					auto &generatePhase1Info = packageLoadState.GeneratePhase1Info.value();
+					auto selected = hasPreprocessor ? &packageState.SelectedPreprocessorTask
+													: &packageState.SelectedTask;
 
-					auto tasksViewRenderer = LayoutGeneratePhaseTasks(generatePhase1Info, selected, &_state.ShowChildGraphView);
+					auto tasksViewRenderer = LayoutGeneratePhaseTasks(
+						generatePhase1Info, selected, &_state.ShowChildGraphView);
 
-					if (hasPreprocessor)
-					{
+					if (hasPreprocessor) {
 						packageTabList.push_back("Preprocessor Tasks");
-					}
-					else
-					{
+					} else {
 						packageTabList.push_back("Tasks");
 					}
 
 					packageTabComponents.push_back(tasksViewRenderer);
 				}
 
-				if (packageLoadState.GeneratePhase1Result.has_value())
-				{
-					auto selected = hasPreprocessor ? &packageState.SelectedPreprocessor : &packageState.SelectedOperation;
+				if (packageLoadState.GeneratePhase1Result.has_value()) {
+					auto selected = hasPreprocessor ? &packageState.SelectedPreprocessor
+													: &packageState.SelectedOperation;
 
-					auto operationsView = LayoutOperations(packageLoadState.GeneratePhase1Result.value().GetGraph(), selected, &_state.ShowChildGraphView);
+					auto operationsView = LayoutOperations(
+						packageLoadState.GeneratePhase1Result.value().GetGraph(),
+						packageLoadState.EvaluatePhase1Results,
+						selected,
+						&_state.ShowChildGraphView);
 
-					if (hasPreprocessor)
-					{
+					if (hasPreprocessor) {
 						packageTabList.push_back("Preprocessors");
-					}
-					else
-					{
+					} else {
 						packageTabList.push_back("Operations");
 					}
 
 					packageTabComponents.push_back(operationsView);
 				}
 
-				if (packageLoadState.GeneratePhase2Info.has_value())
-				{
-					auto& generatePhase2Info = packageLoadState.GeneratePhase2Info.value();
+				if (packageLoadState.GeneratePhase2Info.has_value()) {
+					auto &generatePhase2Info = packageLoadState.GeneratePhase2Info.value();
 					auto selected = &packageState.SelectedTask;
 
-					auto tasksViewRenderer = LayoutGeneratePhaseTasks(generatePhase2Info, selected, &_state.ShowChildGraphView);
+					auto tasksViewRenderer = LayoutGeneratePhaseTasks(
+						generatePhase2Info, selected, &_state.ShowChildGraphView);
 
 					packageTabList.push_back("Tasks");
 					packageTabComponents.push_back(tasksViewRenderer);
 				}
 
-				if (packageLoadState.GeneratePhase2Result.has_value())
-				{
+				if (packageLoadState.GeneratePhase2Result.has_value()) {
 					auto selected = &packageState.SelectedOperation;
 
-					auto operationsView = LayoutOperations(packageLoadState.GeneratePhase2Result.value(), selected, &_state.ShowChildGraphView);
+					auto operationsView = LayoutOperations(
+						packageLoadState.GeneratePhase2Result.value(),
+						packageLoadState.EvaluatePhase2Results,
+						selected,
+						&_state.ShowChildGraphView);
 
 					packageTabList.push_back("Operations");
 					packageTabComponents.push_back(operationsView);
 				}
 
-				auto tab_toggle = CustomToggle(std::move(packageTabList), &_state.PackageTabSelected);
+				auto tab_toggle =
+					CustomToggle(std::move(packageTabList), &_state.PackageTabSelected);
 
 				auto tab_container = ftxui::Container::Tab(
-					std::move(packageTabComponents),
-					&_state.PackageTabSelected);
+					std::move(packageTabComponents), &_state.PackageTabSelected);
 
-				auto container = ftxui::Container::Vertical({
-					tab_toggle,
-					tab_container,
-				});
+				auto container = ftxui::Container::Vertical(
+					{
+						tab_toggle,
+						tab_container,
+					});
 
 				auto renderer = ftxui::Renderer(container, [tab_toggle, tab_container] {
-					return ftxui::vbox({
-						tab_toggle->Render(),
-						ftxui::separator(),
-						tab_container->Render(),
-					});
+					return ftxui::vbox(
+						{
+							tab_toggle->Render(),
+							ftxui::separator(),
+							tab_container->Render(),
+						});
 				});
 
 				tabComponents.push_back(renderer);

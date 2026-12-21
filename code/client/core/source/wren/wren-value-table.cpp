@@ -6,8 +6,8 @@ module;
 
 #include <wren/wren.hpp>
 
-#include <stdexcept>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 export module Soup.Core:WrenValueTable;
@@ -18,22 +18,17 @@ import :WrenHelpers;
 
 using namespace Opal;
 
-export namespace Soup::Core
-{
-	class InvalidTypeException : public std::runtime_error
-	{
+export namespace Soup::Core {
+	class InvalidTypeException : public std::runtime_error {
 	public:
-		InvalidTypeException(const std::string& references) :
-			std::runtime_error(std::move(references))
-		{
+		InvalidTypeException(const std::string &references)
+			: std::runtime_error(std::move(references)) {
 		}
 	};
 
-	class WrenValueTable
-	{
+	class WrenValueTable {
 	public:
-		static void SetSlotTable(WrenVM* vm, int slot, const ValueTable& table)
-		{
+		static void SetSlotTable(WrenVM *vm, int slot, const ValueTable &table) {
 			// Assume lower slots are in use
 			int mapSlot = slot;
 			int keySlot = slot + 1;
@@ -41,36 +36,31 @@ export namespace Soup::Core
 			wrenEnsureSlots(vm, slot + 3);
 			wrenSetSlotNewMap(vm, mapSlot);
 
-			for (const auto& [key, value] : table)
-			{
+			for (const auto &[key, value] : table) {
 				wrenSetSlotString(vm, keySlot, key.c_str());
 				SetSlotValue(vm, valueSlot, value);
 				wrenSetMapValue(vm, mapSlot, keySlot, valueSlot);
 			}
 		}
 
-		static void SetSlotList(WrenVM* vm, int slot, const ValueList& list)
-		{
+		static void SetSlotList(WrenVM *vm, int slot, const ValueList &list) {
 			// Assume lower slots are in use
 			int listSlot = slot;
 			int valueSlot = slot + 1;
 			wrenEnsureSlots(vm, slot + 2);
 			wrenSetSlotNewList(vm, listSlot);
 
-			for (const auto& value : list)
-			{
+			for (const auto &value : list) {
 				SetSlotValue(vm, valueSlot, value);
 				wrenInsertInList(vm, listSlot, -1, valueSlot);
 			}
 		}
 
-		static void SetSlotValue(WrenVM* vm, int slot, const Value& value)
-		{
+		static void SetSlotValue(WrenVM *vm, int slot, const Value &value) {
 			// Assume lower slots are in use
 			wrenEnsureSlots(vm, slot + 1);
-			
-			switch (value.GetType())
-			{
+
+			switch (value.GetType()) {
 				case ValueType::Table:
 					SetSlotTable(vm, slot, value.AsTable());
 					break;
@@ -105,8 +95,7 @@ export namespace Soup::Core
 			}
 		}
 
-		static ValueTable GetSlotTable(WrenVM* vm, int slot)
-		{
+		static ValueTable GetSlotTable(WrenVM *vm, int slot) {
 			int mapSlot = slot;
 			int keySlot = slot + 1;
 			int valueSlot = slot + 2;
@@ -120,8 +109,7 @@ export namespace Soup::Core
 			auto mapCount = wrenGetMapCount(vm, mapSlot);
 
 			auto result = ValueTable();
-			for (auto i = 0; i < mapCount; i++)
-			{
+			for (auto i = 0; i < mapCount; i++) {
 				wrenGetMapKeyValueAt(vm, mapSlot, i, keySlot, valueSlot);
 
 				auto keyType = wrenGetSlotType(vm, keySlot);
@@ -132,13 +120,10 @@ export namespace Soup::Core
 				}
 
 				auto key = wrenGetSlotString(vm, keySlot);
-				try
-				{
+				try {
 					auto value = GetSlotValue(vm, valueSlot);
 					result.emplace(key, std::move(value));
-				}
-				catch(const InvalidTypeException& exception)
-				{
+				} catch (const InvalidTypeException &exception) {
 					// Unwrap the type error
 					auto stringBuilder = std::stringstream();
 					stringBuilder << "[" << key << "]" << exception.what();
@@ -149,8 +134,7 @@ export namespace Soup::Core
 			return result;
 		}
 
-		static ValueList GetSlotList(WrenVM* vm, int slot)
-		{
+		static ValueList GetSlotList(WrenVM *vm, int slot) {
 			int listSlot = slot;
 			int valueSlot = slot + 1;
 
@@ -163,16 +147,12 @@ export namespace Soup::Core
 			auto listCount = wrenGetListCount(vm, listSlot);
 
 			auto result = ValueList();
-			for (auto i = 0; i < listCount; i++)
-			{
-				try
-				{
+			for (auto i = 0; i < listCount; i++) {
+				try {
 					wrenGetListElement(vm, listSlot, i, valueSlot);
 					auto value = GetSlotValue(vm, valueSlot);
 					result.push_back(std::move(value));
-				}
-				catch(const InvalidTypeException& exception)
-				{
+				} catch (const InvalidTypeException &exception) {
 					// Unwrap the type error
 					auto stringBuilder = std::stringstream();
 					stringBuilder << "[" << i << "]" << exception.what();
@@ -183,11 +163,9 @@ export namespace Soup::Core
 			return result;
 		}
 
-		static Value GetSlotValue(WrenVM* vm, int slot)
-		{
+		static Value GetSlotValue(WrenVM *vm, int slot) {
 			auto type = wrenGetSlotType(vm, slot);
-			switch (type)
-			{
+			switch (type) {
 				case WREN_TYPE_BOOL:
 					return Value(wrenGetSlotBool(vm, slot));
 				case WREN_TYPE_NUM:
@@ -202,8 +180,7 @@ export namespace Soup::Core
 					throw std::runtime_error("Value cannot be null.");
 				case WREN_TYPE_STRING:
 					return Value(std::string(wrenGetSlotString(vm, slot)));
-				case WREN_TYPE_UNKNOWN:
-				{
+				case WREN_TYPE_UNKNOWN: {
 					// The object is of a type that isn't accessible by the C API.
 					auto handle = SmartHandle(vm, wrenGetSlotHandle(vm, slot));
 					auto typeName = WrenHelpers::GetType(vm, handle);

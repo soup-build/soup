@@ -14,17 +14,14 @@ import :FileSystemState;
 
 using namespace Opal;
 
-namespace Soup::Core
-{
-	export class BuildHistoryChecker
-	{
+namespace Soup::Core {
+	export class BuildHistoryChecker {
 	private:
-		FileSystemState& _fileSystemState;
+		FileSystemState &_fileSystemState;
 
 	public:
-		BuildHistoryChecker(FileSystemState& fileSystemState) :
-			_fileSystemState(fileSystemState)
-		{
+		BuildHistoryChecker(FileSystemState &fileSystemState)
+			: _fileSystemState(fileSystemState) {
 		}
 
 		/// <summary>
@@ -32,33 +29,23 @@ namespace Soup::Core
 		/// respect to the input files
 		/// </summary>
 		bool IsOutdated(
-			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime,
-			FileId inputFile)
-		{
+			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime, FileId inputFile) {
 			auto lastWriteTime = _fileSystemState.GetLastWriteTime(inputFile);
-			const auto& targetFilePath = _fileSystemState.GetFilePath(inputFile);
+			const auto &targetFilePath = _fileSystemState.GetFilePath(inputFile);
 
 			// Perform the final check
-			if (!lastWriteTime.has_value())
-			{
+			if (!lastWriteTime.has_value()) {
 				// The input was missing
 				Log::Info("File Missing [{}]", targetFilePath.ToString());
 				return true;
-			}
-			else if (targetFilePath.HasFileName())
-			{
-				if (lastWriteTime.value() > lastEvaluateTime)
-				{
+			} else if (targetFilePath.HasFileName()) {
+				if (lastWriteTime.value() > lastEvaluateTime) {
 					Log::Info("File altered after last evaluate [{}]", targetFilePath.ToString());
 					return true;
-				}
-				else
-				{
+				} else {
 					return false;
 				}
-			}
-			else
-			{
+			} else {
 				// Only check existence for directories
 				return false;
 			}
@@ -70,12 +57,9 @@ namespace Soup::Core
 		/// </summary>
 		bool IsOutdated(
 			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime,
-			const std::vector<FileId>& inputFiles)
-		{
-			for (auto& file : inputFiles)
-			{
-				if (IsOutdated(lastEvaluateTime, file))
-				{
+			const std::vector<FileId> &inputFiles) {
+			for (auto &file : inputFiles) {
+				if (IsOutdated(lastEvaluateTime, file)) {
 					return true;
 				}
 			}
