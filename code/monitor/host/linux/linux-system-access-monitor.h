@@ -235,8 +235,6 @@ namespace Monitor::Linux {
 		}
 
 		void TouchFileDelete(std::string_view fileName, bool wasBlocked) {
-			// The same directory can be recorded with or without a trailing separator,
-			// report the delete in both forms so it matches the earlier create
 			auto trimmed = std::string(TrimTrailingSeparator(fileName));
 			_monitor->TouchFileDelete(Path::Parse(trimmed), wasBlocked);
 			if (trimmed != "/")
