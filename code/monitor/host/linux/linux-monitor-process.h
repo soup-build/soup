@@ -30,6 +30,7 @@ namespace Monitor::Linux {
 		bool m_isFinished;
 		std::stringstream m_stdOut;
 		std::stringstream m_stdErr;
+		std::atomic<bool> m_stopOutputReader;
 		int m_exitCode;
 
 	public:
@@ -58,6 +59,7 @@ namespace Monitor::Linux {
 			  m_stdOutReadHandle(),
 			  m_stdErrReadHandle(),
 			  m_isFinished(false),
+			  m_stopOutputReader(false),
 			  m_exitCode(-1) {
 		}
 
@@ -67,12 +69,12 @@ namespace Monitor::Linux {
 		void Start() override final {
 			// Create a pipe to send stdout to parent
 			int stdOutPipe[2];
-			if (pipe2(stdOutPipe, O_NONBLOCK) < 0)
+			if (pipe2(stdOutPipe, 0) < 0)
 				throw std::runtime_error("Failed to create stdOutPipe");
 
 			// Create a pipe to send stderr to parent
 			int stdErrPipe[2];
-			if (pipe2(stdErrPipe, O_NONBLOCK) < 0)
+			if (pipe2(stdErrPipe, 0) < 0)
 				throw std::runtime_error("Failed to create stdErrPipe");
 
 			// Create a child process
@@ -92,7 +94,24 @@ namespace Monitor::Linux {
 				m_stdOutReadHandle = stdOutPipe[0];
 				m_stdErrReadHandle = stdErrPipe[0];
 
-				WorkerThread();
+				// Only the read ends are non-blocking, the child keeps normal blocking writes
+				// and a dedicated thread drains both streams so a chatty child can never
+				// fill a pipe and stall while we are waiting on trace events
+				SetNonBlocking(m_stdOutReadHandle);
+				SetNonBlocking(m_stdErrReadHandle);
+				m_stopOutputReader = false;
+				auto outputReader = std::thread([this]() { OutputReaderThread(); });
+
+				try {
+					WorkerThread();
+				} catch (...) {
+					m_stopOutputReader = true;
+					outputReader.join();
+					throw;
+				}
+
+				m_stopOutputReader = true;
+				outputReader.join();
 
 				DebugTrace("Parent done");
 			}
@@ -102,10 +121,8 @@ namespace Monitor::Linux {
 		/// Wait for the process to exit
 		/// </summary>
 		void WaitForExit() override final {
-			ReadAvailableStdOut();
+			// The output reader thread has already drained both streams
 			close(m_stdOutReadHandle);
-
-			ReadAvailableStdErr();
 			close(m_stdErrReadHandle);
 
 			m_isFinished = true;
@@ -139,40 +156,60 @@ namespace Monitor::Linux {
 		}
 
 	private:
-		void ReadAvailableStdOut() {
-			// Read all and write to stdout
-			int dwRead;
-			const int BufferSize = 256;
-			char buffer[BufferSize + 1];
-
-			// Read on output
-			while (true) {
-				dwRead = read(m_stdOutReadHandle, buffer, BufferSize);
-				if (dwRead < 0)
-					break;
-				if (dwRead == 0)
-					break;
-
-				m_stdOut << std::string_view(buffer, dwRead);
-			}
+		static void SetNonBlocking(int handle) {
+			int flags = fcntl(handle, F_GETFL, 0);
+			if (flags < 0 || fcntl(handle, F_SETFL, flags | O_NONBLOCK) < 0)
+				throw std::runtime_error("Failed to set pipe non-blocking");
 		}
 
-		void ReadAvailableStdErr() {
-			// Read all and write to stdout
-			int dwRead;
-			const int BufferSize = 256;
-			char buffer[BufferSize + 1];
+		/// <summary>
+		/// Drain stdout and stderr of the child until both are closed, or until the
+		/// trace loop has finished and there is nothing left to read
+		/// </summary>
+		void OutputReaderThread() {
+			const int BufferSize = 4096;
+			char buffer[BufferSize];
+			int handles[2] = {m_stdOutReadHandle, m_stdErrReadHandle};
+			std::stringstream *streams[2] = {&m_stdOut, &m_stdErr};
+			bool isOpen[2] = {true, true};
 
-			// Read all errors
-			while (true) {
-				dwRead = read(m_stdErrReadHandle, buffer, BufferSize);
-				if (dwRead < 0)
-					break;
-				if (dwRead == 0)
-					break;
+			while (isOpen[0] || isOpen[1]) {
+				bool stopping = m_stopOutputReader.load();
 
-				// Make the string null terminated
-				m_stdErr << std::string_view(buffer, dwRead);
+				struct pollfd descriptors[2];
+				for (int i = 0; i < 2; i++) {
+					descriptors[i].fd = isOpen[i] ? handles[i] : -1;
+					descriptors[i].events = POLLIN;
+					descriptors[i].revents = 0;
+				}
+
+				int ready = poll(descriptors, 2, stopping ? 0 : 20);
+				if (ready < 0) {
+					if (errno == EINTR)
+						continue;
+					break;
+				}
+
+				bool readAny = false;
+				for (int i = 0; i < 2; i++) {
+					if ((descriptors[i].revents & (POLLIN | POLLHUP | POLLERR)) == 0)
+						continue;
+
+					auto count = read(handles[i], buffer, BufferSize);
+					if (count > 0) {
+						*streams[i] << std::string_view(buffer, count);
+						readAny = true;
+					} else if (count == 0) {
+						isOpen[i] = false;
+					} else if (errno != EAGAIN && errno != EINTR) {
+						isOpen[i] = false;
+					}
+				}
+
+				// Once the main process has exited stop as soon as the pipes are empty,
+				// a lingering child may still hold the write ends open
+				if (stopping && !readAny)
+					break;
 			}
 		}
 
@@ -540,14 +577,6 @@ namespace Monitor::Linux {
 						0)
 						throw std::runtime_error(
 							std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
-
-					if (eventCount > 100) {
-						// Read std out so the child does not fill the buffer
-						ReadAvailableStdOut();
-						ReadAvailableStdErr();
-
-						eventCount = 0;
-					}
 				} else {
 					Log::Warning("WARNING: Unknown Status {0}", status);
 					break;
