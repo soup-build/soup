@@ -16,6 +16,7 @@ module;
 export module Soup.Core:FileSystemState;
 
 import Opal;
+import :FormatUtils;
 
 using namespace Opal;
 
