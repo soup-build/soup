@@ -4,6 +4,7 @@
 
 #pragma once
 #include "ilinux-system-monitor.h"
+#include "tracee-gone-exception.h"
 
 namespace Monitor::Linux {
 	struct SysCallStatus {
@@ -173,8 +174,11 @@ namespace Monitor::Linux {
 			io.iov_base = &regs;
 			io.iov_len = sizeof(regs);
 
-			if (ptrace(PTRACE_GETREGSET, pid, (void *)NT_PRSTATUS, (void *)&io) == -1)
+			if (ptrace(PTRACE_GETREGSET, pid, (void *)NT_PRSTATUS, (void *)&io) == -1) {
+				if (errno == ESRCH)
+					throw TraceeGoneException();
 				throw std::runtime_error("PTRACE_GETREGSET failed");
+			}
 
 			auto returnValue = (long)regs.rax;
 			auto error = 0;
@@ -217,6 +221,7 @@ namespace Monitor::Linux {
 					case 0:
 						break;
 					case ESRCH:
+						throw TraceeGoneException();
 					case EINVAL:
 						throw std::runtime_error("Could be seen if the process is gone");
 					case EFAULT:
