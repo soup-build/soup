@@ -222,9 +222,6 @@ namespace Monitor::Linux {
 		}
 
 		void TouchDirectoryWrite(std::string_view directory, bool wasBlocked) {
-			// mkdir is usually called without a trailing separator. Record the directory in
-			// its directory form so the incremental build only checks that it exists: its
-			// write time changes every time a later operation adds a child to it.
 			if (!IsSpecialFile(directory)) {
 				auto trimmed = std::string(TrimTrailingSeparator(directory));
 				if (trimmed != "/")
