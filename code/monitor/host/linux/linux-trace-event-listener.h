@@ -6,6 +6,15 @@
 #include "ilinux-system-monitor.h"
 
 namespace Monitor::Linux {
+	/// <summary>
+	/// The traced task was killed between its stop and our attempt to read its state
+	/// </summary>
+	class TraceeGoneException : public std::runtime_error {
+	public:
+		TraceeGoneException() : std::runtime_error("The traced task is gone") {
+		}
+	};
+
 	struct SysCallStatus {
 		long Command;
 		long Return;
@@ -173,8 +182,11 @@ namespace Monitor::Linux {
 			io.iov_base = &regs;
 			io.iov_len = sizeof(regs);
 
-			if (ptrace(PTRACE_GETREGSET, pid, (void *)NT_PRSTATUS, (void *)&io) == -1)
+			if (ptrace(PTRACE_GETREGSET, pid, (void *)NT_PRSTATUS, (void *)&io) == -1) {
+				if (errno == ESRCH)
+					throw TraceeGoneException();
 				throw std::runtime_error("PTRACE_GETREGSET failed");
+			}
 
 			auto returnValue = (long)regs.rax;
 			auto error = 0;
@@ -217,6 +229,7 @@ namespace Monitor::Linux {
 					case 0:
 						break;
 					case ESRCH:
+						throw TraceeGoneException();
 					case EINVAL:
 						throw std::runtime_error("Could be seen if the process is gone");
 					case EFAULT:

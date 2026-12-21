@@ -365,6 +365,46 @@ namespace Monitor::Linux {
 			return result != activeProcesses.end();
 		}
 
+		/// <summary>
+		/// Forget a task that is gone so a reused id starts with clean state
+		/// </summary>
+		void RemoveProcess(std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
+			std::erase_if(activeProcesses, [processId](const ProcessTraceState &value) {
+				return value.ProcessId == processId;
+			});
+		}
+
+		/// <summary>
+		/// The operation is over when its main process is gone. Anything it left behind
+		/// is still traced by this thread and would be mistaken for part of the next
+		/// operation that runs here, so end it and collect every remaining task.
+		/// </summary>
+		void StopRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
+			for (auto &process : activeProcesses) {
+				if (process.ProcessId != m_processId)
+					kill(process.ProcessId, SIGKILL);
+			}
+
+			int status;
+			while (true) {
+				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD);
+				if (processId == -1) {
+					if (errno == EINTR)
+						continue;
+					break;
+				}
+
+				// A task that had not reported yet shows up stopped, end it as well. A task
+				// that is already dying waits in its exit stop until it is continued.
+				if (WIFSTOPPED(status)) {
+					kill(processId, SIGKILL);
+					ptrace(PTRACE_CONT, processId, 0, 0);
+				}
+			}
+
+			activeProcesses.clear();
+		}
+
 		ProcessTraceState &FindProcess(
 			std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
 			auto result = std::find_if(
@@ -375,7 +415,9 @@ namespace Monitor::Linux {
 				});
 
 			if (result == activeProcesses.end()) {
-				throw std::runtime_error("Missing process trace state");
+				// A thread that is killed by exit_group before it reports its initial
+				// stop shows up here for the first time with an exit event, track it now
+				return InitializeProcess(activeProcesses, processId);
 			} else {
 				return *result;
 			}
@@ -434,9 +476,11 @@ namespace Monitor::Linux {
 					if (currentProcessId == m_processId) {
 						m_exitCode = exitCode;
 						DebugTrace("Main exit:", m_exitCode);
+						StopRemainingProcesses(activeProcesses);
 						return;
 					} else {
 						DebugTrace("Child exit:", currentProcessId);
+						RemoveProcess(activeProcesses, currentProcessId);
 					}
 				} else if (WIFSTOPPED(status)) {
 					__ptrace_request continueRequest = PTRACE_CONT;
@@ -452,7 +496,12 @@ namespace Monitor::Linux {
 							auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
 							if (currentProcess.InSystemCall) {
 								// Process the completed system call
-								m_eventListener.ProcessSysCall(currentProcessId);
+								try {
+									m_eventListener.ProcessSysCall(currentProcessId);
+								} catch (const TraceeGoneException &) {
+									// Killed by exit_group of another thread, nothing to record
+									DebugTrace("Tracee gone:", currentProcessId);
+								}
 								currentProcess.InSystemCall = false;
 							} else {
 								throw std::runtime_error("Expected to be in a system call");
@@ -526,6 +575,16 @@ namespace Monitor::Linux {
 								}
 								case PTRACE_EVENT_EXEC: {
 									DebugTrace("PTRACE_EVENT_EXEC");
+
+									// The task that called exec takes over the thread group id and
+									// every other thread is gone, so no system call is pending
+									unsigned long formerThreadId = 0;
+									if (ptrace(PTRACE_GETEVENTMSG, currentProcessId, 0, &formerThreadId) == 0 &&
+										(pid_t)formerThreadId != currentProcessId) {
+										RemoveProcess(activeProcesses, (pid_t)formerThreadId);
+									}
+
+									FindProcess(activeProcesses, currentProcessId).InSystemCall = false;
 									break;
 								}
 								case PTRACE_EVENT_EXIT: {
@@ -534,6 +593,12 @@ namespace Monitor::Linux {
 										FindProcess(activeProcesses, currentProcessId);
 									currentProcess.IsRunning = false;
 
+									break;
+								}
+								case 0: {
+									// Not a trace event, a real SIGTRAP sent to the tracee
+									DebugTrace("SIGTRAP delivery");
+									continueSignal = signal;
 									break;
 								}
 								default: {
@@ -574,9 +639,26 @@ namespace Monitor::Linux {
 					DebugTrace("CONTINUE");
 					if (ptrace(
 							continueRequest, currentProcessId, 0, (unsigned long)continueSignal) <
-						0)
-						throw std::runtime_error(
-							std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
+						0) {
+						// The tracee can be killed between the stop and the continue
+						if (errno != ESRCH)
+							throw std::runtime_error(
+								std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
+					}
+
+				} else if (WIFSIGNALED(status)) {
+					auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
+					currentProcess.IsRunning = false;
+					if (currentProcessId == m_processId) {
+						// Report the conventional shell exit code for a fatal signal
+						m_exitCode = 128 + WTERMSIG(status);
+						DebugTrace("Main signaled:", m_exitCode);
+						StopRemainingProcesses(activeProcesses);
+						return;
+					} else {
+						DebugTrace("Child signaled:", currentProcessId);
+						RemoveProcess(activeProcesses, currentProcessId);
+					}
 				} else {
 					Log::Warning("WARNING: Unknown Status {0}", status);
 					break;
