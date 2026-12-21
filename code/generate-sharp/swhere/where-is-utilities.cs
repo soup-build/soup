@@ -45,7 +45,7 @@ public static class WhereIsUtilities
 		};
 
 		var stdOut = await ExecutableUtilities.RunExecutableAsync(executable, arguments);
-		if (stdOut is null)
+		if (string.IsNullOrWhiteSpace(stdOut))
 		{
 			return null;
 		}
