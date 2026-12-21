@@ -4,18 +4,18 @@ Closure: {
 		'monitor-client': { Version: './', Build: '0', Tool: '0' }
 		'monitor-shared': { Version: '../shared/', Build: '0', Tool: '0' }
 		'mwasplund|detours': { Version: 4.0.15, Digest: 'sha256:1d482c600a7ac1acc36ea43c3d847451aeb5bf146312f40d351ec530c8c04746', Build: '0', Tool: '0' }
-		'mwasplund|opal': { Version: 0.13.0, Digest: 'sha256:7aefec36342b2f3112e3ebf4f1fd1e11153b1a72742506d3b96ac569b03df9cb', Build: '0', Tool: '0' }
+		'mwasplund|opal': { Version: 0.14.1, Digest: 'sha256:fcc8ec8a00237a96878ae612e1912df21f58224b2c8c17bbed658389589ed119', Build: '0', Tool: '0' }
 	}
 }
 Builds: {
 	'0': {
 		Wren: {
 			'soup|cpp': {
-				Version: 0.19.4
-				Digest: 'sha256:24cf2167fb91e85589d242aadfd04d4f81b6388248d959557dc10642c08a0cee'
+				Version: 0.20.3
+				Digest: 'sha256:01090a3637e82e3a428175f4a5c562cbbd87488b4ac26a7bd0b5b9f3706ebd57'
 				Artifacts: {
-					Linux: 'sha256:b9d96a131b2b521fee79f8eec8af5b49c5361a3a6b222e49f9daa6d0851ae505'
-					Windows: 'sha256:20bb37ee5ec324df254d039ba34b713d54f046e8c2f89e5e1c96ef7b773ad8b9'
+					Linux: 'sha256:e8fe01767098cbf13c90a447bbb45da3c44be0bf30c159f1d457f7d196e47862'
+					Windows: 'sha256:cb2bd1824c6a70077b93d98d56d8f665cc3891eb528fe0415998827e6356c09f'
 				}
 			}
 		}
@@ -41,11 +41,11 @@ Tools: {
 				}
 			}
 			'mwasplund|parse-modules': {
-				Version: 3.0.0
-				Digest: 'sha256:c7d7b9e7de3b304c936430be8d94b406b40939550503c0d8b5d3c1a5d10815e2'
+				Version: 4.0.0
+				Digest: 'sha256:85318f523aac6635109a51f7c0bddcc44fff28da4b7613514db6cefb3ca8ceee'
 				Artifacts: {
-					Linux: 'sha256:8a54de2c0495c08349c7f9e073536c30c071cca9c311639c59b10bf11c3ebe79'
-					Windows: 'sha256:ce5ab795beffde62d46d00a24a20b5206fa6e560a05c8a5058141aa8bd7e64ad'
+					Linux: 'sha256:a1d15fada2827293862377a381427c5e75cbca16afcf913e9fcef6346b087a75'
+					Windows: 'sha256:ad30416a9a2dc0eebed727e16c8676ae35c3496a3cbe218885af868df4f55d50'
 				}
 			}
 		}
