@@ -1354,6 +1354,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/generate-phase1.bgr",
 					"Exists: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/",
@@ -1375,6 +1381,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"generate-phase1.bgr",
 					"Exists: C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/",
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
@@ -2844,6 +2856,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/generate-phase1.bgr",
 					"Exists: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/",
@@ -2865,6 +2883,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"generate-phase1.bgr",
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"generate-phase2.bog",

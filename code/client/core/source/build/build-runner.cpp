@@ -4,6 +4,8 @@
 
 module;
 
+#include <chrono>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <map>
@@ -318,6 +320,10 @@ namespace Soup::Core::Build {
 				if (OperationResultsManager::TryLoadState(
 						evaluatePhase1ResultsFile, evaluatePhase1Results, _fileSystemState)) {
 					Log::Info("Phase1 previous results found");
+					if (AreResultsUpToDate(evaluatePhase1ResultsFile, generatePhase1ResultFile)) {
+						Log::Warning("Previous results do not match operation graph, discarding phase1 results");
+						evaluatePhase1Results = OperationResults();
+					}
 				} else {
 					Log::Info("Phase1 no previous results found");
 				}
@@ -340,6 +346,12 @@ namespace Soup::Core::Build {
 								evaluatePhase2Results,
 								_fileSystemState)) {
 							Log::Info("Phase2 previous results found");
+							if (AreResultsUpToDate(
+									evaluatePhase2ResultsFile, generatePhase2ResultFile)) {
+								Log::Warning(
+									"Previous Previous results do not match operation graph, discarding phase2 results");
+								evaluatePhase2Results = OperationResults();
+							}
 						} else {
 							Log::Info("Phase2 no previous results found");
 						}
@@ -384,6 +396,7 @@ namespace Soup::Core::Build {
 				}
 
 				Log::Diag("Map previous operation graph observed results");
+				bool hadPhase1Results = !evaluatePhase1Results.GetResults().empty();
 				auto updatedEvaluatePhase1Results = MergeOperationResults(
 					generatePhase1Result.GetGraph(),
 					evaluatePhase1Results,
@@ -392,6 +405,14 @@ namespace Soup::Core::Build {
 				// Replace the previous operation graph and results
 				generatePhase1Result = std::move(updatedGeneratePhase1Result);
 				evaluatePhase1Results = std::move(updatedEvaluatePhase1Results);
+
+				// Keep the saved results up to date with the stored operation graph as early as possible
+				if (hadPhase1Results) {
+					OperationResultsManager::SaveState(
+						evaluatePhase1ResultsFile, evaluatePhase1Results, _fileSystemState);
+					_fileSystemState.InvalidateFileWriteTimes(
+						{_fileSystemState.ToFileId(evaluatePhase1ResultsFile)});
+				}
 			}
 
 			//////////////////////////////////////////////
@@ -432,12 +453,21 @@ namespace Soup::Core::Build {
 					}
 
 					Log::Diag("Map previous operation graph observed results");
+					bool hadPhase2Results = !evaluatePhase2Results.GetResults().empty();
 					auto updatedEvaluatePhase2Results = MergeOperationResults(
 						generatePhase2Result, evaluatePhase2Results, updatedGeneratePhase2Result);
 
 					// Replace the previous operation graph and results
 					generatePhase2Result = std::move(updatedGeneratePhase2Result);
 					evaluatePhase2Results = std::move(updatedEvaluatePhase2Results);
+
+					// Keep the saved results up to date with the stored operation graph as early as possible
+					if (hadPhase2Results) {
+						OperationResultsManager::SaveState(
+							evaluatePhase2ResultsFile, evaluatePhase2Results, _fileSystemState);
+						_fileSystemState.InvalidateFileWriteTimes(
+							{_fileSystemState.ToFileId(evaluatePhase2ResultsFile)});
+					}
 				}
 
 				return std::make_tuple(
@@ -537,6 +567,7 @@ namespace Soup::Core::Build {
 			if (IsOutdated(inputTable, inputFile)) {
 				Log::Info("Save Generate Input file");
 				ValueTableManager::SaveState(inputFile, inputTable);
+				_fileSystemState.InvalidateFileWriteTimes({_fileSystemState.ToFileId(inputFile)});
 			}
 
 			// Run the incremental generate
@@ -748,14 +779,30 @@ namespace Soup::Core::Build {
 					Log::Info("Save operation results");
 					OperationResultsManager::SaveState(
 						resultsFile, operationResults, _fileSystemState);
+					_fileSystemState.InvalidateFileWriteTimes(
+						{_fileSystemState.ToFileId(resultsFile)});
 				}
 
 				return ranEvaluate;
-			} catch (const BuildFailedException &) {
+			} catch (...) {
 				Log::Info("Saving partial build state");
 				OperationResultsManager::SaveState(resultsFile, operationResults, _fileSystemState);
+				_fileSystemState.InvalidateFileWriteTimes({_fileSystemState.ToFileId(resultsFile)});
 				throw;
 			}
+		}
+
+		/// <summary>
+		/// Results are keyed by the operation ids of the graph they were saved with and
+		/// must match that graph. For now we use timestamps to help catch erros but this
+		/// should use hashed ids stored in the result file.
+		/// </summary>
+		bool AreResultsUpToDate(const Path &resultsFile, const Path &graphFile) {
+			std::chrono::time_point<std::chrono::file_clock> resultsTime;
+			std::chrono::time_point<std::chrono::file_clock> graphTime;
+			return System::IFileSystem::Current().TryGetLastWriteTime(resultsFile, resultsTime) &&
+				System::IFileSystem::Current().TryGetLastWriteTime(graphFile, graphTime) &&
+				resultsTime < graphTime;
 		}
 
 		OperationResults MergeOperationResults(

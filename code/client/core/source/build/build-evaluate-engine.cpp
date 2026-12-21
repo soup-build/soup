@@ -250,9 +250,13 @@ namespace Soup::Core {
 				fileName.HasRoot() ? fileName : operationInfo.Command.WorkingDirectory + fileName;
 			auto &content = operationInfo.Command.Arguments[1];
 
-			// Open the file to write to
-			auto file = System::IFileSystem::Current().OpenWrite(filePath, false);
-			file->GetOutStream() << content;
+			{
+				// Open the file to write to, and close it before the evaluate time is
+				// taken so the write time can never be later than the recorded time
+				auto file = System::IFileSystem::Current().OpenWrite(filePath, false);
+				file->GetOutStream() << content;
+				file->Close();
+			}
 
 			operationResult.ObservedInput = {};
 			operationResult.ObservedOutput = {
