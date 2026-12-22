@@ -32,6 +32,22 @@ export TestState RunBuildHistoryCheckerTests() {
 		className, "IsOutdated_MultipleInputs_RelativeAndAbsolute", [&testClass]() {
 			testClass->IsOutdated_MultipleInputs_RelativeAndAbsolute();
 		});
+	state += Soup::Test::RunTest(
+		className, "IsDeclaredInputOutdated_SingleInput_MissingInputFile", [&testClass]() {
+			testClass->IsDeclaredInputOutdated_SingleInput_MissingInputFile();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsDeclaredInputOutdated_SingleInput_Outdated", [&testClass]() {
+			testClass->IsDeclaredInputOutdated_SingleInput_Outdated();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsDeclaredInputOutdated_SingleInput_UpToDate", [&testClass]() {
+			testClass->IsDeclaredInputOutdated_SingleInput_UpToDate();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsDeclaredInputOutdated_Directory_NotChecked", [&testClass]() {
+			testClass->IsDeclaredInputOutdated_Directory_NotChecked();
+		});
 
 	return state;
 }

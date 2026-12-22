@@ -50,6 +50,17 @@ export TestState RunBuildEvaluateEngineTests() {
 			testClass->Evaluate_OneOperation_Incremental_UpToDate();
 		});
 	state += Soup::Test::RunTest(
+		className, "Evaluate_OneOperation_Incremental_DeclaredInput_OutOfDate", [&testClass]() {
+			testClass->Evaluate_OneOperation_Incremental_DeclaredInput_OutOfDate();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_OneOperation_Incremental_DeclaredInput_MissingAndDirectory_UpToDate",
+		[&testClass]() {
+			testClass
+				->Evaluate_OneOperation_Incremental_DeclaredInput_MissingAndDirectory_UpToDate();
+		});
+	state += Soup::Test::RunTest(
 		className, "Execute_TwoOperations_DuplicateOutputFile_Fails", [&testClass]() {
 			testClass->Execute_TwoOperations_DuplicateOutputFile_Fails();
 		});

@@ -66,5 +66,45 @@ namespace Soup::Core {
 
 			return false;
 		}
+
+		/// <summary>
+		/// Perform a check if a declared input file has been written since the
+		/// last evaluate time. This protects against a missed observed access.
+		/// A declared input is allowed to not exist, and a directory is only a
+		/// container, so neither can make the operation outdated.
+		/// </summary>
+		bool IsDeclaredInputOutdated(
+			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime, FileId inputFile) {
+			const auto &targetFilePath = _fileSystemState.GetFilePath(inputFile);
+			if (!targetFilePath.HasFileName()) {
+				// Directories are not checked for write time
+				return false;
+			}
+
+			auto lastWriteTime = _fileSystemState.GetLastWriteTime(inputFile);
+			if (lastWriteTime.has_value() && lastWriteTime.value() > lastEvaluateTime) {
+				Log::Info(
+					"Declared input altered after last evaluate [{}]", targetFilePath.ToString());
+				return true;
+			} else {
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// Perform a check if any of the declared inputs have been written since
+		/// the last evaluate time
+		/// </summary>
+		bool IsDeclaredInputOutdated(
+			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime,
+			const std::vector<FileId> &inputFiles) {
+			for (auto &file : inputFiles) {
+				if (IsDeclaredInputOutdated(lastEvaluateTime, file)) {
+					return true;
+				}
+			}
+
+			return false;
+		}
 	};
 }

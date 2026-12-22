@@ -180,7 +180,10 @@ namespace Soup::Core {
 						operationState.PreviousResult->ObservedInput) ||
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
-						operationState.PreviousResult->ObservedOutput)) {
+						operationState.PreviousResult->ObservedOutput) ||
+					_stateChecker.IsDeclaredInputOutdated(
+						operationState.PreviousResult->EvaluateTime,
+						operationState.Info.DeclaredInput)) {
 					buildRequired = true;
 				} else {
 					if (_forceRebuild) {
