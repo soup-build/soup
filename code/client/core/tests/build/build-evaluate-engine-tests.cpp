@@ -4,7 +4,9 @@
 
 module;
 
+#include <algorithm>
 #include <chrono>
+#include <functional>
 #include <format>
 #include <map>
 #include <memory>
@@ -1748,6 +1750,688 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
+		void Execute_OneOperation_InputMissing_DeleteOnClose_Restored() {
+			// A file that is found missing, created and deleted when it is closed is missing again
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto fileSystemState = FileSystemState();
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Temp.tmp"), false, false);
+						monitor.TouchFileWrite(Path("./Temp.tmp"), false);
+						monitor.TouchFileDeleteOnClose(Path("./Temp.tmp"));
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {1},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Temp.tmp",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_OneOperation_InputMissing_ProbeDirectoryFormThenWrite_NotMissing() {
+			// A path that is looked for with a trailing separator and then created without one
+			// was created by the operation itself
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto fileSystemState = FileSystemState();
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Probe/"), false, false);
+						monitor.TouchFileWrite(Path("./Probe"), false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {1},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_OneOperation_InputMissing_WriteDeleteProbe_Missing() {
+			// A file that the operation created and deleted is missing when it looks for it after
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto fileSystemState = FileSystemState();
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileWrite(Path("./Temp.tmp"), false);
+						monitor.TouchFileDelete(Path("./Temp.tmp"), false);
+						monitor.TouchFileRead(Path("./Temp.tmp"), false, false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {1},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Temp.tmp",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_OneOperation_InputMissing_FoundThenDeleted_Restored() {
+			// A file that is found missing, appears without a write that was seen and is then
+			// deleted by the operation is missing again
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto fileSystemState = FileSystemState();
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Found.in"), false, false);
+						monitor.TouchFileRead(Path("./Found.in"), true, false);
+						monitor.TouchFileDelete(Path("./Found.in"), false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {1},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Found.in",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_OneOperation_InputMissing_FoundOtherFormThenProbe_NotMissing() {
+			// A path that was seen to exist in one form is not missing in the other form
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto fileSystemState = FileSystemState();
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Dir/"), true, false);
+						monitor.TouchFileRead(Path("./Dir"), false, false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {1},
+						 {},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_OneOperation_InputMissing_ExistsWhenFinished_Dropped() {
+			// A file that was missing when the operation looked for it and exists when it
+			// finishes, with no operation known to have created it, is dropped
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Other.in"), std::make_shared<MockFile>(std::stringstream("")));
+			auto fileSystemState = FileSystemState();
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Other.in"), false, false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::IsTrue(
+				std::find(messages.begin(), messages.end(), std::string(
+						"DIAG: Ignore missing input that now exists [C:/TestWorkingDirectory/Other.in]")) != messages.end(),
+				"Verify the expected message was logged.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Other.in",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_TwoOperations_InputMissing_CreatedByDeclaredOutput_Kept() {
+			// The first operation looks for a file that is missing and the second operation,
+			// which is not ordered before it, creates the file before the first one finishes
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Created.out"), std::make_shared<MockFile>(std::stringstream("")));
+			auto fileSystemState = FileSystemState(
+				1,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Created.out")},
+				}));
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {2}),
+					CreateTestOperation(2, {}, {1}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Created.out"), false, false);
+					},
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileWrite(Path("./Created.out"), false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {1},
+						 {},
+						 std::nullopt)},
+					{2,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {1},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::IsTrue(
+				std::find(
+					messages.begin(),
+					messages.end(),
+					std::string(
+						"WARN: File \"C:/TestWorkingDirectory/Created.out\" was missing when operation "
+						"\"TestCommand: 1\" looked for it and was created by operation "
+						"\"TestCommand: 2\" while it ran. The operation will run again in the "
+						"next build.")) != messages.end(),
+				"Verify the expected warning was logged.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Created.out",
+					"Exists: C:/TestWorkingDirectory/Created.out/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_TwoOperations_InputMissing_CreatedByDeclaredOutput_Directory_Dropped() {
+			// Two operations that both make sure the same directory exists do not depend on
+			// which one created it. The mock file system looks up a path without a trailing
+			// separator as a file.
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Dir"), std::make_shared<MockFile>(std::stringstream("")));
+			fileSystem->CreateMockDirectory(
+				Path("C:/TestWorkingDirectory/Dir/"), std::make_shared<MockDirectory>());
+			auto fileSystemState = FileSystemState(
+				1,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Dir/")},
+				}));
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {2}),
+					CreateTestOperation(2, {}, {1}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Dir"), false, false);
+					},
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileWrite(Path("./Dir/"), false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {},
+						 std::nullopt)},
+					{2,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {1},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::IsTrue(
+				std::none_of(
+					messages.begin(),
+					messages.end(),
+					[](const std::string &message) { return message.starts_with("WARN: "); }),
+				"Verify no warning was logged.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Dir",
+					"Exists: C:/TestWorkingDirectory/Dir/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_TwoOperations_InputMissing_CreatedByObservedOutput_RestoredLater() {
+			// The operation that created the file is not known when the first operation
+			// finishes, the dependency is restored when the second one records its output
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Late.out"), std::make_shared<MockFile>(std::stringstream("")));
+			auto fileSystemState = FileSystemState();
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {2}),
+					CreateTestOperation(2, {}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Late.out"), false, false);
+					},
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileWrite(Path("./Late.out"), false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {1},
+						 {},
+						 std::nullopt)},
+					{2,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {1},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::IsTrue(
+				std::find(
+					messages.begin(),
+					messages.end(),
+					std::string(
+						"WARN: File \"C:/TestWorkingDirectory/Late.out\" was missing when operation "
+						"\"TestCommand: 1\" looked for it and was created by operation "
+						"\"TestCommand: 2\" while it ran. The operation will run again in the "
+						"next build.")) != messages.end(),
+				"Verify the expected warning was logged.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Late.out",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_TwoOperations_InputMissing_CreatedByPreviousObservedOutput_Kept() {
+			// The second operation wrote the file the last time it ran, which attributes the
+			// file to it before it has finished in this build
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Created.out"), std::make_shared<MockFile>(std::stringstream("")));
+			auto fileSystemState = FileSystemState(
+				1,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Created.out")},
+				}));
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {}, {2}),
+					CreateTestOperation(2, {}, {}, {}),
+				});
+			auto operationResults = OperationResults(
+				{
+					{2,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {1},
+						 std::nullopt)},
+				});
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Created.out"), false, false);
+					},
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileWrite(Path("./Created.out"), false);
+					},
+				});
+
+			Assert::AreEqual(
+				OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {1},
+						 {},
+						 std::nullopt),
+				operationResults.GetResults().at(1),
+				"Verify the first operation result matches expected.");
+
+			Assert::IsTrue(
+				std::find(
+					messages.begin(),
+					messages.end(),
+					std::string(
+						"WARN: File \"C:/TestWorkingDirectory/Created.out\" was missing when operation "
+						"\"TestCommand: 1\" looked for it and was created by operation "
+						"\"TestCommand: 2\" while it ran. The operation will run again in the "
+						"next build.")) != messages.end(),
+				"Verify the expected warning was logged.");
+		}
+
+		// [[Fact]]
+		void Execute_TwoOperations_InputMissing_DeclaredInput_Dropped() {
+			// A declared input is ordered after the operation that writes it, a missing entry
+			// for it that exists is dropped as before
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Created.out"), std::make_shared<MockFile>(std::stringstream("")));
+			auto fileSystemState = FileSystemState(
+				1,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Created.out")},
+				}));
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					CreateTestOperation(1, {}, {1}, {2}),
+					CreateTestOperation(2, {1}, {}, {}),
+				});
+			auto operationResults = OperationResults();
+
+			auto messages = RunEvaluate(
+				fileSystem,
+				fileSystemState,
+				operationGraph,
+				operationResults,
+				{
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileWrite(Path("./Created.out"), false);
+					},
+					[](Monitor::ISystemAccessMonitor &monitor) {
+						monitor.TouchFileRead(Path("./Created.out"), false, false);
+					},
+				});
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {1},
+						 std::nullopt)},
+					{2,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			Assert::IsTrue(
+				std::none_of(
+					messages.begin(),
+					messages.end(),
+					[](const std::string &message) { return message.starts_with("WARN: "); }),
+				"Verify no warning was logged.");
+
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Exists: C:/TestWorkingDirectory/Created.out",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
 		void Execute_TwoOperations_DuplicateOutputFile_Fails() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
@@ -2180,6 +2864,76 @@ namespace Soup::Core::UnitTests {
 				}),
 				monitorProcessManager->GetRequests(),
 				"Verify monitor process manager requests match expected.");
+		}
+	private:
+		static OperationInfo CreateTestOperation(
+			OperationId id,
+			std::vector<FileId> declaredInput,
+			std::vector<FileId> declaredOutput,
+			std::vector<OperationId> children) {
+			return OperationInfo(
+				id,
+				std::format("TestCommand: {}", id),
+				CommandInfo(
+					Path("C:/TestWorkingDirectory/"),
+					Path(std::format("./Command{}.exe", id)),
+					{"Arguments"}),
+				std::move(declaredInput),
+				std::move(declaredOutput),
+				{},
+				{},
+				std::move(children),
+				1);
+		}
+
+		/// <summary>
+		/// Evaluate a graph of operations made with CreateTestOperation on a single
+		/// thread. The monitor callbacks are for the operations in the order they
+		/// run. Returns the messages that were logged.
+		/// </summary>
+		static std::vector<std::string> RunEvaluate(
+			std::shared_ptr<MockFileSystem> fileSystem,
+			FileSystemState &fileSystemState,
+			OperationGraph &operationGraph,
+			OperationResults &operationResults,
+			std::vector<std::function<void(Monitor::ISystemAccessMonitor &)>> monitorCallbacks) {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			for (auto i = 0u; i < monitorCallbacks.size(); i++) {
+				monitorProcessManager->RegisterExecuteCallback(
+					std::format(
+						"CreateMonitorProcess: {0} [C:/TestWorkingDirectory/] ./Command{0}.exe "
+						"Arguments Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+						i + 1),
+					std::move(monitorCallbacks[i]));
+			}
+
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+			Assert::AreEqual(
+				monitorCallbacks.size() * 6,
+				monitorProcessManager->GetRequests().size(),
+				"Verify every operation ran.");
+
+			return testListener->GetMessages();
 		}
 	};
 }

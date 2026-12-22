@@ -89,10 +89,12 @@ namespace Soup::Core {
 
 				if (exists) {
 					// The file was found, the operation does not also depend on it
-					// being missing
-					EraseInputMissing(value);
+					// being missing. It was created without a write that was seen,
+					// remember it so the dependency is restored if the operation
+					// deletes it.
+					CreateInputMissing(value);
 					_input.insert(std::move(value));
-				} else if (!_input.contains(value) && !ContainsEitherForm(_output, value)) {
+				} else if (!ContainsEitherForm(_input, value) && !ContainsEitherForm(_output, value)) {
 					// Only depend on the file being missing when the operation has
 					// not seen it exist and did not create it itself
 					_inputMissing.insert(std::move(value));
@@ -171,11 +173,6 @@ namespace Soup::Core {
 		static bool ContainsEitherForm(
 			const std::set<std::string> &values, const std::string &value) {
 			return values.contains(value) || values.contains(GetAlternateForm(value));
-		}
-
-		void EraseInputMissing(const std::string &value) {
-			_inputMissing.erase(value);
-			_inputMissing.erase(GetAlternateForm(value));
 		}
 
 		void CreateInputMissing(const std::string &value) {

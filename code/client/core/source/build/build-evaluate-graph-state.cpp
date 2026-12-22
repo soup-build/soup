@@ -44,6 +44,16 @@ namespace Soup::Core {
 	};
 
 	/// <summary>
+	/// A missing input of one operation that was created by another operation
+	/// while the first one was running
+	/// </summary>
+	export struct MissingInputAttribution {
+		FileId File;
+		OperationId Operation;
+		OperationId CreatedByOperation;
+	};
+
+	/// <summary>
 	/// The core runtime state for tracking evaluation runtime state for an
 	/// individual graph
 	/// </summary>
@@ -64,6 +74,15 @@ namespace Soup::Core {
 
 		std::unordered_map<FileId, std::set<OperationId>> InputFileLookup;
 		std::unordered_map<FileId, OperationId> OutputFileLookup;
+
+		// The files that operations were observed writing, from the previous
+		// results and from the operations that have finished in this evaluation
+		std::unordered_map<FileId, OperationId> ObservedOutputFileLookup;
+
+		// The files that an operation found missing and that existed when it
+		// finished without a known operation that created them. Kept so the
+		// dependency can be restored if the creator is recorded later.
+		std::unordered_map<FileId, std::set<OperationId>> ExistingInputMissingLookup;
 
 	public:
 		// TODO: Verify operation graph is an immutable initial state
@@ -95,7 +114,9 @@ namespace Soup::Core {
 			  ReadyOperations(),
 			  _didAnyEvaluate(false),
 			  InputFileLookup(),
-			  OutputFileLookup() {
+			  OutputFileLookup(),
+			  ObservedOutputFileLookup(),
+			  ExistingInputMissingLookup() {
 			LoadOperationLookup();
 		}
 
@@ -154,13 +175,59 @@ namespace Soup::Core {
 			_conditionalVariable.notify_all();
 		}
 
-		void UpdateOperationResult(OperationId operationId, OperationResult &&operationResult) {
+		/// <summary>
+		/// Save the result of an operation that was built.
+		/// The existing input missing set is the files that the operation found
+		/// missing, that existed when it finished and that could not be attributed
+		/// to another operation at that time. Returns the missing inputs that were
+		/// restored, for this operation or for one that finished earlier, because
+		/// the operation that created the file is now known.
+		/// </summary>
+		std::vector<MissingInputAttribution> UpdateOperationResult(
+			OperationId operationId,
+			OperationResult &&operationResult,
+			const std::vector<FileId> &existingInputMissing) {
 			std::unique_lock lock(_mutex);
+			auto restored = std::vector<MissingInputAttribution>();
 
 			// This is only called when an operation was built
 			_didAnyEvaluate |= true;
 
+			// Another operation may have recorded that it created one of the files
+			// since this operation checked, otherwise remember the file in case the
+			// creator is recorded later
+			for (auto fileId : existingInputMissing) {
+				auto findOutput = ObservedOutputFileLookup.find(fileId);
+				if (findOutput != ObservedOutputFileLookup.end() &&
+					findOutput->second != operationId) {
+					if (AddUnique(operationResult.ObservedInputMissing, fileId))
+						restored.push_back({fileId, operationId, findOutput->second});
+				} else {
+					ExistingInputMissingLookup[fileId].insert(operationId);
+				}
+			}
+
+			// Restore the missing inputs of the operations that finished before
+			// this one recorded that it created the file
+			for (auto fileId : operationResult.ObservedOutput) {
+				auto findExisting = ExistingInputMissingLookup.find(fileId);
+				if (findExisting != ExistingInputMissingLookup.end()) {
+					for (auto otherOperationId : findExisting->second) {
+						OperationResult *otherResult;
+						if (otherOperationId != operationId &&
+							Results.TryFindResult(otherOperationId, otherResult) &&
+							AddUnique(otherResult->ObservedInputMissing, fileId)) {
+							restored.push_back({fileId, otherOperationId, operationId});
+						}
+					}
+				}
+
+				ObservedOutputFileLookup.insert_or_assign(fileId, operationId);
+			}
+
 			Results.AddOrUpdateOperationResult(operationId, std::move(operationResult));
+
+			return restored;
 		}
 
 		/// <summary>
@@ -232,7 +299,34 @@ namespace Soup::Core {
 			}
 		}
 
+		/// <summary>
+		/// Find the operation that writes a file, either as a declared output or
+		/// as an output that was observed in the previous results or in this
+		/// evaluation
+		/// </summary>
+		bool TryGetOutputOrObservedOutputFileOperation(FileId fileId, OperationId &result) {
+			if (TryGetOutputFileOperation(fileId, result))
+				return true;
+
+			std::unique_lock lock(_mutex);
+			auto findResult = ObservedOutputFileLookup.find(fileId);
+			if (findResult != ObservedOutputFileLookup.end()) {
+				result = findResult->second;
+				return true;
+			} else {
+				return false;
+			}
+		}
+
 	private:
+		static bool AddUnique(std::vector<FileId> &files, FileId fileId) {
+			if (std::find(files.begin(), files.end(), fileId) != files.end())
+				return false;
+
+			files.push_back(fileId);
+			return true;
+		}
+
 		void LoadOperationLookup() {
 			for (auto &operation : Graph.GetOperations()) {
 				auto &operationInfo = operation.second;
@@ -250,6 +344,18 @@ namespace Soup::Core {
 
 				for (auto fileId : operationInfo.DeclaredOutput) {
 					OutputFileLookup.emplace(fileId, operationInfo.Id);
+				}
+			}
+
+			// An operation that wrote a file the last time it ran is expected to
+			// write it again, which attributes the file before that operation has
+			// finished in this evaluation
+			const auto &operations = Graph.GetOperations();
+			for (const auto &[operationId, operationResult] : Results.GetResults()) {
+				if (operations.contains(operationId)) {
+					for (auto fileId : operationResult.ObservedOutput) {
+						ObservedOutputFileLookup.emplace(fileId, operationId);
+					}
 				}
 			}
 		}

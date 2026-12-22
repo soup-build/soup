@@ -66,6 +66,72 @@ export TestState RunBuildEvaluateEngineTests() {
 			testClass->Evaluate_OneOperation_Incremental_InputMissing_Created_OutOfDate();
 		});
 	state += Soup::Test::RunTest(
+		className,
+		"Execute_OneOperation_InputMissing_DeleteOnClose_Restored",
+		[&testClass]() {
+			testClass->Execute_OneOperation_InputMissing_DeleteOnClose_Restored();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_OneOperation_InputMissing_ProbeDirectoryFormThenWrite_NotMissing",
+		[&testClass]() {
+			testClass->Execute_OneOperation_InputMissing_ProbeDirectoryFormThenWrite_NotMissing();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_OneOperation_InputMissing_WriteDeleteProbe_Missing",
+		[&testClass]() {
+			testClass->Execute_OneOperation_InputMissing_WriteDeleteProbe_Missing();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_OneOperation_InputMissing_FoundThenDeleted_Restored",
+		[&testClass]() {
+			testClass->Execute_OneOperation_InputMissing_FoundThenDeleted_Restored();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_OneOperation_InputMissing_FoundOtherFormThenProbe_NotMissing",
+		[&testClass]() {
+			testClass->Execute_OneOperation_InputMissing_FoundOtherFormThenProbe_NotMissing();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_OneOperation_InputMissing_ExistsWhenFinished_Dropped",
+		[&testClass]() {
+			testClass->Execute_OneOperation_InputMissing_ExistsWhenFinished_Dropped();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_InputMissing_CreatedByDeclaredOutput_Kept",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_InputMissing_CreatedByDeclaredOutput_Kept();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_InputMissing_CreatedByDeclaredOutput_Directory_Dropped",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_InputMissing_CreatedByDeclaredOutput_Directory_Dropped();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_InputMissing_CreatedByObservedOutput_RestoredLater",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_InputMissing_CreatedByObservedOutput_RestoredLater();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_InputMissing_CreatedByPreviousObservedOutput_Kept",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_InputMissing_CreatedByPreviousObservedOutput_Kept();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_InputMissing_DeclaredInput_Dropped",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_InputMissing_DeclaredInput_Dropped();
+		});
+	state += Soup::Test::RunTest(
 		className, "Execute_TwoOperations_DuplicateOutputFile_Fails", [&testClass]() {
 			testClass->Execute_TwoOperations_DuplicateOutputFile_Fails();
 		});

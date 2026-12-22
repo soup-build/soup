@@ -142,6 +142,58 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
+		void InvalidateFileWriteTimes_AlternateForm() {
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+
+			// A directory is known with and without the trailing separator and
+			// both forms are cached as missing
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/Dir")},
+					{3, Path("C:/Root/Dir/")},
+					{4, Path("C:/Root/Other")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{2, std::nullopt},
+					{3, std::nullopt},
+					{4, std::nullopt},
+				}));
+
+			// Invalidate the form the directory was created with
+			uut.InvalidateFileWriteTimes({3});
+
+			// The other form is checked again, the unrelated file is not and no
+			// file id is created for a form that was not known
+			auto lastWriteTime = uut.GetLastWriteTime(2);
+			auto otherLastWriteTime = uut.GetLastWriteTime(4);
+			uut.InvalidateFileWriteTimes({4});
+
+			Assert::AreEqual(
+				std::optional<std::chrono::time_point<std::chrono::file_clock>>(std::nullopt),
+				lastWriteTime,
+				"Verify last write time matches expected.");
+			Assert::AreEqual(
+				std::optional<std::chrono::time_point<std::chrono::file_clock>>(std::nullopt),
+				otherLastWriteTime,
+				"Verify other last write time matches expected.");
+			Assert::AreEqual<size_t>(3, uut.GetFiles().size(), "Verify no file id was created.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/Root/Dir",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
 		void TryFindFileId_Missing() {
 			auto uut = FileSystemState(10, std::unordered_map<FileId, Path>({}));
 

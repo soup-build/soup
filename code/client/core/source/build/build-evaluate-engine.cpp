@@ -213,25 +213,28 @@ namespace Soup::Core {
 				Log::Diag(messageBuilder.str());
 
 				auto operationResult = OperationResult();
+				auto existingInputMissing = std::vector<FileId>();
 
 				// Check for special in-process write operations
 				if (operationState.Info.Command.Executable == Path("./writefile.exe")) {
 					ExecuteWriteFileOperation(operationState.Info, operationResult);
 				} else {
 					ExecuteOperation(
-						evaluateState.TemporaryDirectory,
-						evaluateState.GlobalAllowedReadAccess,
-						evaluateState.GlobalAllowedWriteAccess,
-						evaluateState.ProcessStdOut,
+						evaluateState,
 						operationState.Info,
-						operationResult);
+						operationResult,
+						existingInputMissing);
 				}
 
 				// Ensure there are no new dependencies
 				VerifyObservedState(evaluateState, operationState.Info, operationResult);
 
-				evaluateState.UpdateOperationResult(
-					operationState.Info.Id, std::move(operationResult));
+				auto restoredInputMissing = evaluateState.UpdateOperationResult(
+					operationState.Info.Id, std::move(operationResult), existingInputMissing);
+				for (auto &restored : restoredInputMissing) {
+					WarnInputMissingCreated(
+						evaluateState, restored.File, restored.Operation, restored.CreatedByOperation);
+				}
 			} else {
 				Log::Info(operationState.Info.Title);
 			}
@@ -284,12 +287,14 @@ namespace Soup::Core {
 		/// Execute a single build operation
 		/// </summary>
 		void ExecuteOperation(
-			const Path &temporaryDirectory,
-			const std::vector<Path> &globalAllowedReadAccess,
-			const std::vector<Path> &globalAllowedWriteAccess,
-			std::optional<std::function<ValueTable(std::string_view)>> processStdOut,
+			BuildEvaluateGraphState &evaluateState,
 			const OperationInfo &operationInfo,
-			OperationResult &operationResult) {
+			OperationResult &operationResult,
+			std::vector<FileId> &existingInputMissing) {
+			const auto &temporaryDirectory = evaluateState.TemporaryDirectory;
+			const auto &globalAllowedReadAccess = evaluateState.GlobalAllowedReadAccess;
+			const auto &globalAllowedWriteAccess = evaluateState.GlobalAllowedWriteAccess;
+			const auto &processStdOut = evaluateState.ProcessStdOut;
 			auto monitor = std::make_shared<SystemAccessTracker>();
 
 			// Add the temp folder to the environment
@@ -416,8 +421,8 @@ namespace Soup::Core {
 				// that have changed
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
 
-				operationResult.ObservedInputMissing =
-					ResolveObservedInputMissing(inputMissing, operationInfo.Command.WorkingDirectory);
+				operationResult.ObservedInputMissing = ResolveObservedInputMissing(
+					evaluateState, operationInfo, inputMissing, existingInputMissing);
 			} else {
 				// Leave the previous state untouched and abandon the remaining
 				// operations
@@ -427,14 +432,25 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Resolve the set of files that the operation found missing and that are
-		/// still missing now that it has finished. A path that exists was created
-		/// while the operation ran, by the operation itself through a path that
-		/// was not matched or by something else, and would force the operation to
-		/// run on every build if it was kept.
+		/// Resolve the set of files that the operation found missing and that it
+		/// depends on staying missing.
+		/// A path that is still missing is kept. A path that exists was created
+		/// while the operation ran. It is dropped when nothing else is known to
+		/// have created it, the operation created it itself through a path that
+		/// was not matched and would run on every build if it was kept. It is kept
+		/// when another operation creates it, this operation ran without the file
+		/// and must run again now that it is there. A directory is the exception,
+		/// many operations create the same directory and none of them depend on
+		/// who was first.
+		/// The files that were dropped are returned in the existing input missing
+		/// set so they can be restored if the operation that created them is
+		/// recorded later.
 		/// </summary>
 		std::vector<FileId> ResolveObservedInputMissing(
-			const std::vector<Path> &inputMissing, const Path &workingDirectory) {
+			BuildEvaluateGraphState &evaluateState,
+			const OperationInfo &operationInfo,
+			const std::vector<Path> &inputMissing,
+			std::vector<FileId> &existingInputMissing) {
 			auto result = std::vector<FileId>();
 			if (inputMissing.empty())
 				return result;
@@ -442,19 +458,116 @@ namespace Soup::Core {
 			// The cached state may be from before the operation ran, discard it and
 			// check the file system directly. The cache is left empty so a file that
 			// was created during the build is not reported as altered by the user.
-			auto fileIds = _fileSystemState.ToFileIds(inputMissing, workingDirectory);
+			auto fileIds =
+				_fileSystemState.ToFileIds(inputMissing, operationInfo.Command.WorkingDirectory);
 			_fileSystemState.InvalidateFileWriteTimes(fileIds);
 
 			for (auto fileId : fileIds) {
-				const auto &filePath = _fileSystemState.GetFilePath(fileId);
-				if (System::IFileSystem::Current().Exists(filePath)) {
-					Log::Diag("Ignore missing input that now exists [{}]", filePath.ToString());
-				} else if (std::find(result.begin(), result.end(), fileId) == result.end()) {
+				if (std::find(result.begin(), result.end(), fileId) != result.end())
+					continue;
+
+				auto filePath = _fileSystemState.GetFilePath(fileId);
+				if (!System::IFileSystem::Current().Exists(filePath)) {
 					result.push_back(fileId);
+					continue;
+				}
+
+				// The other form of the path is only used when it is already known
+				auto candidates = std::vector<FileId>({fileId});
+				FileId alternateFileId;
+				if (_fileSystemState.TryFindFileId(GetAlternateForm(filePath), alternateFileId))
+					candidates.push_back(alternateFileId);
+
+				OperationId createdByOperationId;
+				if (IsAnyDeclaredInput(operationInfo, candidates)) {
+					// A declared input is ordered after the operation that writes it
+					Log::Diag("Ignore missing input that now exists [{}]", filePath.ToString());
+				} else if (TryGetCreatedByOperation(
+							   evaluateState, operationInfo, candidates, createdByOperationId)) {
+					if (System::IFileSystem::Current().Exists(GetDirectoryForm(filePath))) {
+						Log::Diag(
+							"Ignore missing input that is now a directory [{}]", filePath.ToString());
+					} else {
+						WarnInputMissingCreated(
+							evaluateState, fileId, operationInfo.Id, createdByOperationId);
+						result.push_back(fileId);
+					}
+				} else {
+					Log::Diag("Ignore missing input that now exists [{}]", filePath.ToString());
+
+					// A directory is recorded with a trailing separator when it is
+					// created, only a file can be matched to its creator later
+					if (filePath.HasFileName() &&
+						std::find(existingInputMissing.begin(), existingInputMissing.end(), fileId) ==
+							existingInputMissing.end()) {
+						existingInputMissing.push_back(fileId);
+					}
 				}
 			}
 
 			return result;
+		}
+
+		static bool IsAnyDeclaredInput(
+			const OperationInfo &operationInfo, const std::vector<FileId> &files) {
+			for (auto file : files) {
+				if (std::find(
+						operationInfo.DeclaredInput.begin(),
+						operationInfo.DeclaredInput.end(),
+						file) != operationInfo.DeclaredInput.end()) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Check if any of the files is written by another operation
+		/// </summary>
+		static bool TryGetCreatedByOperation(
+			BuildEvaluateGraphState &evaluateState,
+			const OperationInfo &operationInfo,
+			const std::vector<FileId> &files,
+			OperationId &createdByOperationId) {
+			for (auto file : files) {
+				if (evaluateState.TryGetOutputOrObservedOutputFileOperation(
+						file, createdByOperationId) &&
+					createdByOperationId != operationInfo.Id) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		void WarnInputMissingCreated(
+			BuildEvaluateGraphState &evaluateState,
+			FileId fileId,
+			OperationId operationId,
+			OperationId createdByOperationId) {
+			Log::Warning(
+				"File \"{}\" was missing when operation \"{}\" looked for it and was created by "
+				"operation \"{}\" while it ran. The operation will run again in the next build.",
+				_fileSystemState.GetFilePath(fileId).ToString(),
+				evaluateState.Graph.GetOperationInfo(operationId).Title,
+				evaluateState.Graph.GetOperationInfo(createdByOperationId).Title);
+		}
+
+		/// <summary>
+		/// A directory create is recorded with a trailing separator while a probe
+		/// for the same path is not. Get the other form of the same path.
+		/// </summary>
+		static Path GetAlternateForm(const Path &path) {
+			auto value = path.ToString();
+			if (path.HasFileName())
+				return Path::Parse(value + "/");
+			else
+				return Path::Parse(value.substr(0, value.size() - 1));
+		}
+
+		static Path GetDirectoryForm(const Path &path) {
+			return path.HasFileName() ? Path::Parse(path.ToString() + "/") : path;
 		}
 
 		void VerifyObservedState(
