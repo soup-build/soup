@@ -1576,6 +1576,377 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
+		void Evaluate_OneOperation_DeclaredInputIsOwnOutput_SecondEvaluate_UpToDate() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test system
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+
+			// The file the operation updates in place is written at the time the
+			// operation is evaluated
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::time_point<std::chrono::system_clock>());
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/State.txt"), std::make_shared<MockFile>(evaluateTime));
+			auto fileSystemState = FileSystemState(
+				2,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Command.exe")},
+					{2, Path("C:/TestWorkingDirectory/State.txt")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, evaluateTime},
+				}));
+
+			// Register the test process manager
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				[](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchFileWrite(Path("./State.txt"), false);
+				});
+
+			// Setup the input build state
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+
+			// The same file is a declared input and a declared output
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{
+							2,
+						},
+						{
+							2,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults();
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+
+			// The first evaluate runs the operation
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+
+			// The write by the operation itself is not newer than its evaluate
+			// time, the second evaluate does not run it again
+			auto ranOperationsAgain = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsFalse(ranOperationsAgain, "Verify did not run operations again");
+
+			// Verify operation results
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 evaluateTime,
+						 {},
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"DIAG: Build evaluation start 1",
+					"DIAG: Worker thread start 1",
+					"DIAG: Check for previous operation invocation",
+					"INFO: Operation has no successful previous invocation",
+					"HIGH: TestCommand: 1",
+					"DIAG: Execute: [C:/TestWorkingDirectory/] ./Command.exe Arguments",
+					"DIAG: Allowed Read Access:",
+					"DIAG: Allowed Write Access:",
+					"DIAG: Operation success: 1970-01-01 00:00:00.000000",
+					"DIAG: Worker thread end 1",
+					"DIAG: Build evaluation end",
+					"DIAG: Build evaluation start 1",
+					"DIAG: Worker thread start 1",
+					"DIAG: Check for previous operation invocation",
+					"DIAG: Previous successful result 1970-01-01 00:00:00.000000",
+					"INFO: Up to date",
+					"INFO: TestCommand: 1",
+					"DIAG: Worker thread end 1",
+					"DIAG: Build evaluation end",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// The write time of the output is read once after the operation ran
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/State.txt",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+
+			// Verify expected process requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+					"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+					"ProcessStart: 1",
+					"WaitForExit: 1",
+					"GetStandardOutput: 1",
+					"GetStandardError: 1",
+					"GetExitCode: 1",
+				}),
+				monitorProcessManager->GetRequests(),
+				"Verify monitor process manager requests match expected.");
+		}
+
+		// [[Fact]]
+		void Evaluate_TwoOperations_Incremental_DeclaredOutputNotObserved_SecondOperationRuns() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test system
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+
+			// Both operations ran at 9:10. The source of the first operation has been
+			// altered since and everything else is older.
+			auto executableTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 1min);
+			auto outputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 5min);
+			auto sourceTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+
+			// The first operation writes its declared output when it runs again
+			// and the monitor does not see it
+			auto writtenTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 20min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Intermediate.out"),
+				std::make_shared<MockFile>(writtenTime));
+
+			// The write times were loaded before the build started
+			auto fileSystemState = FileSystemState(
+				5,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Command1.exe")},
+					{2, Path("C:/TestWorkingDirectory/Command2.exe")},
+					{3, Path("C:/TestWorkingDirectory/Source.in")},
+					{4, Path("C:/TestWorkingDirectory/Intermediate.out")},
+					{5, Path("C:/TestWorkingDirectory/Final.out")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, executableTime},
+					{2, executableTime},
+					{3, sourceTime},
+					{4, outputTime},
+					{5, outputTime},
+				}));
+
+			// Register the test process manager, the monitor reports no access
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			// Setup the input build state
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+
+			// The second operation declares the declared output of the first
+			// operation as its input
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command1.exe"),
+							{"Arguments"}),
+						{
+							3,
+						},
+						{
+							4,
+						},
+						{},
+						{},
+						{2},
+						1),
+					OperationInfo(
+						2,
+						"TestCommand: 2",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command2.exe"),
+							{"Arguments"}),
+						{
+							4,
+						},
+						{
+							5,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto previousEvaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
+			auto operationResults = OperationResults(
+				{
+					{1,
+					 OperationResult(
+						 true,
+						 previousEvaluateTime,
+						 {
+							 3,
+						 },
+						 {},
+						 std::nullopt)},
+					{2,
+					 OperationResult(
+						 true,
+						 previousEvaluateTime,
+						 {},
+						 {
+							 5,
+						 },
+						 std::nullopt)},
+				});
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+
+			// Verify both operations ran
+			auto newEvaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::time_point<std::chrono::system_clock>());
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1, OperationResult(true, newEvaluateTime, {}, {}, std::nullopt)},
+					{2, OperationResult(true, newEvaluateTime, {}, {}, std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"DIAG: Build evaluation start 1",
+					"DIAG: Worker thread start 1",
+					"DIAG: Check for previous operation invocation",
+					"DIAG: Previous successful result 2015-05-22 09:10:00.000000",
+					"INFO: File altered after last evaluate [C:/TestWorkingDirectory/Source.in]",
+					"HIGH: TestCommand: 1",
+					"DIAG: Execute: [C:/TestWorkingDirectory/] ./Command1.exe Arguments",
+					"DIAG: Allowed Read Access:",
+					"DIAG: Allowed Write Access:",
+					"DIAG: Operation success: 1970-01-01 00:00:00.000000",
+					"DIAG: Check for previous operation invocation",
+					"DIAG: Previous successful result 2015-05-22 09:10:00.000000",
+					"INFO: Declared input altered after last evaluate "
+					"[C:/TestWorkingDirectory/Intermediate.out]",
+					"HIGH: TestCommand: 2",
+					"DIAG: Execute: [C:/TestWorkingDirectory/] ./Command2.exe Arguments",
+					"DIAG: Allowed Read Access:",
+					"DIAG: Allowed Write Access:",
+					"DIAG: Operation success: 1970-01-01 00:00:00.000000",
+					"DIAG: Worker thread end 1",
+					"DIAG: Build evaluation end",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// The write time of the declared output is read again after the first
+			// operation ran
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Intermediate.out",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+
+			// Verify expected process requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
+					"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+					"ProcessStart: 1",
+					"WaitForExit: 1",
+					"GetStandardOutput: 1",
+					"GetStandardError: 1",
+					"GetExitCode: 1",
+					"CreateMonitorProcess: 2 [C:/TestWorkingDirectory/] ./Command2.exe Arguments "
+					"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+					"ProcessStart: 2",
+					"WaitForExit: 2",
+					"GetStandardOutput: 2",
+					"GetStandardError: 2",
+					"GetExitCode: 2",
+				}),
+				monitorProcessManager->GetRequests(),
+				"Verify monitor process manager requests match expected.");
+		}
+
+		// [[Fact]]
 		void Execute_TwoOperations_DuplicateOutputFile_Fails() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();

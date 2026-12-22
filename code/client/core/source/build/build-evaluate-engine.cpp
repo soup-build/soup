@@ -276,6 +276,10 @@ namespace Soup::Core {
 			// Ensure the File System State is notified of any output files that
 			// have changed
 			_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
+
+			// A declared output may be written without being observed, a later
+			// operation that declares it as input must see the new write time
+			_fileSystemState.InvalidateFileWriteTimes(operationInfo.DeclaredOutput);
 		}
 
 		/// <summary>
@@ -404,6 +408,10 @@ namespace Soup::Core {
 				// Ensure the File System State is notified of any output files
 				// that have changed
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
+
+				// A declared output may be written without being observed, a later
+				// operation that declares it as input must see the new write time
+				_fileSystemState.InvalidateFileWriteTimes(operationInfo.DeclaredOutput);
 			} else {
 				// Leave the previous state untouched and abandon the remaining
 				// operations

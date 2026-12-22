@@ -313,11 +313,7 @@ namespace Soup::Core::UnitTests {
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
 
-			// Create the file state
-			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
-
-			// Initialize the file system state
+			// Initialize the file system state without the input file
 			auto fileSystemState = FileSystemState(
 				4,
 				std::unordered_map<FileId, Path>({
