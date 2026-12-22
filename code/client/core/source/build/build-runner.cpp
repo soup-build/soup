@@ -794,9 +794,11 @@ namespace Soup::Core::Build {
 					_fileSystemState.InvalidateFileWriteTimes(
 						{_fileSystemState.ToFileId(resultsFile)});
 				} catch (const std::exception &saveError) {
-					Log::Warning("Failed to save partial build state: {}", saveError.what());
+					Log::Error("Failed to save partial build state: {}", saveError.what());
+					DiscardResultsFile(resultsFile);
 				} catch (...) {
-					Log::Warning("Failed to save partial build state");
+					Log::Error("Failed to save partial build state");
+					DiscardResultsFile(resultsFile);
 				}
 
 				throw;
@@ -804,7 +806,31 @@ namespace Soup::Core::Build {
 		}
 
 		/// <summary>
-		/// Results are keyed by the operation ids of the graph they were saved with and
+		/// The results in memory could not be saved. The file on disk may still hold the
+		/// results of an earlier build that say a failed operation was successful, and
+		/// the next build would then skip it. Remove the file so the next build runs
+		/// every operation. Best effort, nothing is thrown from here.
+		/// </summary>
+		void DiscardResultsFile(const Path &resultsFile) noexcept {
+			try {
+				// Note: The file system has no call to delete a file, a non recursive
+				// delete of a directory removes a single file as well
+				Log::Error("Removing the previous results: {}", resultsFile.ToString());
+				System::IFileSystem::Current().DeleteDirectory(resultsFile, false);
+				_fileSystemState.InvalidateFileWriteTimes(
+					{_fileSystemState.ToFileId(resultsFile)});
+			} catch (const std::exception &deleteError) {
+				try {
+					Log::Error(
+						"Failed to remove the previous results, a clean build may be "
+						"required: {}",
+						deleteError.what());
+				} catch (...) {
+				}
+			} catch (...) {
+			}
+		}
+
 		/// must match that graph. For now we use timestamps to help catch errors but this
 		/// should use hashed ids stored in the result file.
 		/// Returns true when the results were saved before the graph was written, they

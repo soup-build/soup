@@ -90,32 +90,43 @@ namespace Soup::Core::Build::UnitTests {
 			return std::chrono::clock_cast<std::chrono::file_clock>(time);
 		}
 
-		static std::stringstream SerializeGraph(
-			OperationId operationId, FileSystemState &fileSystemState) {
-			auto generateResult = GenerateResult(
-				OperationGraph(
-					{
+		static OperationGraph CreateGraph(OperationId operationId) {
+			return OperationGraph(
+				{
+					operationId,
+				},
+				{
+					OperationInfo(
 						operationId,
-					},
-					{
-						OperationInfo(
-							operationId,
-							"TestCommand: 1",
-							CommandInfo(
-								Path("C:/WorkingDirectory/my-package/"),
-								Path("./Command.exe"),
-								{"Arguments"}),
-							{},
-							{},
-							{},
-							{},
-							{},
-							1),
-					}),
-				false);
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/WorkingDirectory/my-package/"),
+							Path("./Command.exe"),
+							{"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+				});
+		}
+
+		static std::stringstream SerializeGraph(
+			OperationId operationId, FileSystemState &fileSystemState, bool hasPreprocessor = false) {
+			auto generateResult = GenerateResult(CreateGraph(operationId), hasPreprocessor);
 			auto files = std::set<FileId>();
 			auto content = std::stringstream();
 			GenerateResultWriter::Serialize(generateResult, files, fileSystemState, content);
+			return content;
+		}
+
+		static std::stringstream SerializePhase2Graph(
+			OperationId operationId, FileSystemState &fileSystemState) {
+			auto files = std::set<FileId>();
+			auto content = std::stringstream();
+			OperationGraphWriter::Serialize(
+				CreateGraph(operationId), files, fileSystemState, content);
 			return content;
 		}
 
@@ -149,6 +160,113 @@ namespace Soup::Core::Build::UnitTests {
 				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bgr");
 			auto resultsFile =
 				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor");
+			auto previousResult = OperationResult(
+				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, std::nullopt);
+
+			auto steps = std::vector<std::function<
+				bool(MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>();
+			steps.push_back(
+				[&](MockFileSystem &fileSystem,
+					FileSystemState &fileSystemState,
+					OperationGraph &,
+					OperationResults &) { return generate(fileSystem, fileSystemState); });
+			steps.push_back(
+				[&](MockFileSystem &,
+					FileSystemState &,
+					OperationGraph &operationGraph,
+					OperationResults &operationResults) {
+					return evaluate(operationGraph, operationResults);
+				});
+
+			return RunScenario(
+				[&](MockFileSystem &fileSystem, FileSystemState &fileSystemState) {
+					fileSystem.CreateMockFile(
+						graphFile,
+						std::make_shared<MockFile>(SerializeGraph(1, fileSystemState), graphTime));
+					if (resultsTime.has_value()) {
+						fileSystem.CreateMockFile(
+							resultsFile,
+							std::make_shared<MockFile>(
+								SerializeResults(
+									OperationResults({{1, previousResult}}), fileSystemState),
+								resultsTime.value()));
+					}
+				},
+				std::move(steps),
+				resultsFile);
+		}
+
+		/// <summary>
+		/// Build a package that has a preprocessor: one operation in the saved phase 1
+		/// graph with results that are good, and one operation with id 2 in the saved
+		/// phase 2 graph. The runner evaluates the phase 1 generate, the preprocessor
+		/// operations, the phase 2 generate and then the phase 2 operations. Nothing
+		/// runs in any of them.
+		/// </summary>
+		/// <param name="resultsTime">Write time of the saved phase 2 evaluate results.</param>
+		/// <param name="graphTime">Write time of the saved phase 2 operation graph.</param>
+		ResultsScenario RunPhase2ResultsScenario(
+			std::chrono::time_point<std::chrono::file_clock> resultsTime,
+			std::chrono::time_point<std::chrono::file_clock> graphTime) {
+			auto soupDirectory = Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/");
+			auto phase1GraphFile = soupDirectory + Path("./generate-phase1.bgr");
+			auto phase1ResultsFile = soupDirectory + Path("./evaluate-phase1.bor");
+			auto phase2GraphFile = soupDirectory + Path("./generate-phase2.bog");
+			auto phase2ResultsFile = soupDirectory + Path("./evaluate-phase2.bor");
+			auto previousResult = OperationResult(
+				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, std::nullopt);
+
+			auto steps = std::vector<std::function<
+				bool(MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>();
+			for (auto i = 0; i < 4; i++) {
+				steps.push_back(
+					[](MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &) {
+						return false;
+					});
+			}
+
+			return RunScenario(
+				[&](MockFileSystem &fileSystem, FileSystemState &fileSystemState) {
+					// Phase 1 results are newer than the phase 1 graph
+					fileSystem.CreateMockFile(
+						phase1GraphFile,
+						std::make_shared<MockFile>(
+							SerializeGraph(1, fileSystemState, true),
+							ToFileTime(sys_days{January / 9 / 2024} + 10h)));
+					fileSystem.CreateMockFile(
+						phase1ResultsFile,
+						std::make_shared<MockFile>(
+							SerializeResults(
+								OperationResults({{1, previousResult}}), fileSystemState),
+							ToFileTime(sys_days{January / 9 / 2024} + 11h)));
+					fileSystem.CreateMockFile(
+						phase2GraphFile,
+						std::make_shared<MockFile>(
+							SerializePhase2Graph(2, fileSystemState), graphTime));
+					fileSystem.CreateMockFile(
+						phase2ResultsFile,
+						std::make_shared<MockFile>(
+							SerializeResults(
+								OperationResults({{2, previousResult}}), fileSystemState),
+							resultsTime));
+				},
+				std::move(steps),
+				phase2ResultsFile);
+		}
+
+		/// <summary>
+		/// Build the package with the saved state the test sets up. The generate
+		/// operation of phase 1 has a saved successful result of its own.
+		/// </summary>
+		/// <param name="setupFiles">Creates the saved graphs and results.</param>
+		/// <param name="steps">What each evaluate request does, in order.</param>
+		/// <param name="resultsFile">The results file to read back after the build.</param>
+		ResultsScenario RunScenario(
+			std::function<void(MockFileSystem &, FileSystemState &)> setupFiles,
+			std::vector<std::function<
+				bool(MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>
+				steps,
+			const Path &resultsFile) {
 			auto generateResultsFile =
 				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bor");
 
@@ -178,19 +296,10 @@ namespace Soup::Core::Build::UnitTests {
 				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, std::nullopt);
 
 			fileSystem->CreateMockFile(
-				graphFile,
-				std::make_shared<MockFile>(SerializeGraph(1, fileSystemState), graphTime));
-			fileSystem->CreateMockFile(
 				generateResultsFile,
 				std::make_shared<MockFile>(
 					SerializeResults(OperationResults({{1, previousResult}}), fileSystemState)));
-			if (resultsTime.has_value()) {
-				fileSystem->CreateMockFile(
-					resultsFile,
-					std::make_shared<MockFile>(
-						SerializeResults(OperationResults({{1, previousResult}}), fileSystemState),
-						resultsTime.value()));
-			}
+			setupFiles(*fileSystem, fileSystemState);
 
 			// Register the test process manager
 			auto processManager = std::make_shared<MockProcessManager>();
@@ -235,10 +344,12 @@ namespace Soup::Core::Build::UnitTests {
 					{{1, {{1, Path("C:/WorkingDirectory/my-package/out/HASH1/")}}}}));
 
 			auto evaluateEngine = ScriptedEvaluateEngine();
-			evaluateEngine.Steps.push_back([&](OperationGraph &, OperationResults &) {
-				return generate(*fileSystem, fileSystemState);
-			});
-			evaluateEngine.Steps.push_back(std::move(evaluate));
+			for (auto &step : steps) {
+				evaluateEngine.Steps.push_back(
+					[&](OperationGraph &operationGraph, OperationResults &operationResults) {
+						return step(*fileSystem, fileSystemState, operationGraph, operationResults);
+					});
+			}
 
 			auto uut = BuildRunner(
 				arguments,
@@ -278,8 +389,12 @@ namespace Soup::Core::Build::UnitTests {
 
 		const std::string _discardedPhase1Message =
 			"WARN: 1>Previous results do not match operation graph, discarding phase1 results";
+		const std::string _discardedPhase2Message =
+			"WARN: 1>Previous results do not match operation graph, discarding phase2 results";
 		const std::string _saveResultsRequest =
 			"OpenWriteBinary: C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor";
+		const std::string _deleteResultsRequest =
+			"DeleteDirectory: C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor";
 
 	public:
 		// [[Fact]]
@@ -466,9 +581,101 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::IsTrue(
 				Contains(
 					scenario.Logs,
-					"WARN: 1>Failed to save partial build state: The provided file id does not "
+					"ERRO: 1>Failed to save partial build state: The provided file id does not "
 					"exist in the files set."),
-				"Verify the failed save is reported.");
+				"Verify the failed save is reported as an error.");
+
+			// What is on disk cannot be trusted to say the failed operations must run
+			// again: the file is removed, after the save was tried, so that the next
+			// build runs everything
+			auto findSave = std::find(
+				scenario.FileSystemRequests.begin(),
+				scenario.FileSystemRequests.end(),
+				_saveResultsRequest);
+			auto findDelete = std::find(
+				scenario.FileSystemRequests.begin(),
+				scenario.FileSystemRequests.end(),
+				_deleteResultsRequest);
+			Assert::IsTrue(
+				findSave != scenario.FileSystemRequests.end(), "Verify the save was tried.");
+			Assert::IsTrue(
+				findDelete != scenario.FileSystemRequests.end(),
+				"Verify the results file is removed.");
+			Assert::IsTrue(findSave < findDelete, "Verify the file is removed after the save.");
+			Assert::IsTrue(
+				Contains(
+					scenario.Logs,
+					"ERRO: 1>Removing the previous results: "
+					"C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor"),
+				"Verify the removal is reported.");
+		}
+
+		// [[Fact]]
+		void Execute_EvaluateFails_PartialResultsSaved_ResultsFileKept() {
+			// A partial save that works must not remove what it just wrote
+			auto scenario = RunResultsScenario(
+				ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[](OperationGraph &, OperationResults &) -> bool { throw BuildFailedException(); });
+
+			Assert::IsTrue(scenario.BuildFailed, "Verify build failed.");
+			Assert::IsTrue(
+				Contains(scenario.FileSystemRequests, _saveResultsRequest),
+				"Verify the partial results are written.");
+			Assert::IsFalse(
+				Contains(scenario.FileSystemRequests, _deleteResultsRequest),
+				"Verify the results file is not removed.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+		}
+
+		// [[Fact]]
+		void Execute_Phase2PreviousResults_OlderThanGraph_Discarded() {
+			// The phase 2 graph was written after the phase 2 results were saved
+			auto scenario = RunPhase2ResultsScenario(
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				ToFileTime(sys_days{January / 9 / 2024} + 13h));
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsTrue(
+				Contains(scenario.Logs, _discardedPhase2Message),
+				"Verify the stale phase 2 results are reported.");
+			Assert::IsFalse(
+				Contains(scenario.Logs, _discardedPhase1Message),
+				"Verify the phase 1 results are not reported as stale.");
+
+			// The phase 1 results are kept, the phase 2 operation does not count as
+			// built before
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ ]",
+					"Evaluate: Operations [ 2 ] Successful Results [ ]",
+				}),
+				scenario.EvaluateRequests,
+				"Verify evaluate requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_Phase2PreviousResults_NewerThanGraph_Kept() {
+			auto scenario = RunPhase2ResultsScenario(
+				ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				ToFileTime(sys_days{January / 9 / 2024} + 12h));
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsFalse(
+				Contains(scenario.Logs, _discardedPhase2Message),
+				"Verify the phase 2 results are not reported as stale.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ ]",
+					"Evaluate: Operations [ 2 ] Successful Results [ 2 ]",
+				}),
+				scenario.EvaluateRequests,
+				"Verify evaluate requests match expected.");
 		}
 
 		// [[Fact]]
