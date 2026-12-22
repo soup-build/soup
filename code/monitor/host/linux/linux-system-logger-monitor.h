@@ -103,21 +103,31 @@ namespace Monitor::Linux {
 			m_stream << "rmdir(" << pathname << ") = " << result << std::endl;
 		}
 
-		void OnStat(std::string_view pathname, bool followSymlinks, int32_t result, int32_t error)
-			override final {
+		void OnStat(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
 			m_stream << (followSymlinks ? "stat(" : "lstat(") << pathname << ") = " << result
-					 << " errno " << error << std::endl;
+					 << " errno " << error << " target " << (int)target << std::endl;
 		}
 
-		void OnAccess(std::string_view pathname, bool followSymlinks, int32_t result, int32_t error)
-			override final {
+		void OnAccess(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
 			m_stream << "access(" << pathname << ", " << followSymlinks << ") = " << result
-					 << " errno " << error << std::endl;
+					 << " errno " << error << " target " << (int)target << std::endl;
 		}
 
-		void OnReadLink(std::string_view pathname, int32_t result, int32_t error) override final {
+		void OnReadLink(
+			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target)
+			override final {
 			m_stream << "readlink(" << pathname << ") = " << result << " errno " << error
-					 << std::endl;
+					 << " target " << (int)target << std::endl;
 		}
 
 		void OnUnlink(std::string_view pathname, int32_t result) override final {

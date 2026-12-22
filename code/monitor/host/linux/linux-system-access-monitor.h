@@ -175,21 +175,31 @@ namespace Monitor::Linux {
 				TouchFileDelete(pathname, wasBlocked);
 		}
 
-		void OnStat(std::string_view pathname, bool followSymlinks, int32_t result, int32_t error)
-			override final {
-			TouchPathQuery(pathname, followSymlinks, result != -1, error);
+		void OnStat(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			TouchPathQuery(pathname, result != -1, error, target);
 		}
 
-		void OnAccess(std::string_view pathname, bool followSymlinks, int32_t result, int32_t error)
-			override final {
-			TouchPathQuery(pathname, followSymlinks, result != -1, error);
+		void OnAccess(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			TouchPathQuery(pathname, result != -1, error, target);
 		}
 
-		void OnReadLink(std::string_view pathname, int32_t result, int32_t error) override final {
+		void OnReadLink(
+			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target)
+			override final {
 			// Reading a link that is not a symbolic link fails, but tells the caller that
 			// the path exists
 			bool succeeded = result != -1 || error == EINVAL;
-			TouchPathQuery(pathname, false, succeeded, error);
+			TouchPathQuery(pathname, succeeded, error, target);
 		}
 
 		void OnUnlink(std::string_view pathname, int32_t result) override final {
@@ -250,11 +260,16 @@ namespace Monitor::Linux {
 		/// A call asked about a path without opening it (stat, access, readlink).
 		/// The operation depends on what it was told: that the path is missing, that a
 		/// directory exists or what the attributes of a file are.
+		/// What the path is was seen by the traced task and is passed in. It is not asked
+		/// for again from here: this process may have another root or working directory
+		/// than the traced task and would describe a different file.
 		/// </summary>
 		void TouchPathQuery(
-			std::string_view fileName, bool followSymlinks, bool succeeded, int32_t error) {
+			std::string_view fileName, bool succeeded, int32_t error, PathQueryTarget target) {
 			bool wasBlocked = false;
-			if (fileName.empty() || IsSpecialFile(fileName))
+
+			// Without a root the path is relative to a directory that is not known
+			if (!fileName.starts_with('/') || IsSpecialFile(fileName))
 				return;
 
 			if (!succeeded) {
@@ -271,23 +286,16 @@ namespace Monitor::Linux {
 			if (_written.contains(name))
 				return;
 
-			// The traced task was only told the result, ask what kind of file it is
-			struct stat status;
-			bool hasStatus = false;
-			if (!followSymlinks) {
-				hasStatus = lstat(name.c_str(), &status) == 0;
-				if (hasStatus && S_ISLNK(status.st_mode)) {
-					// Inputs are checked through the link. A link without a target
-					// would be seen as a missing input on every build.
-					if (stat(name.c_str(), &status) != 0)
-						return;
-				}
-			} else {
-				hasStatus = stat(name.c_str(), &status) == 0;
+			if (target == PathQueryTarget::DanglingLink) {
+				// Inputs are checked through the link, where there is nothing. Recorded
+				// as a path that does not exist the operation runs again when the target
+				// of the link is created.
+				_monitor->TouchFileRead(Path::Parse(name), false, wasBlocked);
+				return;
 			}
 
 			auto recorded = name;
-			if (hasStatus && S_ISDIR(status.st_mode)) {
+			if (target == PathQueryTarget::Directory) {
 				// Asking about a directory does not read its entries, a trailing
 				// separator records that only its existence matters
 				if (recorded != "/")
