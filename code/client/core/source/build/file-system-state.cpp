@@ -16,6 +16,7 @@ module;
 export module Soup.Core:FileSystemState;
 
 import Opal;
+import :FormatUtils;
 
 using namespace Opal;
 
@@ -295,6 +296,16 @@ export namespace Soup::Core {
 				if (!System::IFileSystem::Current().TryGetDirectoryFilesLastWriteTime(
 						directory, callback)) {
 					Log::Info("Preload Directory Missing: {}", directory.ToString());
+				} else {
+					// TLoad up the directory last write time in case it is directly used
+					auto findDirectory = _writeCache.find(directoryId);
+					if (findDirectory == _writeCache.end() || !findDirectory->second.has_value()) {
+						std::chrono::time_point<std::chrono::file_clock> directoryWriteTime;
+						if (System::IFileSystem::Current().TryGetLastWriteTime(
+								directory, directoryWriteTime)) {
+							_writeCache.insert_or_assign(directoryId, directoryWriteTime);
+						}
+					}
 				}
 			}
 		}

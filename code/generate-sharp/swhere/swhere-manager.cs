@@ -71,6 +71,7 @@ public static partial class SwhereManager
 	{
 		await DiscoverDotNetAsync(platform, userConfig);
 		DiscoverNuget(userConfig);
+		await DiscoverGoAsync(platform, userConfig);
 	}
 
 	[SupportedOSPlatform("windows")]
@@ -441,6 +442,34 @@ public static partial class SwhereManager
 					}
 				}
 			}
+		}
+	}
+
+	private static async Task DiscoverGoAsync(OSPlatform platform, LocalUserConfig userConfig)
+	{
+		Log.HighPriority("Discover Go");
+
+		var go = await GoSDKUtilities.TryFindGoAsync(platform);
+		if (go is not null)
+		{
+			var goSDK = userConfig.EnsureSDK("Go");
+			goSDK.SourceDirectories = go.Value.SourceDirectories;
+			goSDK.SetProperties(
+				new Dictionary<string, string>()
+				{
+					{ "Version", go.Value.Version },
+					{ "GoRoot", go.Value.GoRoot.ToString() },
+					{ "GoExecutable", go.Value.GoExecutable.ToString() },
+					{ "ToolDirectory", go.Value.ToolDirectory.ToString() },
+					{ "ModCache", go.Value.ModCache.ToString() },
+					{ "OS", go.Value.OS },
+					{ "Arch", go.Value.Arch },
+				}
+			);
+		}
+		else
+		{
+			Log.Warning("No Go SDK installed");
 		}
 	}
 

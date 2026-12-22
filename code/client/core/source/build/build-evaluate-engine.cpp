@@ -157,6 +157,8 @@ namespace Soup::Core {
 			// Check if this operation was run before
 			auto buildRequired = false;
 			if (operationState.PreviousResult && operationState.PreviousResult->WasSuccessfulRun) {
+				Log::Diag("Previous successful result {}", FormatUtils::FormatTime(operationState.PreviousResult->EvaluateTime));
+
 				// Check if the executable has changed since the last run
 				bool executableOutOfDate = false;
 				if (operationState.Info.Command.Executable != Path("./writefile.exe")) {
@@ -250,9 +252,13 @@ namespace Soup::Core {
 				fileName.HasRoot() ? fileName : operationInfo.Command.WorkingDirectory + fileName;
 			auto &content = operationInfo.Command.Arguments[1];
 
-			// Open the file to write to
-			auto file = System::IFileSystem::Current().OpenWrite(filePath, false);
-			file->GetOutStream() << content;
+			{
+				// Open the file to write to, and close it before the evaluate time is
+				// taken so the write time can never be later than the recorded time
+				auto file = System::IFileSystem::Current().OpenWrite(filePath, false);
+				file->GetOutStream() << content;
+				file->Close();
+			}
 
 			operationResult.ObservedInput = {};
 			operationResult.ObservedOutput = {
@@ -385,6 +391,8 @@ namespace Soup::Core {
 				// incremental builds
 				operationResult.WasSuccessfulRun = true;
 				operationResult.EvaluateTime = System::ISystem::Current().GetCurrentTime();
+
+				Log::Diag("Operation success: {}", FormatUtils::FormatTime(operationResult.EvaluateTime));
 
 				if (processStdOut.has_value()) {
 					operationResult.ObservedValues = processStdOut.value()(stdOut);

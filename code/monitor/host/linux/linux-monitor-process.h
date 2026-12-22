@@ -30,6 +30,7 @@ namespace Monitor::Linux {
 		bool m_isFinished;
 		std::stringstream m_stdOut;
 		std::stringstream m_stdErr;
+		std::atomic<bool> m_stopOutputReader;
 		int m_exitCode;
 
 	public:
@@ -58,6 +59,7 @@ namespace Monitor::Linux {
 			  m_stdOutReadHandle(),
 			  m_stdErrReadHandle(),
 			  m_isFinished(false),
+			  m_stopOutputReader(false),
 			  m_exitCode(-1) {
 		}
 
@@ -67,12 +69,12 @@ namespace Monitor::Linux {
 		void Start() override final {
 			// Create a pipe to send stdout to parent
 			int stdOutPipe[2];
-			if (pipe2(stdOutPipe, O_NONBLOCK) < 0)
+			if (pipe2(stdOutPipe, 0) < 0)
 				throw std::runtime_error("Failed to create stdOutPipe");
 
 			// Create a pipe to send stderr to parent
 			int stdErrPipe[2];
-			if (pipe2(stdErrPipe, O_NONBLOCK) < 0)
+			if (pipe2(stdErrPipe, 0) < 0)
 				throw std::runtime_error("Failed to create stdErrPipe");
 
 			// Create a child process
@@ -92,7 +94,24 @@ namespace Monitor::Linux {
 				m_stdOutReadHandle = stdOutPipe[0];
 				m_stdErrReadHandle = stdErrPipe[0];
 
-				WorkerThread();
+				// Only the read ends are non-blocking, the child keeps normal blocking writes
+				// and a dedicated thread drains both streams so a chatty child can never
+				// fill a pipe and stall while we are waiting on trace events
+				SetNonBlocking(m_stdOutReadHandle);
+				SetNonBlocking(m_stdErrReadHandle);
+				m_stopOutputReader = false;
+				auto outputReader = std::thread([this]() { OutputReaderThread(); });
+
+				try {
+					WorkerThread();
+				} catch (...) {
+					m_stopOutputReader = true;
+					outputReader.join();
+					throw;
+				}
+
+				m_stopOutputReader = true;
+				outputReader.join();
 
 				DebugTrace("Parent done");
 			}
@@ -102,10 +121,8 @@ namespace Monitor::Linux {
 		/// Wait for the process to exit
 		/// </summary>
 		void WaitForExit() override final {
-			ReadAvailableStdOut();
+			// The output reader thread has already drained both streams
 			close(m_stdOutReadHandle);
-
-			ReadAvailableStdErr();
 			close(m_stdErrReadHandle);
 
 			m_isFinished = true;
@@ -139,40 +156,60 @@ namespace Monitor::Linux {
 		}
 
 	private:
-		void ReadAvailableStdOut() {
-			// Read all and write to stdout
-			int dwRead;
-			const int BufferSize = 256;
-			char buffer[BufferSize + 1];
-
-			// Read on output
-			while (true) {
-				dwRead = read(m_stdOutReadHandle, buffer, BufferSize);
-				if (dwRead < 0)
-					break;
-				if (dwRead == 0)
-					break;
-
-				m_stdOut << std::string_view(buffer, dwRead);
-			}
+		static void SetNonBlocking(int handle) {
+			int flags = fcntl(handle, F_GETFL, 0);
+			if (flags < 0 || fcntl(handle, F_SETFL, flags | O_NONBLOCK) < 0)
+				throw std::runtime_error("Failed to set pipe non-blocking");
 		}
 
-		void ReadAvailableStdErr() {
-			// Read all and write to stdout
-			int dwRead;
-			const int BufferSize = 256;
-			char buffer[BufferSize + 1];
+		/// <summary>
+		/// Drain stdout and stderr of the child until both are closed, or until the
+		/// trace loop has finished and there is nothing left to read
+		/// </summary>
+		void OutputReaderThread() {
+			const int BufferSize = 4096;
+			char buffer[BufferSize];
+			int handles[2] = {m_stdOutReadHandle, m_stdErrReadHandle};
+			std::stringstream *streams[2] = {&m_stdOut, &m_stdErr};
+			bool isOpen[2] = {true, true};
 
-			// Read all errors
-			while (true) {
-				dwRead = read(m_stdErrReadHandle, buffer, BufferSize);
-				if (dwRead < 0)
-					break;
-				if (dwRead == 0)
-					break;
+			while (isOpen[0] || isOpen[1]) {
+				bool stopping = m_stopOutputReader.load();
 
-				// Make the string null terminated
-				m_stdErr << std::string_view(buffer, dwRead);
+				struct pollfd descriptors[2];
+				for (int i = 0; i < 2; i++) {
+					descriptors[i].fd = isOpen[i] ? handles[i] : -1;
+					descriptors[i].events = POLLIN;
+					descriptors[i].revents = 0;
+				}
+
+				int ready = poll(descriptors, 2, stopping ? 0 : 20);
+				if (ready < 0) {
+					if (errno == EINTR)
+						continue;
+					break;
+				}
+
+				bool readAny = false;
+				for (int i = 0; i < 2; i++) {
+					if ((descriptors[i].revents & (POLLIN | POLLHUP | POLLERR)) == 0)
+						continue;
+
+					auto count = read(handles[i], buffer, BufferSize);
+					if (count > 0) {
+						*streams[i] << std::string_view(buffer, count);
+						readAny = true;
+					} else if (count == 0) {
+						isOpen[i] = false;
+					} else if (errno != EAGAIN && errno != EINTR) {
+						isOpen[i] = false;
+					}
+				}
+
+				// Once the main process has exited stop as soon as the pipes are empty,
+				// a lingering child may still hold the write ends open
+				if (stopping && !readAny)
+					break;
 			}
 		}
 
@@ -232,6 +269,8 @@ namespace Monitor::Linux {
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(renameat2), 0) < 0)
 						throw std::runtime_error("seccomp_rule_add failed");
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlink), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlinkat), 0) < 0)
 						throw std::runtime_error("seccomp_rule_add failed");
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(mkdir), 0) < 0)
 						throw std::runtime_error("seccomp_rule_add failed");
@@ -328,6 +367,46 @@ namespace Monitor::Linux {
 			return result != activeProcesses.end();
 		}
 
+		/// <summary>
+		/// Forget a task that is gone so a reused id starts with clean state
+		/// </summary>
+		void RemoveProcess(std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
+			std::erase_if(activeProcesses, [processId](const ProcessTraceState &value) {
+				return value.ProcessId == processId;
+			});
+		}
+
+		/// <summary>
+		/// The operation is over when its main process is gone. Anything it left behind
+		/// is still traced by this thread and would be mistaken for part of the next
+		/// operation that runs here, so end it and collect every remaining task.
+		/// </summary>
+		void StopRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
+			for (auto &process : activeProcesses) {
+				if (process.ProcessId != m_processId)
+					kill(process.ProcessId, SIGKILL);
+			}
+
+			int status;
+			while (true) {
+				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD);
+				if (processId == -1) {
+					if (errno == EINTR)
+						continue;
+					break;
+				}
+
+				// A task that had not reported yet shows up stopped, end it as well. A task
+				// that is already dying waits in its exit stop until it is continued.
+				if (WIFSTOPPED(status)) {
+					kill(processId, SIGKILL);
+					ptrace(PTRACE_CONT, processId, 0, 0);
+				}
+			}
+
+			activeProcesses.clear();
+		}
+
 		ProcessTraceState &FindProcess(
 			std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
 			auto result = std::find_if(
@@ -338,7 +417,9 @@ namespace Monitor::Linux {
 				});
 
 			if (result == activeProcesses.end()) {
-				throw std::runtime_error("Missing process trace state");
+				// A thread that is killed by exit_group before it reports its initial
+				// stop shows up here for the first time with an exit event, track it now
+				return InitializeProcess(activeProcesses, processId);
 			} else {
 				return *result;
 			}
@@ -397,9 +478,11 @@ namespace Monitor::Linux {
 					if (currentProcessId == m_processId) {
 						m_exitCode = exitCode;
 						DebugTrace("Main exit:", m_exitCode);
+						StopRemainingProcesses(activeProcesses);
 						return;
 					} else {
 						DebugTrace("Child exit:", currentProcessId);
+						RemoveProcess(activeProcesses, currentProcessId);
 					}
 				} else if (WIFSTOPPED(status)) {
 					__ptrace_request continueRequest = PTRACE_CONT;
@@ -415,7 +498,12 @@ namespace Monitor::Linux {
 							auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
 							if (currentProcess.InSystemCall) {
 								// Process the completed system call
-								m_eventListener.ProcessSysCall(currentProcessId);
+								try {
+									m_eventListener.ProcessSysCall(currentProcessId);
+								} catch (const TraceeGoneException &) {
+									// Killed by exit_group of another thread, nothing to record
+									DebugTrace("Tracee gone:", currentProcessId);
+								}
 								currentProcess.InSystemCall = false;
 							} else {
 								throw std::runtime_error("Expected to be in a system call");
@@ -489,6 +577,17 @@ namespace Monitor::Linux {
 								}
 								case PTRACE_EVENT_EXEC: {
 									DebugTrace("PTRACE_EVENT_EXEC");
+
+									// The task that called exec takes over the thread group id and
+									// every other thread is gone, so no system call is pending
+									unsigned long formerThreadId = 0;
+									if (ptrace(PTRACE_GETEVENTMSG, currentProcessId, 0, &formerThreadId) == 0 &&
+										(pid_t)formerThreadId != currentProcessId) {
+										RemoveProcess(activeProcesses, (pid_t)formerThreadId);
+									}
+
+									FindProcess(activeProcesses, currentProcessId).InSystemCall = false;
+									m_eventListener.ProcessExec(currentProcessId);
 									break;
 								}
 								case PTRACE_EVENT_EXIT: {
@@ -497,6 +596,12 @@ namespace Monitor::Linux {
 										FindProcess(activeProcesses, currentProcessId);
 									currentProcess.IsRunning = false;
 
+									break;
+								}
+								case 0: {
+									// Not a trace event, a real SIGTRAP sent to the tracee
+									DebugTrace("SIGTRAP delivery");
+									continueSignal = signal;
 									break;
 								}
 								default: {
@@ -537,16 +642,25 @@ namespace Monitor::Linux {
 					DebugTrace("CONTINUE");
 					if (ptrace(
 							continueRequest, currentProcessId, 0, (unsigned long)continueSignal) <
-						0)
-						throw std::runtime_error(
-							std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
+						0) {
+						// The tracee can be killed between the stop and the continue
+						if (errno != ESRCH)
+							throw std::runtime_error(
+								std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
+					}
 
-					if (eventCount > 100) {
-						// Read std out so the child does not fill the buffer
-						ReadAvailableStdOut();
-						ReadAvailableStdErr();
-
-						eventCount = 0;
+				} else if (WIFSIGNALED(status)) {
+					auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
+					currentProcess.IsRunning = false;
+					if (currentProcessId == m_processId) {
+						// Report the conventional shell exit code for a fatal signal
+						m_exitCode = 128 + WTERMSIG(status);
+						DebugTrace("Main signaled:", m_exitCode);
+						StopRemainingProcesses(activeProcesses);
+						return;
+					} else {
+						DebugTrace("Child signaled:", currentProcessId);
+						RemoveProcess(activeProcesses, currentProcessId);
 					}
 				} else {
 					Log::Warning("WARNING: Unknown Status {0}", status);

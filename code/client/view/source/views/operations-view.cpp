@@ -67,9 +67,9 @@ namespace Soup::View {
 				Core::OperationResult *operationResult;
 				if (operationResults->TryFindResult(operation.Id, operationResult)) {
 					resultInfo.Insert(
-						"WasSuccessfulRun", TreeValue(format_bool(operationResult->WasSuccessfulRun)));
+						"WasSuccessfulRun", TreeValue(Core::FormatUtils::FormatBool(operationResult->WasSuccessfulRun)));
 					resultInfo.Insert(
-						"EvaluateTime", TreeValue(format_time(operationResult->EvaluateTime)));
+						"EvaluateTime", TreeValue(Core::FormatUtils::FormatTime(operationResult->EvaluateTime)));
 
 					// std::vector<FileId> ObservedInput;
 					// std::vector<FileId> ObservedOutput;

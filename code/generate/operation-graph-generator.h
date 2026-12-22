@@ -140,7 +140,7 @@ namespace Soup::Core::Generate {
 						operation.Children.cend(),
 						[&](OperationId secondChildId) {
 							if (secondChildId != childId) {
-								auto childRecursiveSet = recursiveChildren[secondChildId];
+								auto &childRecursiveSet = recursiveChildren[secondChildId];
 								return childRecursiveSet.contains(childId);
 							} else {
 								return false;
@@ -278,11 +278,11 @@ namespace Soup::Core::Generate {
 			std::map<OperationId, std::set<OperationId>> &recursiveChildren,
 			const std::vector<OperationId> &operations) {
 			for (auto operationId : operations) {
-				auto &operation = _result.GetOperationInfo(operationId);
-				BuildRecursiveChildSets(recursiveChildren, operation.Children);
-
 				// Check if this node was already handled in a different branch
-				if (!recursiveChildren.contains(operationId)) {
+				if (recursiveChildren.contains(operationId)) {
+					auto &operation = _result.GetOperationInfo(operationId);
+					BuildRecursiveChildSets(recursiveChildren, operation.Children);
+
 					auto childSet = std::set<OperationId>();
 					std::copy(
 						operation.Children.begin(),

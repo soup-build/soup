@@ -4,6 +4,7 @@
 
 #pragma once
 #include "ilinux-system-monitor.h"
+#include "tracee-gone-exception.h"
 
 namespace Monitor::Linux {
 	struct SysCallStatus {
@@ -40,6 +41,18 @@ namespace Monitor::Linux {
 			m_monitor->OnError(message);
 		}
 
+		/// <summary>
+		/// A traced task has replaced its image. The executable is an input of the
+		/// operation even though it is never opened through a traced system call.
+		/// </summary>
+		void ProcessExec(pid_t pid) {
+			auto link = std::format("/proc/{}/exe", pid);
+			char buffer[4096];
+			auto length = readlink(link.c_str(), buffer, sizeof(buffer) - 1);
+			if (length > 0)
+				m_monitor->OnExecve(std::string_view(buffer, length), 0);
+		}
+
 		void ProcessSysCall(pid_t pid) {
 			auto registers = GetSysCallArgs(pid);
 			auto args = registers.Arguments;
@@ -47,88 +60,118 @@ namespace Monitor::Linux {
 			switch (registers.Command) {
 				// FileApi
 				case SCMP_SYS(creat): {
-					auto path = ReadNullTerminatedStringValue(pid, args[0]);
+					auto path = ReadPath(pid, args[0]);
 					m_monitor->OnCreat(path, result);
 					break;
 				}
 				case SCMP_SYS(link): {
-					auto oldpath = ReadNullTerminatedStringValue(pid, args[0]);
-					auto newpath = ReadNullTerminatedStringValue(pid, args[1]);
+					auto oldpath = ReadPath(pid, args[0]);
+					auto newpath = ReadPath(pid, args[1]);
 					m_monitor->OnLink(oldpath, newpath, result);
 					break;
 				}
 				case SCMP_SYS(linkat): {
 					auto olddirfd = (int32_t)args[0];
-					auto oldpath = ReadNullTerminatedStringValue(pid, args[1]);
+					auto oldpath = ResolveDirectoryRelativePath(
+						pid, olddirfd, ReadNullTerminatedStringValue(pid, args[1]));
 					auto newdirfd = (int32_t)args[2];
-					auto newpath = ReadNullTerminatedStringValue(pid, args[3]);
+					auto newpath = ResolveDirectoryRelativePath(
+						pid, newdirfd, ReadNullTerminatedStringValue(pid, args[3]));
 					auto flags = (int32_t)args[4];
 					m_monitor->OnLinkAt(olddirfd, oldpath, newdirfd, newpath, flags, result);
 					break;
 				}
 				case SCMP_SYS(mkdir): {
-					auto path = ReadNullTerminatedStringValue(pid, args[0]);
+					auto path = ReadPath(pid, args[0]);
 					auto mode = (uint32_t)args[1];
 					m_monitor->OnMkdir(path, mode, result);
 					break;
 				}
 				case SCMP_SYS(mkdirat): {
 					auto dirfd = (int32_t)args[0];
-					auto path = ReadNullTerminatedStringValue(pid, args[1]);
+					auto path = ResolveDirectoryRelativePath(
+						pid, dirfd, ReadNullTerminatedStringValue(pid, args[1]));
 					auto mode = (uint32_t)args[2];
 					m_monitor->OnMkdirAt(dirfd, path, mode, result);
 					break;
 				}
 				case SCMP_SYS(open): {
-					auto path = ReadNullTerminatedStringValue(pid, args[0]);
+					auto path = ReadPath(pid, args[0]);
 					auto oflag = (int32_t)args[1];
 					m_monitor->OnOpen(path, oflag, result);
 					break;
 				}
 				case SCMP_SYS(openat): {
 					auto dirfd = (int32_t)args[0];
-					auto path = ReadNullTerminatedStringValue(pid, args[1]);
+					auto path = ResolveDirectoryRelativePath(
+						pid, dirfd, ReadNullTerminatedStringValue(pid, args[1]));
 					auto oflag = (int32_t)args[2];
 					m_monitor->OnOpenAt(dirfd, path, oflag, result);
 					break;
 				}
 				case SCMP_SYS(openat2): {
 					auto dirfd = (int32_t)args[0];
-					auto path = ReadNullTerminatedStringValue(pid, args[1]);
-					auto oflag = (int32_t)args[2];
+					auto path = ResolveDirectoryRelativePath(
+						pid, dirfd, ReadNullTerminatedStringValue(pid, args[1]));
+
+					// The third argument is a struct open_how, its first field is the flags
+					errno = 0;
+					auto how = ptrace(PTRACE_PEEKDATA, pid, args[2], 0);
+					if (how == -1 && errno != 0) {
+						if (errno == ESRCH)
+							throw TraceeGoneException();
+						throw std::runtime_error("Failed to read open_how");
+					}
+
+					auto oflag = (int32_t)how;
 					m_monitor->OnOpenAt2(dirfd, path, oflag, result);
 					break;
 				}
 				case SCMP_SYS(rename): {
-					auto oldpath = ReadNullTerminatedStringValue(pid, args[0]);
-					auto newpath = ReadNullTerminatedStringValue(pid, args[1]);
+					auto oldpath = ReadPath(pid, args[0]);
+					auto newpath = ReadPath(pid, args[1]);
 					m_monitor->OnRename(oldpath, newpath, result);
 					break;
 				}
 				case SCMP_SYS(renameat): {
 					auto oldfd = (int32_t)args[0];
-					auto oldpath = ReadNullTerminatedStringValue(pid, args[1]);
+					auto oldpath = ResolveDirectoryRelativePath(
+						pid, oldfd, ReadNullTerminatedStringValue(pid, args[1]));
 					auto newfd = (int32_t)args[2];
-					auto newpath = ReadNullTerminatedStringValue(pid, args[3]);
+					auto newpath = ResolveDirectoryRelativePath(
+						pid, newfd, ReadNullTerminatedStringValue(pid, args[3]));
 					m_monitor->OnRenameAt(oldfd, oldpath, newfd, newpath, result);
 					break;
 				}
 				case SCMP_SYS(renameat2): {
 					auto oldfd = (int32_t)args[0];
-					auto oldpath = ReadNullTerminatedStringValue(pid, args[1]);
+					auto oldpath = ResolveDirectoryRelativePath(
+						pid, oldfd, ReadNullTerminatedStringValue(pid, args[1]));
 					auto newfd = (int32_t)args[2];
-					auto newpath = ReadNullTerminatedStringValue(pid, args[3]);
+					auto newpath = ResolveDirectoryRelativePath(
+						pid, newfd, ReadNullTerminatedStringValue(pid, args[3]));
 					m_monitor->OnRenameAt2(oldfd, oldpath, newfd, newpath, result);
 					break;
 				}
 				case SCMP_SYS(rmdir): {
-					auto pathname = ReadNullTerminatedStringValue(pid, args[0]);
+					auto pathname = ReadPath(pid, args[0]);
 					m_monitor->OnRmdir(pathname, result);
 					break;
 				}
 				case SCMP_SYS(unlink): {
-					auto pathname = ReadNullTerminatedStringValue(pid, args[0]);
+					auto pathname = ReadPath(pid, args[0]);
 					m_monitor->OnUnlink(pathname, result);
+					break;
+				}
+				case SCMP_SYS(unlinkat): {
+					auto dirfd = (int32_t)args[0];
+					auto pathname = ResolveDirectoryRelativePath(
+						pid, dirfd, ReadNullTerminatedStringValue(pid, args[1]));
+					auto flags = (int32_t)args[2];
+					if ((flags & AT_REMOVEDIR) != 0)
+						m_monitor->OnRmdir(pathname, result);
+					else
+						m_monitor->OnUnlink(pathname, result);
 					break;
 				}
 
@@ -141,14 +184,10 @@ namespace Monitor::Linux {
 					m_monitor->OnClone3(result);
 					break;
 				}
-				case SCMP_SYS(execve): {
-					auto file = ReadNullTerminatedStringValue(pid, args[0]);
-					m_monitor->OnExecve(file, result);
-					break;
-				}
+				case SCMP_SYS(execve):
 				case SCMP_SYS(execveat): {
-					auto file = ReadNullTerminatedStringValue(pid, args[0]);
-					m_monitor->OnExecveAt(file, result);
+					// Only reached when the call failed, a successful exec is recorded
+					// from the exec event with the resolved executable
 					break;
 				}
 				case SCMP_SYS(fork): {
@@ -167,14 +206,50 @@ namespace Monitor::Linux {
 		}
 
 	private:
+		/// <summary>
+		/// Read a path argument that is relative to the working directory of the traced task
+		/// </summary>
+		std::string ReadPath(pid_t pid, long addr) {
+			return ResolveDirectoryRelativePath(
+				pid, AT_FDCWD, ReadNullTerminatedStringValue(pid, addr));
+		}
+
+		/// <summary>
+		/// Resolve a path that is relative to a directory file descriptor or to the working
+		/// directory of the traced task, which is not always the directory the operation
+		/// was started in. Absolute paths are untouched.
+		/// </summary>
+		std::string ResolveDirectoryRelativePath(pid_t pid, int32_t dirfd, std::string path) {
+			if (path.starts_with('/') || (dirfd == AT_FDCWD && path.empty()))
+				return path;
+
+			auto link = dirfd == AT_FDCWD ?
+				std::format("/proc/{}/cwd", pid) :
+				std::format("/proc/{}/fd/{}", pid, dirfd);
+			char buffer[4096];
+			auto length = readlink(link.c_str(), buffer, sizeof(buffer) - 1);
+			if (length <= 0)
+				return path;
+
+			auto directory = std::string(buffer, length);
+			if (path.empty() || path == ".")
+				return directory;
+			if (!directory.ends_with('/'))
+				directory += '/';
+			return directory + path;
+		}
+
 		SysCallStatus GetSysCallArgs(pid_t pid) {
 			user_regs_struct regs;
 			iovec io;
 			io.iov_base = &regs;
 			io.iov_len = sizeof(regs);
 
-			if (ptrace(PTRACE_GETREGSET, pid, (void *)NT_PRSTATUS, (void *)&io) == -1)
+			if (ptrace(PTRACE_GETREGSET, pid, (void *)NT_PRSTATUS, (void *)&io) == -1) {
+				if (errno == ESRCH)
+					throw TraceeGoneException();
 				throw std::runtime_error("PTRACE_GETREGSET failed");
+			}
 
 			auto returnValue = (long)regs.rax;
 			auto error = 0;
@@ -217,6 +292,7 @@ namespace Monitor::Linux {
 					case 0:
 						break;
 					case ESRCH:
+						throw TraceeGoneException();
 					case EINVAL:
 						throw std::runtime_error("Could be seen if the process is gone");
 					case EFAULT:
@@ -229,9 +305,12 @@ namespace Monitor::Linux {
 
 				unsigned long m = std::min(sizeof(long) - residue, len);
 				memcpy(laddr, &u.data[residue], m);
+
+				// Only the bytes after the starting offset of this word were copied
+				unsigned int start = residue;
 				while (residue < sizeof(long)) {
 					if (u.data[residue++] == '\0') {
-						result.resize(nread + residue - 1);
+						result.resize(nread + (residue - 1 - start));
 						return result;
 					}
 				}
