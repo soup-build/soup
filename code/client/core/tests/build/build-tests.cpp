@@ -306,6 +306,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: "
 					"2>C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/",
+					"DIAG: 2>Operation success: 1970-01-01 00:00:00.000000",
 					"DIAG: 2>Worker thread end 1",
 					"DIAG: 2>Build evaluation end",
 					"INFO: 2>Save operation results",
@@ -363,6 +364,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/",
 					"DIAG: 1>Allowed Write Access:",
 					"DIAG: 1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/",
+					"DIAG: 1>Operation success: 1970-01-01 00:00:00.000000",
 					"DIAG: 1>Worker thread end 1",
 					"DIAG: 1>Build evaluation end",
 					"INFO: 1>Save operation results",
@@ -1291,6 +1293,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 2>Build evaluation start 1",
 					"DIAG: 2>Worker thread start 1",
 					"DIAG: 2>Check for previous operation invocation",
+					"DIAG: 2>Previous successful result 2024-01-09 12:13:23.000000",
 					"INFO: 2>Up to date",
 					"INFO: 2>Generate Core: [Wren]soup|cpp",
 					"DIAG: 2>Worker thread end 1",
@@ -1320,6 +1323,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 1>Build evaluation start 1",
 					"DIAG: 1>Worker thread start 1",
 					"DIAG: 1>Check for previous operation invocation",
+					"DIAG: 1>Previous successful result 2024-01-09 12:35:34.000000",
 					"INFO: 1>Up to date",
 					"INFO: 1>Generate Core: [C++]my-package",
 					"DIAG: 1>Worker thread end 1",
@@ -1370,6 +1374,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/generate-phase1.bgr",
 					"Exists: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/",
@@ -1391,6 +1401,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"generate-phase1.bgr",
 					"Exists: C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/",
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
@@ -1696,6 +1712,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: "
 					"2>C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/",
+					"DIAG: 2>Operation success: 1970-01-01 00:00:00.000000",
 					"DIAG: 2>Worker thread end 1",
 					"DIAG: 2>Build evaluation end",
 					"INFO: 2>Save operation results",
@@ -1753,6 +1770,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/",
 					"DIAG: 1>Allowed Write Access:",
 					"DIAG: 1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/",
+					"DIAG: 1>Operation success: 1970-01-01 00:00:00.000000",
 					"DIAG: 1>Worker thread end 1",
 					"DIAG: 1>Build evaluation end",
 					"INFO: 1>Save operation results",
@@ -1794,6 +1812,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/",
 					"DIAG: 1>Allowed Write Access:",
 					"DIAG: 1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/",
+					"DIAG: 1>Operation success: 1970-01-01 00:00:00.000000",
 					"DIAG: 1>Worker thread end 1",
 					"DIAG: 1>Build evaluation end",
 					"INFO: 1>Save operation results",
@@ -2759,6 +2778,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 2>Build evaluation start 1",
 					"DIAG: 2>Worker thread start 1",
 					"DIAG: 2>Check for previous operation invocation",
+					"DIAG: 2>Previous successful result 2024-01-09 12:13:23.000000",
 					"INFO: 2>Up to date",
 					"INFO: 2>Generate Core: [Wren]soup|cpp",
 					"DIAG: 2>Worker thread end 1",
@@ -2794,6 +2814,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 1>Build evaluation start 1",
 					"DIAG: 1>Worker thread start 1",
 					"DIAG: 1>Check for previous operation invocation",
+					"DIAG: 1>Previous successful result 2024-01-09 12:35:34.000000",
 					"INFO: 1>Up to date",
 					"INFO: 1>Generate Core: [C++]my-package",
 					"DIAG: 1>Worker thread end 1",
@@ -2810,6 +2831,7 @@ namespace Soup::Core::UnitTests {
 					"DIAG: 1>Build evaluation start 1",
 					"DIAG: 1>Worker thread start 1",
 					"DIAG: 1>Check for previous operation invocation",
+					"DIAG: 1>Previous successful result 2024-01-09 12:35:34.000000",
 					"INFO: 1>Up to date",
 					"INFO: 1>Generate Core: [C++]my-package",
 					"DIAG: 1>Worker thread end 1",
@@ -2860,6 +2882,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
+					"WhSd9nSIoVKW/.soup/generate-phase1.bgr",
 					"Exists: "
 					"C:/Users/Me/.soup/packages/Wren/soup/cpp/0.8.2/out/"
 					"WhSd9nSIoVKW/.soup/",
@@ -2881,6 +2909,12 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"evaluate-phase1.bor",
+					"TryGetLastWriteTime: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"generate-phase1.bgr",
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"generate-phase2.bog",
