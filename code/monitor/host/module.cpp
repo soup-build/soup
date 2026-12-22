@@ -19,6 +19,7 @@ module;
 
 #elif defined(__linux__)
 
+#include <csignal>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
@@ -44,8 +45,10 @@ module;
 #include <stdlib.h>
 
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <codecvt>
 #include <filesystem>
 #include <format>

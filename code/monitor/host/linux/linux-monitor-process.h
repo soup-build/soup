@@ -470,31 +470,119 @@ namespace Monitor::Linux {
 		/// The operation is over when its main process is gone. Anything it left behind
 		/// is still traced by this thread and would be mistaken for part of the next
 		/// operation that runs here, so end it and collect every remaining task.
+		/// This also runs when tracing is abandoned with an error, the main process is
+		/// then ended too. Never throws and gives up waiting after a while.
 		/// </summary>
-		void StopRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
+		void StopRemainingProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
+			if (!mainProcessExited && m_processId > 0)
+				kill(m_processId, SIGKILL);
+
 			for (auto &process : activeProcesses) {
-				if (process.ProcessId != m_processId)
-					kill(process.ProcessId, SIGKILL);
+				if (process.ProcessId <= 0 || process.ProcessId == m_processId)
+					continue;
+
+				kill(process.ProcessId, SIGKILL);
 			}
 
+			// The tasks that are not collected yet. The main process is only waited for
+			// when it was ended here.
+			pid_t fixedRemaining[64];
+			size_t remainingCount = 0;
+			bool remainingOverflow = false;
+			auto addRemaining = [&](pid_t taskId) noexcept {
+				for (size_t i = 0; i < remainingCount; i++) {
+					if (fixedRemaining[i] == taskId)
+						return;
+				}
+
+				if (remainingCount < std::size(fixedRemaining))
+					fixedRemaining[remainingCount++] = taskId;
+				else
+					remainingOverflow = true;
+			};
+			auto removeRemaining = [&](pid_t taskId) noexcept {
+				for (size_t i = 0; i < remainingCount; i++) {
+					if (fixedRemaining[i] == taskId) {
+						fixedRemaining[i] = fixedRemaining[--remainingCount];
+						return;
+					}
+				}
+			};
+			for (auto &process : activeProcesses) {
+				if (process.ProcessId <= 0)
+					continue;
+				if (process.ProcessId == m_processId && mainProcessExited)
+					continue;
+				addRemaining(process.ProcessId);
+			}
+
+			bool gaveUp = false;
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
 			int status;
 			while (true) {
-				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD);
+				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD | WNOHANG);
 				if (processId == -1) {
 					if (errno == EINTR)
 						continue;
+
+					// Nothing is left to collect
 					break;
+				}
+
+				if (processId == 0) {
+					// Killed tasks are still on their way out
+					if (std::chrono::steady_clock::now() > deadline) {
+						gaveUp = true;
+						break;
+					}
+
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+					continue;
 				}
 
 				// A task that had not reported yet shows up stopped, end it as well. A task
 				// that is already dying waits in its exit stop until it is continued.
 				if (WIFSTOPPED(status)) {
+					addRemaining(processId);
 					kill(processId, SIGKILL);
 					ptrace(PTRACE_CONT, processId, 0, 0);
+				} else {
+					removeRemaining(processId);
 				}
 			}
 
 			activeProcesses.clear();
+
+			if (gaveUp) {
+				// A task that does not die stays attached to this thread, and everything
+				// it does later would be recorded for the next operation that runs here.
+				// Let go of each one that can be reached: a task can only be detached
+				// while it is stopped, so one that is stuck in the kernel stays attached.
+				auto detached = std::string();
+				auto attached = std::string();
+				for (size_t i = 0; i < remainingCount; i++) {
+					auto taskId = fixedRemaining[i];
+					bool isDetached = ptrace(PTRACE_DETACH, taskId, 0, 0) == 0;
+					try {
+						auto &list = isDetached ? detached : attached;
+						if (!list.empty())
+							list += ", ";
+						list += std::to_string(taskId);
+					} catch (...) {
+					}
+				}
+
+				try {
+					Log::Warning(
+						"Gave up waiting for the remaining processes of an operation to end. "
+						"Released: [{}]. Could not be released and still traced: [{}]{}",
+						detached,
+						attached,
+						remainingOverflow ? " and more" : "");
+				} catch (...) {
+				}
+			}
 		}
 
 		ProcessTraceState &FindProcess(
@@ -521,6 +609,20 @@ namespace Monitor::Linux {
 			auto activeProcesses = std::vector<ProcessTraceState>();
 			InitializeProcess(activeProcesses, m_processId);
 
+			// Whatever way tracing ends, nothing the operation started may survive it
+			bool mainProcessExited = false;
+			try {
+				TraceProcesses(activeProcesses, mainProcessExited);
+			} catch (...) {
+				StopRemainingProcesses(activeProcesses, mainProcessExited);
+				throw;
+			}
+
+			StopRemainingProcesses(activeProcesses, mainProcessExited);
+		}
+
+		void TraceProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, bool &mainProcessExited) {
 			// Wait for the first notification from the child
 			int status;
 			pid_t currentProcessId;
@@ -535,12 +637,12 @@ namespace Monitor::Linux {
 				// The child ended before it ran the program: the working directory or the
 				// executable is missing. It has written the reason to stderr, report this
 				// as a failed operation.
+				mainProcessExited = true;
 				if (WIFEXITED(status))
 					m_exitCode = WEXITSTATUS(status);
 				else if (WIFSIGNALED(status))
 					m_exitCode = 128 + WTERMSIG(status);
 				DebugTrace("Main exit before exec:", m_exitCode);
-				StopRemainingProcesses(activeProcesses);
 				return;
 			}
 
@@ -584,7 +686,7 @@ namespace Monitor::Linux {
 					if (currentProcessId == m_processId) {
 						m_exitCode = exitCode;
 						DebugTrace("Main exit:", m_exitCode);
-						StopRemainingProcesses(activeProcesses);
+						mainProcessExited = true;
 						return;
 					} else {
 						DebugTrace("Child exit:", currentProcessId);
@@ -762,7 +864,7 @@ namespace Monitor::Linux {
 						// Report the conventional shell exit code for a fatal signal
 						m_exitCode = 128 + WTERMSIG(status);
 						DebugTrace("Main signaled:", m_exitCode);
-						StopRemainingProcesses(activeProcesses);
+						mainProcessExited = true;
 						return;
 					} else {
 						DebugTrace("Child signaled:", currentProcessId);
