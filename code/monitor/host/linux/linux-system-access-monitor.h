@@ -7,14 +7,18 @@ namespace Monitor::Linux {
 	private:
 		std::shared_ptr<ISystemAccessMonitor> _monitor;
 
-		// The paths that were written by the monitored process, without trailing separator
+		// The sets below are keyed on the normalized path without trailing separator, see
+		// GetKey. The tracker normalizes what it is told the same way, "/w/./out" and
+		// "/w/out" are one path to it.
+
+		// The paths that were written by the monitored process
 		std::unordered_set<std::string> _written;
 
 		// The paths that were opened for read by the monitored process
 		std::unordered_set<std::string> _opened;
 
 		// The paths that are an input only because the monitored process asked about them,
-		// without trailing separator, with the name they were recorded under
+		// with the name they were recorded under
 		std::unordered_map<std::string, std::string> _queried;
 
 	public:
@@ -246,13 +250,14 @@ namespace Monitor::Linux {
 		void TouchFileRead(std::string_view fileName, bool exists, bool wasBlocked) {
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
+				auto path = Path::Parse(fileName);
 				if (exists) {
-					auto name = std::string(TrimTrailingSeparator(fileName));
-					_queried.erase(name);
-					_opened.insert(std::move(name));
+					auto key = GetKey(path);
+					_queried.erase(key);
+					_opened.insert(std::move(key));
 				}
 
-				_monitor->TouchFileRead(Path::Parse(fileName), exists, wasBlocked);
+				_monitor->TouchFileRead(std::move(path), exists, wasBlocked);
 			}
 		}
 
@@ -283,7 +288,8 @@ namespace Monitor::Linux {
 			// What the process wrote itself is an output, asking about it afterwards does
 			// not make it an input
 			auto name = std::string(TrimTrailingSeparator(fileName));
-			if (_written.contains(name))
+			auto key = GetKey(Path::Parse(name));
+			if (_written.contains(key))
 				return;
 
 			if (target == PathQueryTarget::DanglingLink) {
@@ -303,8 +309,8 @@ namespace Monitor::Linux {
 			}
 
 			_monitor->TouchFileRead(Path::Parse(recorded), true, wasBlocked);
-			if (!_opened.contains(name))
-				_queried.insert_or_assign(std::move(name), std::move(recorded));
+			if (!_opened.contains(key))
+				_queried.insert_or_assign(std::move(key), std::move(recorded));
 		}
 
 		void TouchFileWrite(std::wstring_view fileName, bool wasBlocked) {
@@ -314,10 +320,11 @@ namespace Monitor::Linux {
 		void TouchFileWrite(std::string_view fileName, bool wasBlocked) {
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
-				auto name = std::string(TrimTrailingSeparator(fileName));
-				ForgetQuery(name);
-				_written.insert(std::move(name));
-				_monitor->TouchFileWrite(Path::Parse(fileName), wasBlocked);
+				auto path = Path::Parse(fileName);
+				auto key = GetKey(path);
+				ForgetQuery(key);
+				_written.insert(std::move(key));
+				_monitor->TouchFileWrite(std::move(path), wasBlocked);
 			}
 		}
 
@@ -325,8 +332,8 @@ namespace Monitor::Linux {
 		/// A path the process asked about is now written by it. What it was told about
 		/// its own output from an earlier run is not an input, remove it again.
 		/// </summary>
-		void ForgetQuery(const std::string &name) {
-			auto findQuery = _queried.find(name);
+		void ForgetQuery(const std::string &key) {
+			auto findQuery = _queried.find(key);
 			if (findQuery != _queried.end()) {
 				_monitor->TouchFileDelete(Path::Parse(findQuery->second), false);
 				_queried.erase(findQuery);
@@ -336,8 +343,9 @@ namespace Monitor::Linux {
 		void TouchDirectoryWrite(std::string_view directory, bool wasBlocked) {
 			if (!IsSpecialFile(directory)) {
 				auto trimmed = std::string(TrimTrailingSeparator(directory));
-				ForgetQuery(trimmed);
-				_written.insert(trimmed);
+				auto key = GetKey(Path::Parse(trimmed));
+				ForgetQuery(key);
+				_written.insert(std::move(key));
 				if (trimmed != "/")
 					trimmed += "/";
 				_monitor->TouchFileWrite(Path::Parse(trimmed), wasBlocked);
@@ -350,10 +358,12 @@ namespace Monitor::Linux {
 
 		void TouchFileDelete(std::string_view fileName, bool wasBlocked) {
 			auto trimmed = std::string(TrimTrailingSeparator(fileName));
-			_written.erase(trimmed);
-			_opened.erase(trimmed);
-			_queried.erase(trimmed);
-			_monitor->TouchFileDelete(Path::Parse(trimmed), wasBlocked);
+			auto path = Path::Parse(trimmed);
+			auto key = GetKey(path);
+			_written.erase(key);
+			_opened.erase(key);
+			_queried.erase(key);
+			_monitor->TouchFileDelete(std::move(path), wasBlocked);
 			if (trimmed != "/")
 				_monitor->TouchFileDelete(Path::Parse(trimmed + "/"), wasBlocked);
 		}
@@ -372,6 +382,15 @@ namespace Monitor::Linux {
 			// An executable that was removed while running is reported with a suffix.
 			return fileName.starts_with("/proc/") || fileName.starts_with("/dev/") ||
 				fileName.starts_with("/sys/") || fileName.ends_with(" (deleted)");
+		}
+
+		/// <summary>
+		/// The name a path is remembered under: normalized like the tracker does, so
+		/// that different spellings of one path match, and without trailing separator,
+		/// so that a directory matches whether or not it was named with one.
+		/// </summary>
+		static std::string GetKey(const Path &path) {
+			return std::string(TrimTrailingSeparator(path.ToString()));
 		}
 
 		/// <summary>
