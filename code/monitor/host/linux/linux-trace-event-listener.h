@@ -241,10 +241,12 @@ namespace Monitor::Linux {
 		/// <summary>
 		/// Read a path argument that is relative to a directory file descriptor or to the
 		/// working directory of the traced task.
-		/// Returns false when the argument does not point to readable memory. The system
-		/// call then failed with EFAULT, which is the business of the traced program and
-		/// leaves nothing to record. It is only an error of the build when the call
-		/// succeeded and what it accessed cannot be told.
+		/// Returns false when the system call failed and the argument does not point to
+		/// readable memory. Whatever the reason of the failure was (a bad pointer gives
+		/// EFAULT, but the call may just as well have failed on another argument before
+		/// the path was looked at), a failed call with a path that cannot be read is the
+		/// business of the traced program and leaves nothing to record. It is only an
+		/// error of the build when the call succeeded and what it accessed cannot be told.
 		/// </summary>
 		bool TryReadPath(pid_t pid, int32_t dirfd, long addr, long result, std::string &path) {
 			auto value = ReadNullTerminatedStringValue(pid, addr);

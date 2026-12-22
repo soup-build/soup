@@ -67,6 +67,29 @@ namespace Monitor::Linux {
 		/// Execute a process for the provided
 		/// </summary>
 		void Start() override final {
+			// Everything the child needs is prepared before the fork. The child is a copy
+			// of a multi-threaded build client: it must not allocate or throw, an
+			// exception there would unwind into a second copy of the client.
+			const std::string workingDirectory = m_workingDirectory.ToString();
+			const std::string executable = m_executable.ToString();
+
+			std::vector<const char *> arguments;
+			arguments.reserve(m_arguments.size() + 2);
+			arguments.push_back(executable.c_str());
+			for (auto &argument : m_arguments)
+				arguments.push_back(argument.c_str());
+			arguments.push_back(nullptr);
+
+			const char *environment[] = {
+				"HOME=/",
+				"USER=user1",
+				"PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+				nullptr,
+			};
+
+			// The filter is built here as well, the child only has to load it
+			auto filter = CreateSystemCallFilter();
+
 			// Create a pipe to send stdout to parent
 			int stdOutPipe[2];
 			if (pipe2(stdOutPipe, 0) < 0)
@@ -74,14 +97,24 @@ namespace Monitor::Linux {
 
 			// Create a pipe to send stderr to parent
 			int stdErrPipe[2];
-			if (pipe2(stdErrPipe, 0) < 0)
+			if (pipe2(stdErrPipe, 0) < 0) {
+				close(stdOutPipe[0]);
+				close(stdOutPipe[1]);
 				throw std::runtime_error("Failed to create stdErrPipe");
+			}
 
 			// Create a child process
 			DebugTrace("Fork");
 			pid_t processId = fork();
 			if (processId == 0) {
-				SetupChildProcess(stdOutPipe, stdErrPipe);
+				SetupChildProcess(
+					stdOutPipe,
+					stdErrPipe,
+					workingDirectory.c_str(),
+					executable.c_str(),
+					arguments.data(),
+					environment,
+					filter.get());
 			} else if (processId < 0) {
 				auto error = errno;
 				close(stdOutPipe[0]);
@@ -94,6 +127,9 @@ namespace Monitor::Linux {
 				DebugTrace("Parent");
 
 				m_processId = processId;
+
+				// The child has its own copy of the filter
+				filter.reset();
 
 				// Close our handle on the write end
 				close(stdOutPipe[1]);
@@ -220,79 +256,23 @@ namespace Monitor::Linux {
 			}
 		}
 
+		struct SystemCallFilterDeleter {
+			void operator()(void *filter) const noexcept {
+				seccomp_release(filter);
+			}
+		};
+
+		using SystemCallFilter = std::unique_ptr<void, SystemCallFilterDeleter>;
+
 		/// <summary>
-		/// End the forked child when the program could not be started. The message is
-		/// written straight to the stderr pipe and the process ends without running the
-		/// exit handlers or flushing the buffers it inherited from the build client.
+		/// Build the filter that stops the traced program at the system calls that are
+		/// recorded. It is loaded by the child, the rules are added here in the parent
+		/// where a failure can still be reported as an exception.
 		/// </summary>
-		[[noreturn]] static void FailChildProcess(
-			const char *message, const char *detail = nullptr, int error = 0) {
-			char buffer[1024];
-			int length = 0;
-			if (detail != nullptr && error != 0) {
-				length = snprintf(
-					buffer, sizeof(buffer), "%s: %s: %s\n", message, detail, strerror(error));
-			} else if (detail != nullptr) {
-				length = snprintf(buffer, sizeof(buffer), "%s: %s\n", message, detail);
-			} else {
-				length = snprintf(buffer, sizeof(buffer), "%s\n", message);
-			}
-
-			if (length > 0) {
-				auto size = std::min((size_t)length, sizeof(buffer) - 1);
-				size_t written = 0;
-				while (written < size) {
-					auto count = write(STDERR_FILENO, buffer + written, size - written);
-					if (count <= 0) {
-						if (count < 0 && errno == EINTR)
-							continue;
-						break;
-					}
-
-					written += (size_t)count;
-				}
-			}
-
-			// The conventional exit code of a command that could not be started
-			_exit(127);
-		}
-
-		void SetupChildProcess(int stdOutPipe[2], int stdErrPipe[2]) {
-			// We are the child process
-			DebugTrace("Child");
-
-			// Close the read pipe
-			close(stdOutPipe[0]);
-			close(stdErrPipe[0]);
-
-			// Redirect stderr to the pipe write first so every later failure is
-			// reported as output of the operation
-			if (dup2(stdErrPipe[1], STDERR_FILENO) != STDERR_FILENO)
-				FailChildProcess("dup2 error to stderr");
-
-			// Redirect stdout to the pipe write
-			if (dup2(stdOutPipe[1], STDOUT_FILENO) != STDOUT_FILENO)
-				FailChildProcess("dup2 error to stdout");
-
-			// Close our handle on the write end
-			close(stdOutPipe[1]);
-			close(stdErrPipe[1]);
-
-			// Set current working directory that will be inherited by the child process
-			const std::string workingDirectory = m_workingDirectory.ToString();
-			if (chdir(workingDirectory.c_str()) == -1)
-				FailChildProcess(
-					"Failed to set working directory", workingDirectory.c_str(), errno);
-
-			auto environment = std::vector<std::string>();
-
-			environment.push_back("HOME=/");
-			environment.push_back("USER=user1");
-			environment.push_back("PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-
-			scmp_filter_ctx ctx = seccomp_init(SCMP_ACT_ALLOW);
-			if (ctx == NULL)
-				FailChildProcess("seccomp_init failed");
+		static SystemCallFilter CreateSystemCallFilter() {
+			auto filter = SystemCallFilter(seccomp_init(SCMP_ACT_ALLOW));
+			if (filter == nullptr)
+				throw std::runtime_error("seccomp_init failed");
 
 			const int tracedSystemCalls[] = {
 				SCMP_SYS(open),
@@ -320,38 +300,127 @@ namespace Monitor::Linux {
 				SCMP_SYS(execveat),
 			};
 			for (auto systemCall : tracedSystemCalls) {
-				if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), systemCall, 0) < 0)
-					FailChildProcess("seccomp_rule_add failed");
+				if (seccomp_rule_add(filter.get(), SCMP_ACT_TRACE(1), systemCall, 0) < 0)
+					throw std::runtime_error("seccomp_rule_add failed");
 			}
 
-			if (seccomp_load(ctx) < 0)
+			return filter;
+		}
+
+		/// <summary>
+		/// Write text to the stderr of the forked child with nothing but write, which is
+		/// safe to call between fork and exec.
+		/// </summary>
+		static void WriteChildError(const char *text) noexcept {
+			if (text == nullptr)
+				return;
+
+			size_t size = 0;
+			while (text[size] != '\0')
+				size++;
+
+			size_t written = 0;
+			while (written < size) {
+				auto count = write(STDERR_FILENO, text + written, size - written);
+				if (count <= 0) {
+					if (count < 0 && errno == EINTR)
+						continue;
+					break;
+				}
+
+				written += (size_t)count;
+			}
+		}
+
+		/// <summary>
+		/// End the forked child when the program could not be started. The message is
+		/// written straight to the stderr pipe and the process ends without running the
+		/// exit handlers or flushing the buffers it inherited from the build client.
+		/// Only async-signal-safe calls are made: another thread of the build client may
+		/// have held the locale or the allocator lock at the time of the fork, and a
+		/// child that waits for it would block the parent forever.
+		/// </summary>
+		[[noreturn]] static void FailChildProcess(
+			const char *message, const char *detail = nullptr, int error = 0) noexcept {
+			WriteChildError(message);
+			if (detail != nullptr) {
+				WriteChildError(": ");
+				WriteChildError(detail);
+				if (error != 0) {
+					WriteChildError(": ");
+
+					// The description is a constant of the C library: no locale, no buffer
+					const char *description = strerrordesc_np(error);
+					if (description != nullptr) {
+						WriteChildError(description);
+					} else {
+						char number[16];
+						auto position = sizeof(number);
+						number[--position] = '\0';
+						auto value = (unsigned int)(error < 0 ? -error : error);
+						do {
+							number[--position] = (char)('0' + (value % 10));
+							value /= 10;
+						} while (value != 0 && position > 0);
+						WriteChildError("error ");
+						WriteChildError(number + position);
+					}
+				}
+			}
+
+			WriteChildError("\n");
+
+			// The conventional exit code of a command that could not be started
+			_exit(127);
+		}
+
+		/// <summary>
+		/// Runs in the forked child until the program replaces it. Every string and array
+		/// was built by the parent before the fork: nothing here allocates, apart from
+		/// what the seccomp library does to load the filter, and nothing can throw.
+		/// </summary>
+		[[noreturn]] static void SetupChildProcess(
+			int stdOutPipe[2],
+			int stdErrPipe[2],
+			const char *workingDirectory,
+			const char *executable,
+			const char *const *arguments,
+			const char *const *environment,
+			scmp_filter_ctx filter) noexcept {
+			// Close the read pipe
+			close(stdOutPipe[0]);
+			close(stdErrPipe[0]);
+
+			// Redirect stderr to the pipe write first so every later failure is
+			// reported as output of the operation
+			if (dup2(stdErrPipe[1], STDERR_FILENO) != STDERR_FILENO)
+				FailChildProcess("dup2 error to stderr");
+
+			// Redirect stdout to the pipe write
+			if (dup2(stdOutPipe[1], STDOUT_FILENO) != STDOUT_FILENO)
+				FailChildProcess("dup2 error to stdout");
+
+			// Close our handle on the write end
+			close(stdOutPipe[1]);
+			close(stdErrPipe[1]);
+
+			// Set current working directory that will be inherited by the child process
+			if (chdir(workingDirectory) == -1)
+				FailChildProcess("Failed to set working directory", workingDirectory, errno);
+
+			if (seccomp_load(filter) < 0)
 				FailChildProcess("seccomp_load failed");
 
-			seccomp_release(ctx);
+			// The filter is not released, that would only free memory that the exec or
+			// the exit below gives back anyway
 
 			ptrace(PTRACE_TRACEME, 0, 0, 0);
 
-			const std::string executable = m_executable.ToString();
-			std::vector<const char *> arguments;
-			arguments.push_back(executable.c_str());
-			for (auto &argument : m_arguments)
-				arguments.push_back(argument.c_str());
-			arguments.push_back(nullptr);
-
-			auto environmentArray = std::vector<const char *>();
-			for (auto &value : environment)
-				environmentArray.push_back(value.c_str());
-			environmentArray.push_back(nullptr);
-
 			// Replace runtime with child program
-			DebugTrace("child exec");
-			execve(
-				executable.c_str(),
-				const_cast<char **>(arguments.data()),
-				const_cast<char **>(environmentArray.data()));
+			execve(executable, const_cast<char **>(arguments), const_cast<char **>(environment));
 
 			// Only reached when the program could not be started
-			FailChildProcess("Failed to start child", executable.c_str(), errno);
+			FailChildProcess("Failed to start child", executable, errno);
 		}
 
 		/// <summary>
@@ -439,68 +508,139 @@ namespace Monitor::Linux {
 		/// </summary>
 		void StopRemainingProcesses(
 			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
-			try {
-				// Processes that outlived a finished operation, by process id
-				auto leftBehind = std::map<pid_t, std::string>();
-				auto checkLeftBehind = [&](pid_t taskId) {
+			// Processes that outlived a finished operation, by process id. Reporting is
+			// a courtesy: it allocates and may fail, which must never keep a task from
+			// being killed and collected.
+			auto leftBehind = std::map<pid_t, std::string>();
+			auto checkLeftBehind = [&](pid_t taskId) noexcept {
+				try {
 					pid_t processId;
 					std::string name;
 					if (mainProcessExited && TryGetLeftBehindProcess(taskId, processId, name))
 						leftBehind.emplace(processId, std::move(name));
-				};
+				} catch (...) {
+				}
+			};
 
-				if (!mainProcessExited && m_processId > 0)
-					kill(m_processId, SIGKILL);
+			if (!mainProcessExited && m_processId > 0)
+				kill(m_processId, SIGKILL);
 
-				for (auto &process : activeProcesses) {
-					if (process.ProcessId <= 0 || process.ProcessId == m_processId)
-						continue;
+			for (auto &process : activeProcesses) {
+				if (process.ProcessId <= 0 || process.ProcessId == m_processId)
+					continue;
 
-					// A task that reported its exit is on its way out already
-					if (process.IsRunning)
-						checkLeftBehind(process.ProcessId);
-					kill(process.ProcessId, SIGKILL);
+				// A task that reported its exit is on its way out already. The others are
+				// described before they are killed, afterwards it can no longer be told
+				// whether a task was still alive.
+				if (process.IsRunning)
+					checkLeftBehind(process.ProcessId);
+				kill(process.ProcessId, SIGKILL);
+			}
+
+			// The tasks that are not collected yet. The main process is only waited for
+			// when it was ended here.
+			pid_t fixedRemaining[64];
+			size_t remainingCount = 0;
+			bool remainingOverflow = false;
+			auto addRemaining = [&](pid_t taskId) noexcept {
+				for (size_t i = 0; i < remainingCount; i++) {
+					if (fixedRemaining[i] == taskId)
+						return;
 				}
 
-				auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-				int status;
-				while (true) {
-					auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD | WNOHANG);
-					if (processId == -1) {
-						if (errno == EINTR)
-							continue;
+				if (remainingCount < std::size(fixedRemaining))
+					fixedRemaining[remainingCount++] = taskId;
+				else
+					remainingOverflow = true;
+			};
+			auto removeRemaining = [&](pid_t taskId) noexcept {
+				for (size_t i = 0; i < remainingCount; i++) {
+					if (fixedRemaining[i] == taskId) {
+						fixedRemaining[i] = fixedRemaining[--remainingCount];
+						return;
+					}
+				}
+			};
+			for (auto &process : activeProcesses) {
+				if (process.ProcessId <= 0)
+					continue;
+				if (process.ProcessId == m_processId && mainProcessExited)
+					continue;
+				addRemaining(process.ProcessId);
+			}
 
-						// Nothing is left to collect
+			bool gaveUp = false;
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+			int status;
+			while (true) {
+				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD | WNOHANG);
+				if (processId == -1) {
+					if (errno == EINTR)
+						continue;
+
+					// Nothing is left to collect
+					break;
+				}
+
+				if (processId == 0) {
+					// Killed tasks are still on their way out
+					if (std::chrono::steady_clock::now() > deadline) {
+						gaveUp = true;
 						break;
 					}
 
-					if (processId == 0) {
-						// Killed tasks are still on their way out
-						if (std::chrono::steady_clock::now() > deadline) {
-							Log::Warning(
-								"Gave up waiting for the remaining processes of an operation to "
-								"end");
-							break;
-						}
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+					continue;
+				}
 
-						std::this_thread::sleep_for(std::chrono::milliseconds(1));
-						continue;
-					}
+				// A task that had not reported yet shows up stopped, end it as well. A task
+				// that is already dying waits in its exit stop until it is continued.
+				if (WIFSTOPPED(status)) {
+					bool isExitStop = WSTOPSIG(status) == SIGTRAP &&
+									  ((unsigned int)status >> 16) == PTRACE_EVENT_EXIT;
+					if (!isExitStop && !HasProcess(activeProcesses, processId))
+						checkLeftBehind(processId);
+					addRemaining(processId);
+					kill(processId, SIGKILL);
+					ptrace(PTRACE_CONT, processId, 0, 0);
+				} else {
+					removeRemaining(processId);
+				}
+			}
 
-					// A task that had not reported yet shows up stopped, end it as well. A task
-					// that is already dying waits in its exit stop until it is continued.
-					if (WIFSTOPPED(status)) {
-						bool isExitStop = WSTOPSIG(status) == SIGTRAP &&
-										  ((unsigned int)status >> 16) == PTRACE_EVENT_EXIT;
-						if (!isExitStop && !HasProcess(activeProcesses, processId))
-							checkLeftBehind(processId);
-						kill(processId, SIGKILL);
-						ptrace(PTRACE_CONT, processId, 0, 0);
+			activeProcesses.clear();
+
+			if (gaveUp) {
+				// A task that does not die stays attached to this thread, and everything
+				// it does later would be recorded for the next operation that runs here.
+				// Let go of each one that can be reached: a task can only be detached
+				// while it is stopped, so one that is stuck in the kernel stays attached.
+				auto detached = std::string();
+				auto attached = std::string();
+				for (size_t i = 0; i < remainingCount; i++) {
+					auto taskId = fixedRemaining[i];
+					bool isDetached = ptrace(PTRACE_DETACH, taskId, 0, 0) == 0;
+					try {
+						auto &list = isDetached ? detached : attached;
+						if (!list.empty())
+							list += ", ";
+						list += std::to_string(taskId);
+					} catch (...) {
 					}
 				}
 
-				activeProcesses.clear();
+				try {
+					Log::Warning(
+						"Gave up waiting for the remaining processes of an operation to end. "
+						"Released: [{}]. Could not be released and still traced: [{}]{}",
+						detached,
+						attached,
+						remainingOverflow ? " and more" : "");
+				} catch (...) {
+				}
+			}
 
+			try {
 				if (!leftBehind.empty()) {
 					auto names = std::string();
 					for (auto &[processId, name] : leftBehind) {
@@ -510,8 +650,8 @@ namespace Monitor::Linux {
 					}
 
 					Log::Warning(
-						"Operation left {} process(es) running after its main process exited, they "
-						"were killed: {}",
+						"{} process(es) of the operation had not exited when the main process "
+						"ended and were killed: {}",
 						leftBehind.size(),
 						names);
 				}
