@@ -103,6 +103,23 @@ namespace Monitor::Linux {
 			m_stream << "rmdir(" << pathname << ") = " << result << std::endl;
 		}
 
+		void OnStat(std::string_view pathname, bool followSymlinks, int32_t result, int32_t error)
+			override final {
+			m_stream << (followSymlinks ? "stat(" : "lstat(") << pathname << ") = " << result
+					 << " errno " << error << std::endl;
+		}
+
+		void OnAccess(std::string_view pathname, bool followSymlinks, int32_t result, int32_t error)
+			override final {
+			m_stream << "access(" << pathname << ", " << followSymlinks << ") = " << result
+					 << " errno " << error << std::endl;
+		}
+
+		void OnReadLink(std::string_view pathname, int32_t result, int32_t error) override final {
+			m_stream << "readlink(" << pathname << ") = " << result << " errno " << error
+					 << std::endl;
+		}
+
 		void OnUnlink(std::string_view pathname, int32_t result) override final {
 			m_stream << "unlink(" << pathname << ") = " << result << std::endl;
 		}

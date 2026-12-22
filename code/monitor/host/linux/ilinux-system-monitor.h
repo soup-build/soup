@@ -41,6 +41,15 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t result) = 0;
 		virtual void OnRmdir(std::string_view pathname, int32_t result) = 0;
+
+		/// Calls that ask about a path without opening it. The result is -1 when the call
+		/// failed, error is then the errno value. followSymlinks is false when the call
+		/// asked about a symbolic link itself.
+		virtual void OnStat(
+			std::string_view pathname, bool followSymlinks, int32_t result, int32_t error) = 0;
+		virtual void OnAccess(
+			std::string_view pathname, bool followSymlinks, int32_t result, int32_t error) = 0;
+		virtual void OnReadLink(std::string_view pathname, int32_t result, int32_t error) = 0;
 		virtual void OnUnlink(std::string_view pathname, int32_t result) = 0;
 
 		// ProcessApi

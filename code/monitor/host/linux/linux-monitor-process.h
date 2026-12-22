@@ -278,6 +278,28 @@ namespace Monitor::Linux {
 						throw std::runtime_error("seccomp_rule_add failed");
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(rmdir), 0) < 0)
 						throw std::runtime_error("seccomp_rule_add failed");
+
+					// Calls that ask about a path without opening it. fstat is left out, it
+					// takes a file descriptor that was opened through a traced call.
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(stat), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(lstat), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(newfstatat), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(statx), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(access), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(faccessat), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(faccessat2), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(readlink), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(readlinkat), 0) < 0)
+						throw std::runtime_error("seccomp_rule_add failed");
+
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(fork), 0) < 0)
 						throw std::runtime_error("seccomp_rule_add failed");
 					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(vfork), 0) < 0)

@@ -429,6 +429,12 @@ namespace Soup::Core {
 							fileId, matchedInputOperationIds) ||
 						!matchedInputOperationIds->contains(operationInfo.Id)) {
 						auto filePath = _fileSystemState.GetFilePath(fileId);
+
+						// A directory is only checked for existence. Operations place files
+						// in directories created by other operations without declaring them.
+						if (!filePath.HasFileName())
+							continue;
+
 						auto &existingOperation =
 							evaluateState.Graph.GetOperationInfo(matchedOutputOperationId);
 						auto message = std::format(

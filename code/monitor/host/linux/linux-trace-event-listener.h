@@ -158,6 +158,74 @@ namespace Monitor::Linux {
 					m_monitor->OnRmdir(pathname, result);
 					break;
 				}
+				case SCMP_SYS(stat):
+				case SCMP_SYS(lstat): {
+					// stat(path, buf)
+					auto path = ReadPath(pid, args[0]);
+					bool followSymlinks = registers.Command == SCMP_SYS(stat);
+					if (!path.empty())
+						m_monitor->OnStat(path, followSymlinks, result, registers.Error);
+					break;
+				}
+				case SCMP_SYS(newfstatat):
+				case SCMP_SYS(statx): {
+					// newfstatat(dirfd, path, buf, flags)
+					// statx(dirfd, path, flags, mask, buf)
+					auto dirfd = (int32_t)args[0];
+					auto name = ReadNullTerminatedStringValue(pid, args[1]);
+					auto flags =
+						(int32_t)(registers.Command == SCMP_SYS(statx) ? args[2] : args[3]);
+
+					// An empty path asks about the file descriptor itself
+					if (!name.empty()) {
+						auto path = ResolveDirectoryRelativePath(pid, dirfd, std::move(name));
+						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+						m_monitor->OnStat(path, followSymlinks, result, registers.Error);
+					}
+					break;
+				}
+				case SCMP_SYS(access): {
+					// access(path, mode)
+					auto path = ReadPath(pid, args[0]);
+					if (!path.empty())
+						m_monitor->OnAccess(path, true, result, registers.Error);
+					break;
+				}
+				case SCMP_SYS(faccessat):
+				case SCMP_SYS(faccessat2): {
+					// faccessat(dirfd, path, mode), the system call has no flags
+					// faccessat2(dirfd, path, mode, flags)
+					auto dirfd = (int32_t)args[0];
+					auto name = ReadNullTerminatedStringValue(pid, args[1]);
+					auto flags = registers.Command == SCMP_SYS(faccessat2) ? (int32_t)args[3] : 0;
+
+					// An empty path asks about the file descriptor itself
+					if (!name.empty()) {
+						auto path = ResolveDirectoryRelativePath(pid, dirfd, std::move(name));
+						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+						m_monitor->OnAccess(path, followSymlinks, result, registers.Error);
+					}
+					break;
+				}
+				case SCMP_SYS(readlink): {
+					// readlink(path, buf, size), returns the length of the target
+					auto path = ReadPath(pid, args[0]);
+					if (!path.empty())
+						m_monitor->OnReadLink(path, result, registers.Error);
+					break;
+				}
+				case SCMP_SYS(readlinkat): {
+					// readlinkat(dirfd, path, buf, size)
+					auto dirfd = (int32_t)args[0];
+					auto name = ReadNullTerminatedStringValue(pid, args[1]);
+
+					// An empty path asks about the file descriptor itself
+					if (!name.empty()) {
+						auto path = ResolveDirectoryRelativePath(pid, dirfd, std::move(name));
+						m_monitor->OnReadLink(path, result, registers.Error);
+					}
+					break;
+				}
 				case SCMP_SYS(unlink): {
 					auto pathname = ReadPath(pid, args[0]);
 					m_monitor->OnUnlink(pathname, result);
