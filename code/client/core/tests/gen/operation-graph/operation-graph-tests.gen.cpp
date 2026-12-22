@@ -3,7 +3,7 @@ module;
 #include <iostream>
 #include <memory>
 
-export module Soup.Core.Tests:RunOperationGraphTests;
+export module Soup.Core:RunOperationGraphTests;
 
 import :OperationGraphTests;
 import Soup.Test.Assert;

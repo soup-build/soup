@@ -3,7 +3,7 @@ module;
 #include <iostream>
 #include <memory>
 
-export module Soup.Core.Tests:RunLocalUserConfigExtensionsTests;
+export module Soup.Core:RunLocalUserConfigExtensionsTests;
 
 import :LocalUserConfigExtensionsTests;
 import Soup.Test.Assert;

@@ -3,7 +3,7 @@ module;
 #include <iostream>
 #include <memory>
 
-export module Soup.Core.Tests:RunOperationResultsManagerTests;
+export module Soup.Core:RunOperationResultsManagerTests;
 
 import :OperationResultsManagerTests;
 import Soup.Test.Assert;
