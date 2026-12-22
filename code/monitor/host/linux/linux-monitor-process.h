@@ -82,6 +82,13 @@ namespace Monitor::Linux {
 			pid_t processId = fork();
 			if (processId == 0) {
 				SetupChildProcess(stdOutPipe, stdErrPipe);
+			} else if (processId < 0) {
+				auto error = errno;
+				close(stdOutPipe[0]);
+				close(stdOutPipe[1]);
+				close(stdErrPipe[0]);
+				close(stdErrPipe[1]);
+				throw std::runtime_error(std::format("Failed to fork child process {0}", error));
 			} else {
 				// Parent process still
 				DebugTrace("Parent");
@@ -213,124 +220,138 @@ namespace Monitor::Linux {
 			}
 		}
 
-		void SetupChildProcess(int stdOutPipe[2], int stdErrPipe[2]) {
-			try {
-				// We are the child process
-				DebugTrace("Child");
-
-				// Close the read pipe
-				close(stdOutPipe[0]);
-				close(stdErrPipe[0]);
-
-				// Set current working directory that will be inherited by the child process
-				if (chdir(m_workingDirectory.ToString().c_str()) == -1)
-					throw std::runtime_error("Failed to set working directory");
-
-				// Redirect stdout to the pipe write
-				if (dup2(stdOutPipe[1], STDOUT_FILENO) != STDOUT_FILENO)
-					throw std::runtime_error("dup2 error to stdout");
-
-				// Redirect stderr to the pipe write
-				if (dup2(stdErrPipe[1], STDERR_FILENO) != STDERR_FILENO)
-					throw std::runtime_error("dup2 error to stderr");
-
-				// Close our handle on the write end
-				close(stdOutPipe[1]);
-				close(stdErrPipe[1]);
-
-				auto environment = std::vector<std::string>();
-
-				environment.push_back("HOME=/");
-				environment.push_back("USER=user1");
-				environment.push_back("PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-
-				scmp_filter_ctx ctx;
-				try {
-					scmp_filter_ctx ctx = seccomp_init(SCMP_ACT_ALLOW);
-					if (ctx == NULL)
-						throw std::runtime_error("seccomp_init failed");
-
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(open), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(openat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(openat2), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(creat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(link), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(linkat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(rename), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(renameat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(renameat2), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlink), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlinkat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(mkdir), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(mkdirat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(rmdir), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(fork), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(vfork), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(clone), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(clone3), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					// TODO: Allow first execve when the parent has not connected yet to allow it
-					// Maybe try to filter to the known exe and only allow that and trace others
-					// https://lore.kernel.org/lkml/20201029075841.GB29881@ircssh-2.c.rugged-nimbus-611.internal/T/
-					// if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(execve), 0) < 0)
-					// 	throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(execveat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-
-					if (seccomp_load(ctx) < 0)
-						throw std::runtime_error("seccomp_load failed");
-
-					seccomp_release(ctx);
-				} catch (const std::exception &e) {
-					// Ensure we cleanup nicely
-					seccomp_release(ctx);
-					throw;
-				}
-
-				ptrace(PTRACE_TRACEME, 0, 0, 0);
-
-				std::vector<const char *> arguments;
-				arguments.push_back(m_executable.ToString().c_str());
-				for (auto &argument : m_arguments)
-					arguments.push_back(argument.c_str());
-				arguments.push_back(nullptr);
-
-				auto environmentArray = std::vector<const char *>();
-				for (auto &value : environment)
-					environmentArray.push_back(value.c_str());
-				environmentArray.push_back(nullptr);
-
-				// Replace runtime with child program
-				DebugTrace("child exec");
-				auto result = execve(
-					m_executable.ToString().c_str(),
-					const_cast<char **>(arguments.data()),
-					const_cast<char **>(environmentArray.data()));
-				if (result == -1)
-					throw std::runtime_error("Failed to start child");
-			} catch (const std::exception &e) {
-				std::cerr << e.what() << '\n';
-				exit(1234);
+		/// <summary>
+		/// End the forked child when the program could not be started. The message is
+		/// written straight to the stderr pipe and the process ends without running the
+		/// exit handlers or flushing the buffers it inherited from the build client.
+		/// </summary>
+		[[noreturn]] static void FailChildProcess(
+			const char *message, const char *detail = nullptr, int error = 0) {
+			char buffer[1024];
+			int length = 0;
+			if (detail != nullptr && error != 0) {
+				length = snprintf(
+					buffer, sizeof(buffer), "%s: %s: %s\n", message, detail, strerror(error));
+			} else if (detail != nullptr) {
+				length = snprintf(buffer, sizeof(buffer), "%s: %s\n", message, detail);
+			} else {
+				length = snprintf(buffer, sizeof(buffer), "%s\n", message);
 			}
 
-			// Running in other program now
+			if (length > 0) {
+				auto size = std::min((size_t)length, sizeof(buffer) - 1);
+				size_t written = 0;
+				while (written < size) {
+					auto count = write(STDERR_FILENO, buffer + written, size - written);
+					if (count <= 0) {
+						if (count < 0 && errno == EINTR)
+							continue;
+						break;
+					}
+
+					written += (size_t)count;
+				}
+			}
+
+			// The conventional exit code of a command that could not be started
+			_exit(127);
+		}
+
+		void SetupChildProcess(int stdOutPipe[2], int stdErrPipe[2]) {
+			// We are the child process
+			DebugTrace("Child");
+
+			// Close the read pipe
+			close(stdOutPipe[0]);
+			close(stdErrPipe[0]);
+
+			// Redirect stderr to the pipe write first so every later failure is
+			// reported as output of the operation
+			if (dup2(stdErrPipe[1], STDERR_FILENO) != STDERR_FILENO)
+				FailChildProcess("dup2 error to stderr");
+
+			// Redirect stdout to the pipe write
+			if (dup2(stdOutPipe[1], STDOUT_FILENO) != STDOUT_FILENO)
+				FailChildProcess("dup2 error to stdout");
+
+			// Close our handle on the write end
+			close(stdOutPipe[1]);
+			close(stdErrPipe[1]);
+
+			// Set current working directory that will be inherited by the child process
+			const std::string workingDirectory = m_workingDirectory.ToString();
+			if (chdir(workingDirectory.c_str()) == -1)
+				FailChildProcess(
+					"Failed to set working directory", workingDirectory.c_str(), errno);
+
+			auto environment = std::vector<std::string>();
+
+			environment.push_back("HOME=/");
+			environment.push_back("USER=user1");
+			environment.push_back("PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
+
+			scmp_filter_ctx ctx = seccomp_init(SCMP_ACT_ALLOW);
+			if (ctx == NULL)
+				FailChildProcess("seccomp_init failed");
+
+			const int tracedSystemCalls[] = {
+				SCMP_SYS(open),
+				SCMP_SYS(openat),
+				SCMP_SYS(openat2),
+				SCMP_SYS(creat),
+				SCMP_SYS(link),
+				SCMP_SYS(linkat),
+				SCMP_SYS(rename),
+				SCMP_SYS(renameat),
+				SCMP_SYS(renameat2),
+				SCMP_SYS(unlink),
+				SCMP_SYS(unlinkat),
+				SCMP_SYS(mkdir),
+				SCMP_SYS(mkdirat),
+				SCMP_SYS(rmdir),
+				SCMP_SYS(fork),
+				SCMP_SYS(vfork),
+				SCMP_SYS(clone),
+				SCMP_SYS(clone3),
+				// TODO: Allow first execve when the parent has not connected yet to allow it
+				// Maybe try to filter to the known exe and only allow that and trace others
+				// https://lore.kernel.org/lkml/20201029075841.GB29881@ircssh-2.c.rugged-nimbus-611.internal/T/
+				// SCMP_SYS(execve),
+				SCMP_SYS(execveat),
+			};
+			for (auto systemCall : tracedSystemCalls) {
+				if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), systemCall, 0) < 0)
+					FailChildProcess("seccomp_rule_add failed");
+			}
+
+			if (seccomp_load(ctx) < 0)
+				FailChildProcess("seccomp_load failed");
+
+			seccomp_release(ctx);
+
+			ptrace(PTRACE_TRACEME, 0, 0, 0);
+
+			const std::string executable = m_executable.ToString();
+			std::vector<const char *> arguments;
+			arguments.push_back(executable.c_str());
+			for (auto &argument : m_arguments)
+				arguments.push_back(argument.c_str());
+			arguments.push_back(nullptr);
+
+			auto environmentArray = std::vector<const char *>();
+			for (auto &value : environment)
+				environmentArray.push_back(value.c_str());
+			environmentArray.push_back(nullptr);
+
+			// Replace runtime with child program
+			DebugTrace("child exec");
+			execve(
+				executable.c_str(),
+				const_cast<char **>(arguments.data()),
+				const_cast<char **>(environmentArray.data()));
+
+			// Only reached when the program could not be started
+			FailChildProcess("Failed to start child", executable.c_str(), errno);
 		}
 
 		/// <summary>
@@ -377,34 +398,126 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
+		/// Describe a traced task when it is a live process of its own: not a thread of
+		/// the main process and not a task that has already exited and only waits to be
+		/// collected. Returns false for everything else.
+		/// </summary>
+		bool TryGetLeftBehindProcess(pid_t taskId, pid_t &processId, std::string &name) {
+			auto file = fopen(std::format("/proc/{}/status", taskId).c_str(), "r");
+			if (file == nullptr)
+				return false;
+
+			char line[256];
+			char state = '\0';
+			processId = 0;
+			name.clear();
+			while (fgets(line, sizeof(line), file) != nullptr) {
+				auto value = std::string_view(line);
+				if (value.ends_with('\n'))
+					value.remove_suffix(1);
+				if (value.starts_with("Name:\t")) {
+					name = std::string(value.substr(6));
+				} else if (value.starts_with("State:\t") && value.size() > 7) {
+					state = value[7];
+				} else if (value.starts_with("Tgid:\t")) {
+					processId = (pid_t)atoi(line + 6);
+				}
+			}
+
+			fclose(file);
+
+			bool hasExited = state == 'Z' || state == 'X' || state == 'x';
+			return processId > 0 && processId != m_processId && !hasExited;
+		}
+
+		/// <summary>
 		/// The operation is over when its main process is gone. Anything it left behind
 		/// is still traced by this thread and would be mistaken for part of the next
 		/// operation that runs here, so end it and collect every remaining task.
+		/// This also runs when tracing is abandoned with an error, the main process is
+		/// then ended too. Never throws and gives up waiting after a while.
 		/// </summary>
-		void StopRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
-			for (auto &process : activeProcesses) {
-				if (process.ProcessId != m_processId)
-					kill(process.ProcessId, SIGKILL);
-			}
+		void StopRemainingProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
+			try {
+				// Processes that outlived a finished operation, by process id
+				auto leftBehind = std::map<pid_t, std::string>();
+				auto checkLeftBehind = [&](pid_t taskId) {
+					pid_t processId;
+					std::string name;
+					if (mainProcessExited && TryGetLeftBehindProcess(taskId, processId, name))
+						leftBehind.emplace(processId, std::move(name));
+				};
 
-			int status;
-			while (true) {
-				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD);
-				if (processId == -1) {
-					if (errno == EINTR)
+				if (!mainProcessExited && m_processId > 0)
+					kill(m_processId, SIGKILL);
+
+				for (auto &process : activeProcesses) {
+					if (process.ProcessId <= 0 || process.ProcessId == m_processId)
 						continue;
-					break;
+
+					// A task that reported its exit is on its way out already
+					if (process.IsRunning)
+						checkLeftBehind(process.ProcessId);
+					kill(process.ProcessId, SIGKILL);
 				}
 
-				// A task that had not reported yet shows up stopped, end it as well. A task
-				// that is already dying waits in its exit stop until it is continued.
-				if (WIFSTOPPED(status)) {
-					kill(processId, SIGKILL);
-					ptrace(PTRACE_CONT, processId, 0, 0);
+				auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+				int status;
+				while (true) {
+					auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD | WNOHANG);
+					if (processId == -1) {
+						if (errno == EINTR)
+							continue;
+
+						// Nothing is left to collect
+						break;
+					}
+
+					if (processId == 0) {
+						// Killed tasks are still on their way out
+						if (std::chrono::steady_clock::now() > deadline) {
+							Log::Warning(
+								"Gave up waiting for the remaining processes of an operation to "
+								"end");
+							break;
+						}
+
+						std::this_thread::sleep_for(std::chrono::milliseconds(1));
+						continue;
+					}
+
+					// A task that had not reported yet shows up stopped, end it as well. A task
+					// that is already dying waits in its exit stop until it is continued.
+					if (WIFSTOPPED(status)) {
+						bool isExitStop = WSTOPSIG(status) == SIGTRAP &&
+										  ((unsigned int)status >> 16) == PTRACE_EVENT_EXIT;
+						if (!isExitStop && !HasProcess(activeProcesses, processId))
+							checkLeftBehind(processId);
+						kill(processId, SIGKILL);
+						ptrace(PTRACE_CONT, processId, 0, 0);
+					}
 				}
+
+				activeProcesses.clear();
+
+				if (!leftBehind.empty()) {
+					auto names = std::string();
+					for (auto &[processId, name] : leftBehind) {
+						if (!names.empty())
+							names += ", ";
+						names += std::format("{} ({})", name, processId);
+					}
+
+					Log::Warning(
+						"Operation left {} process(es) running after its main process exited, they "
+						"were killed: {}",
+						leftBehind.size(),
+						names);
+				}
+			} catch (...) {
+				// Cleanup runs while an error may already be on its way out
 			}
-
-			activeProcesses.clear();
 		}
 
 		ProcessTraceState &FindProcess(
@@ -431,12 +544,42 @@ namespace Monitor::Linux {
 			auto activeProcesses = std::vector<ProcessTraceState>();
 			InitializeProcess(activeProcesses, m_processId);
 
+			// Whatever way tracing ends, nothing the operation started may survive it
+			bool mainProcessExited = false;
+			try {
+				TraceProcesses(activeProcesses, mainProcessExited);
+			} catch (...) {
+				StopRemainingProcesses(activeProcesses, mainProcessExited);
+				throw;
+			}
+
+			StopRemainingProcesses(activeProcesses, mainProcessExited);
+		}
+
+		void TraceProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, bool &mainProcessExited) {
 			// Wait for the first notification from the child
 			int status;
-			auto currentProcessId = waitpid(m_processId, &status, 0);
+			pid_t currentProcessId;
+			do {
+				currentProcessId = waitpid(m_processId, &status, 0);
+			} while (currentProcessId == -1 && errno == EINTR);
 			DebugTrace("WaitPID:", currentProcessId);
 			if (currentProcessId == -1)
 				throw std::runtime_error("Wait failed");
+
+			if (!WIFSTOPPED(status)) {
+				// The child ended before it ran the program: the working directory or the
+				// executable is missing. It has written the reason to stderr, report this
+				// as a failed operation.
+				mainProcessExited = true;
+				if (WIFEXITED(status))
+					m_exitCode = WEXITSTATUS(status);
+				else if (WIFSIGNALED(status))
+					m_exitCode = 128 + WTERMSIG(status);
+				DebugTrace("Main exit before exec:", m_exitCode);
+				return;
+			}
 
 			// Enable SecComp filtering
 			unsigned int ptraceOptions =
@@ -478,7 +621,7 @@ namespace Monitor::Linux {
 					if (currentProcessId == m_processId) {
 						m_exitCode = exitCode;
 						DebugTrace("Main exit:", m_exitCode);
-						StopRemainingProcesses(activeProcesses);
+						mainProcessExited = true;
 						return;
 					} else {
 						DebugTrace("Child exit:", currentProcessId);
@@ -656,7 +799,7 @@ namespace Monitor::Linux {
 						// Report the conventional shell exit code for a fatal signal
 						m_exitCode = 128 + WTERMSIG(status);
 						DebugTrace("Main signaled:", m_exitCode);
-						StopRemainingProcesses(activeProcesses);
+						mainProcessExited = true;
 						return;
 					} else {
 						DebugTrace("Child signaled:", currentProcessId);
