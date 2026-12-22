@@ -209,21 +209,28 @@ namespace Soup::Core {
 
 				auto operationResult = OperationResult();
 
-				// Check for special in-process write operations
-				if (operationState.Info.Command.Executable == Path("./writefile.exe")) {
-					ExecuteWriteFileOperation(operationState.Info, operationResult);
-				} else {
-					ExecuteOperation(
-						evaluateState.TemporaryDirectory,
-						evaluateState.GlobalAllowedReadAccess,
-						evaluateState.GlobalAllowedWriteAccess,
-						evaluateState.ProcessStdOut,
-						operationState.Info,
-						operationResult);
-				}
+				try {
+					// Check for special in-process write operations
+					if (operationState.Info.Command.Executable == Path("./writefile.exe")) {
+						ExecuteWriteFileOperation(operationState.Info, operationResult);
+					} else {
+						ExecuteOperation(
+							evaluateState.TemporaryDirectory,
+							evaluateState.GlobalAllowedReadAccess,
+							evaluateState.GlobalAllowedWriteAccess,
+							evaluateState.ProcessStdOut,
+							operationState.Info,
+							operationResult);
+					}
 
-				// Ensure there are no new dependencies
-				VerifyObservedState(evaluateState, operationState.Info, operationResult);
+					// Ensure there are no new dependencies
+					VerifyObservedState(evaluateState, operationState.Info, operationResult);
+				} catch (...) {
+					// The operation was run and did not succeed. An earlier successful
+					// result must not make the next build report it as up to date
+					evaluateState.InvalidateOperationResult(operationState.Info.Id);
+					throw;
+				}
 
 				evaluateState.UpdateOperationResult(
 					operationState.Info.Id, std::move(operationResult));
@@ -402,8 +409,8 @@ namespace Soup::Core {
 				// that have changed
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
 			} else {
-				// Leave the previous state untouched and abandon the remaining
-				// operations
+				// Abandon the remaining operations, the caller drops the previous
+				// successful result of this operation
 				Log::Error("Operation exited with non-success code: {}", exitCode);
 				throw BuildFailedException();
 			}

@@ -4,12 +4,16 @@
 
 module;
 
+#include <algorithm>
 #include <chrono>
 #include <format>
+#include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -35,7 +39,438 @@ using namespace std::chrono_literals;
 
 namespace Soup::Core::Build::UnitTests {
 	export class BuildRunnerTests {
+	private:
+		/// <summary>
+		/// An evaluate engine that records the successful results it was handed and then
+		/// does what the test asks for each call. The runner evaluates the generate
+		/// operation first and the operations of the package second.
+		/// </summary>
+		class ScriptedEvaluateEngine : public IEvaluateEngine {
+		public:
+			std::vector<std::string> Requests;
+			std::vector<std::function<bool(OperationGraph &, OperationResults &)>> Steps;
+
+			bool Evaluate(
+				OperationGraph &operationGraph,
+				OperationResults &operationResults,
+				const Path & /*temporaryDirectory*/,
+				const std::vector<Path> & /*globalAllowedReadAccess*/,
+				const std::vector<Path> & /*globalAllowedWriteAccess*/,
+				std::optional<std::function<ValueTable(std::string_view)>> /*processStdOut*/)
+				override {
+				std::stringstream message;
+				message << "Evaluate: Operations [";
+				for (auto &[operationId, operation] : operationGraph.GetOperations())
+					message << " " << operationId;
+				message << " ] Successful Results [";
+				for (auto &[operationId, result] : operationResults.GetResults()) {
+					if (result.WasSuccessfulRun)
+						message << " " << operationId;
+				}
+				message << " ]";
+				Requests.push_back(message.str());
+
+				auto index = Requests.size() - 1;
+				if (index >= Steps.size())
+					throw std::runtime_error("Unexpected evaluate request");
+				return Steps[index](operationGraph, operationResults);
+			}
+		};
+
+		struct ResultsScenario {
+			std::vector<std::string> Logs;
+			std::vector<std::string> EvaluateRequests;
+			std::vector<std::string> FileSystemRequests;
+			std::optional<OperationResults> SavedResults;
+			bool BuildFailed = false;
+		};
+
+		static std::chrono::time_point<std::chrono::file_clock> ToFileTime(
+			std::chrono::sys_seconds time) {
+			return std::chrono::clock_cast<std::chrono::file_clock>(time);
+		}
+
+		static std::stringstream SerializeGraph(
+			OperationId operationId, FileSystemState &fileSystemState) {
+			auto generateResult = GenerateResult(
+				OperationGraph(
+					{
+						operationId,
+					},
+					{
+						OperationInfo(
+							operationId,
+							"TestCommand: 1",
+							CommandInfo(
+								Path("C:/WorkingDirectory/my-package/"),
+								Path("./Command.exe"),
+								{"Arguments"}),
+							{},
+							{},
+							{},
+							{},
+							{},
+							1),
+					}),
+				false);
+			auto files = std::set<FileId>();
+			auto content = std::stringstream();
+			GenerateResultWriter::Serialize(generateResult, files, fileSystemState, content);
+			return content;
+		}
+
+		static std::stringstream SerializeResults(
+			const OperationResults &results, FileSystemState &fileSystemState) {
+			auto files = std::set<FileId>();
+			auto content = std::stringstream();
+			OperationResultsWriter::Serialize(results, files, fileSystemState, content);
+			return content;
+		}
+
+		static bool Contains(const std::vector<std::string> &values, std::string_view value) {
+			return std::find(values.begin(), values.end(), value) != values.end();
+		}
+
+		/// <summary>
+		/// Build a package that has one operation in its saved graph. The generate
+		/// operation has a saved successful result of its own.
+		/// </summary>
+		/// <param name="resultsTime">Write time of the saved evaluate results, no file when not
+		/// set.</param> <param name="graphTime">Write time of the saved operation graph.</param>
+		/// <param name="generate">The generate step, handed the file system to replace the
+		/// graph.</param> <param name="evaluate">The evaluate step of the package
+		/// operations.</param>
+		ResultsScenario RunResultsScenario(
+			std::optional<std::chrono::time_point<std::chrono::file_clock>> resultsTime,
+			std::chrono::time_point<std::chrono::file_clock> graphTime,
+			std::function<bool(MockFileSystem &, FileSystemState &)> generate,
+			std::function<bool(OperationGraph &, OperationResults &)> evaluate) {
+			auto graphFile =
+				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bgr");
+			auto resultsFile =
+				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor");
+			auto generateResultsFile =
+				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bor");
+
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				0,
+				std::unordered_map<FileId, Path>({}),
+				TestHelpers::BuildDirectoryLookup(
+					{
+						Path("C:/WorkingDirectory/my-package/recipe.sml"),
+					}),
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({}));
+
+			fileSystem->CreateMockDirectory(
+				Path("C:/WorkingDirectory/my-package/out/HASH1/"),
+				std::make_shared<MockDirectory>(std::vector<Path>({})));
+
+			auto previousResult = OperationResult(
+				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, std::nullopt);
+
+			fileSystem->CreateMockFile(
+				graphFile,
+				std::make_shared<MockFile>(SerializeGraph(1, fileSystemState), graphTime));
+			fileSystem->CreateMockFile(
+				generateResultsFile,
+				std::make_shared<MockFile>(
+					SerializeResults(OperationResults({{1, previousResult}}), fileSystemState)));
+			if (resultsTime.has_value()) {
+				fileSystem->CreateMockFile(
+					resultsFile,
+					std::make_shared<MockFile>(
+						SerializeResults(OperationResults({{1, previousResult}}), fileSystemState),
+						resultsTime.value()));
+			}
+
+			// Register the test process manager
+			auto processManager = std::make_shared<MockProcessManager>();
+			auto scopedProcessManager = ScopedProcessManagerRegister(processManager);
+
+			auto arguments = RecipeBuildArguments();
+			arguments.Parallelization = 1;
+			arguments.HostPlatform = "FakePlatform";
+			arguments.WorkingDirectory = Path("C:/WorkingDirectory/my-package/");
+			auto userDataPath = Path("C:/Users/Me/.soup/");
+			auto systemReadAccess = std::vector<Path>({
+				Path("C:/FakeSystem/"),
+			});
+			auto recipeCache = RecipeCache(
+				{
+					{"C:/WorkingDirectory/my-package/recipe.sml",
+					 Recipe(RecipeTable(
+						 {
+							 {"Name", "my-package"},
+							 {"Language", "C++|1"},
+						 }))},
+				});
+			auto packageProvider = PackageProvider(
+				1,
+				PackageGraphLookupMap(
+					{
+						{1, PackageGraph(1, 1, ValueTable())},
+					}),
+				PackageLookupMap(
+					{
+						{1,
+						 PackageInfo(
+							 1,
+							 PackageName(std::nullopt, "my-package"),
+							 std::nullopt,
+							 Path("C:/WorkingDirectory/my-package/"),
+							 &recipeCache.GetRecipe(
+								 Path("C:/WorkingDirectory/my-package/recipe.sml")),
+							 PackageChildrenMap())},
+					}),
+				PackageTargetDirectories(
+					{{1, {{1, Path("C:/WorkingDirectory/my-package/out/HASH1/")}}}}));
+
+			auto evaluateEngine = ScriptedEvaluateEngine();
+			evaluateEngine.Steps.push_back([&](OperationGraph &, OperationResults &) {
+				return generate(*fileSystem, fileSystemState);
+			});
+			evaluateEngine.Steps.push_back(std::move(evaluate));
+
+			auto uut = BuildRunner(
+				arguments,
+				userDataPath,
+				systemReadAccess,
+				recipeCache,
+				packageProvider,
+				evaluateEngine,
+				fileSystemState);
+
+			auto scenario = ResultsScenario();
+			try {
+				uut.Execute();
+			} catch (const BuildFailedException &) {
+				scenario.BuildFailed = true;
+			}
+
+			scenario.Logs = testListener->GetMessages();
+			scenario.EvaluateRequests = evaluateEngine.Requests;
+			scenario.FileSystemRequests = fileSystem->GetRequests();
+			if (fileSystem->Exists(resultsFile)) {
+				auto file = fileSystem->GetMockFile(resultsFile);
+				if (!file->Content.str().empty()) {
+					file->Content.clear();
+					file->Content.seekg(0);
+					try {
+						scenario.SavedResults =
+							OperationResultsReader::Deserialize(file->Content, fileSystemState);
+					} catch (const std::runtime_error &) {
+						// A save that failed half way leaves a file that cannot be read
+					}
+				}
+			}
+
+			return scenario;
+		}
+
+		const std::string _discardedPhase1Message =
+			"WARN: 1>Previous results do not match operation graph, discarding phase1 results";
+		const std::string _saveResultsRequest =
+			"OpenWriteBinary: C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor";
+
 	public:
+		// [[Fact]]
+		void Execute_PreviousResults_OlderThanGraph_Discarded() {
+			auto newResult = OperationResult(
+				true, ToFileTime(sys_days{January / 9 / 2024} + 14h), {}, {}, std::nullopt);
+
+			// The graph was written after the results were saved
+			auto scenario = RunResultsScenario(
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[&](OperationGraph &, OperationResults &results) {
+					results.AddOrUpdateOperationResult(1, newResult);
+					return true;
+				});
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsTrue(
+				Contains(scenario.Logs, _discardedPhase1Message),
+				"Verify the stale results are reported.");
+
+			// Nothing counts as built before: every operation is run
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ ]",
+				}),
+				scenario.EvaluateRequests,
+				"Verify evaluate requests match expected.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+			Assert::AreEqual(
+				OperationResults({{1, newResult}}),
+				scenario.SavedResults.value(),
+				"Verify saved results match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_PreviousResults_NewerThanGraph_Kept() {
+			auto scenario = RunResultsScenario(
+				ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[](OperationGraph &, OperationResults &) { return false; });
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsFalse(
+				Contains(scenario.Logs, _discardedPhase1Message),
+				"Verify the results are not reported as stale.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+				}),
+				scenario.EvaluateRequests,
+				"Verify evaluate requests match expected.");
+			Assert::IsFalse(
+				Contains(scenario.FileSystemRequests, _saveResultsRequest),
+				"Verify the results are not written when nothing ran.");
+		}
+
+		// [[Fact]]
+		void Execute_PreviousResults_SameTimeAsGraph_Kept() {
+			// A build writes the results right after it loads a new graph. With coarse
+			// file times both can carry the same time and the results are good.
+			auto scenario = RunResultsScenario(
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[](OperationGraph &, OperationResults &) { return false; });
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsFalse(
+				Contains(scenario.Logs, _discardedPhase1Message),
+				"Verify the results are not reported as stale.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+				}),
+				scenario.EvaluateRequests,
+				"Verify evaluate requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_GraphRegenerated_MergedResultsSaved() {
+			// Generate writes a new graph in which the same command has another id
+			auto scenario = RunResultsScenario(
+				ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &fileSystem, FileSystemState &fileSystemState) {
+					auto graphFile = fileSystem.GetMockFile(
+						Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bgr"));
+					graphFile->Content = SerializeGraph(7, fileSystemState);
+					graphFile->LastWriteTime = ToFileTime(sys_days{January / 9 / 2024} + 14h);
+					return true;
+				},
+				[](OperationGraph &, OperationResults &) { return false; });
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsFalse(
+				Contains(scenario.Logs, _discardedPhase1Message),
+				"Verify the results are not reported as stale.");
+
+			// The previous result follows the command to its new id
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 7 ] Successful Results [ 7 ]",
+				}),
+				scenario.EvaluateRequests,
+				"Verify evaluate requests match expected.");
+
+			// And is saved with the new graph even though no operation ran, so the saved
+			// results never trail the saved graph
+			Assert::IsTrue(
+				Contains(scenario.FileSystemRequests, _saveResultsRequest),
+				"Verify the merged results are written.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+			Assert::AreEqual(
+				OperationResults(
+					{
+						{7,
+						 OperationResult(
+							 true,
+							 ToFileTime(sys_days{January / 9 / 2024} + 12h),
+							 {},
+							 {},
+							 std::nullopt)},
+					}),
+				scenario.SavedResults.value(),
+				"Verify saved results match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_EvaluateFails_PartialResultsSaved() {
+			auto newResult = OperationResult(
+				true, ToFileTime(sys_days{January / 9 / 2024} + 14h), {}, {}, std::nullopt);
+
+			// One operation finishes, then the build fails
+			auto scenario = RunResultsScenario(
+				std::nullopt,
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[&](OperationGraph &, OperationResults &results) -> bool {
+					results.AddOrUpdateOperationResult(1, newResult);
+					throw BuildFailedException();
+				});
+
+			Assert::IsTrue(scenario.BuildFailed, "Verify build failed.");
+			Assert::IsTrue(
+				Contains(scenario.Logs, "INFO: 1>Saving partial build state"),
+				"Verify the partial save is logged.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+			Assert::AreEqual(
+				OperationResults({{1, newResult}}),
+				scenario.SavedResults.value(),
+				"Verify saved results match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_EvaluateFails_PartialSaveFails_KeepsBuildError() {
+			// The result refers to a file that is not known, it cannot be saved
+			auto scenario = RunResultsScenario(
+				std::nullopt,
+				ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[](OperationGraph &, OperationResults &results) -> bool {
+					results.AddOrUpdateOperationResult(
+						1,
+						OperationResult(
+							true,
+							ToFileTime(sys_days{January / 9 / 2024} + 14h),
+							{
+								999,
+							},
+							{},
+							std::nullopt));
+					throw BuildFailedException();
+				});
+
+			// The failure of the build is what the caller sees
+			Assert::IsTrue(scenario.BuildFailed, "Verify build failed with the build error.");
+			Assert::IsTrue(
+				Contains(
+					scenario.Logs,
+					"WARN: 1>Failed to save partial build state: The provided file id does not "
+					"exist in the files set."),
+				"Verify the failed save is reported.");
+		}
+
 		// [[Fact]]
 		void Initialize_Success() {
 			auto arguments = RecipeBuildArguments();

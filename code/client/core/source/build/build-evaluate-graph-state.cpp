@@ -166,6 +166,20 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
+		/// An operation that was run did not succeed. A result kept from an earlier
+		/// successful run no longer describes the state of its outputs and must not
+		/// let a later build skip the operation.
+		/// </summary>
+		void InvalidateOperationResult(OperationId operationId) {
+			std::unique_lock lock(_mutex);
+
+			OperationResult *previousResult;
+			if (Results.TryFindResult(operationId, previousResult)) {
+				previousResult->WasSuccessfulRun = false;
+			}
+		}
+
+		/// <summary>
 		/// Execute the collection of build operations
 		/// </summary>
 		void RegisterReadyChildren(const OperationInfo &operationInfo) {

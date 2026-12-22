@@ -31,6 +31,30 @@ export TestState RunBuildRunnerTests() {
 		className, "Execute_PackageLock_OverrideBuildDependency", [&testClass]() {
 			testClass->Execute_PackageLock_OverrideBuildDependency();
 		});
+	state += Soup::Test::RunTest(
+		className, "Execute_PreviousResults_OlderThanGraph_Discarded", [&testClass]() {
+			testClass->Execute_PreviousResults_OlderThanGraph_Discarded();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_PreviousResults_NewerThanGraph_Kept", [&testClass]() {
+			testClass->Execute_PreviousResults_NewerThanGraph_Kept();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_PreviousResults_SameTimeAsGraph_Kept", [&testClass]() {
+			testClass->Execute_PreviousResults_SameTimeAsGraph_Kept();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_GraphRegenerated_MergedResultsSaved", [&testClass]() {
+			testClass->Execute_GraphRegenerated_MergedResultsSaved();
+		});
+	state +=
+		Soup::Test::RunTest(className, "Execute_EvaluateFails_PartialResultsSaved", [&testClass]() {
+			testClass->Execute_EvaluateFails_PartialResultsSaved();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_EvaluateFails_PartialSaveFails_KeepsBuildError", [&testClass]() {
+			testClass->Execute_EvaluateFails_PartialSaveFails_KeepsBuildError();
+		});
 
 	return state;
 }

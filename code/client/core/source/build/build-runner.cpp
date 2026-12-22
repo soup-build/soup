@@ -320,7 +320,7 @@ namespace Soup::Core::Build {
 				if (OperationResultsManager::TryLoadState(
 						evaluatePhase1ResultsFile, evaluatePhase1Results, _fileSystemState)) {
 					Log::Info("Phase1 previous results found");
-					if (AreResultsUpToDate(evaluatePhase1ResultsFile, generatePhase1ResultFile)) {
+					if (AreResultsOlderThanGraph(evaluatePhase1ResultsFile, generatePhase1ResultFile)) {
 						Log::Warning("Previous results do not match operation graph, discarding phase1 results");
 						evaluatePhase1Results = OperationResults();
 					}
@@ -346,10 +346,10 @@ namespace Soup::Core::Build {
 								evaluatePhase2Results,
 								_fileSystemState)) {
 							Log::Info("Phase2 previous results found");
-							if (AreResultsUpToDate(
+							if (AreResultsOlderThanGraph(
 									evaluatePhase2ResultsFile, generatePhase2ResultFile)) {
 								Log::Warning(
-									"Previous Previous results do not match operation graph, discarding phase2 results");
+									"Previous results do not match operation graph, discarding phase2 results");
 								evaluatePhase2Results = OperationResults();
 							}
 						} else {
@@ -785,19 +785,35 @@ namespace Soup::Core::Build {
 
 				return ranEvaluate;
 			} catch (...) {
+				// Keep the results of the operations that did finish. A failure to
+				// save them must not replace the error that stopped the build
 				Log::Info("Saving partial build state");
-				OperationResultsManager::SaveState(resultsFile, operationResults, _fileSystemState);
-				_fileSystemState.InvalidateFileWriteTimes({_fileSystemState.ToFileId(resultsFile)});
+				try {
+					OperationResultsManager::SaveState(
+						resultsFile, operationResults, _fileSystemState);
+					_fileSystemState.InvalidateFileWriteTimes(
+						{_fileSystemState.ToFileId(resultsFile)});
+				} catch (const std::exception &saveError) {
+					Log::Warning("Failed to save partial build state: {}", saveError.what());
+				} catch (...) {
+					Log::Warning("Failed to save partial build state");
+				}
+
 				throw;
 			}
 		}
 
 		/// <summary>
 		/// Results are keyed by the operation ids of the graph they were saved with and
-		/// must match that graph. For now we use timestamps to help catch erros but this
+		/// must match that graph. For now we use timestamps to help catch errors but this
 		/// should use hashed ids stored in the result file.
+		/// Returns true when the results were saved before the graph was written, they
+		/// belong to an earlier graph and cannot be used.
+		/// Note: Results with the same time as the graph are kept. A build writes the
+		/// results right after it loads a new graph and a file system with coarse
+		/// timestamps gives both the same time.
 		/// </summary>
-		bool AreResultsUpToDate(const Path &resultsFile, const Path &graphFile) {
+		bool AreResultsOlderThanGraph(const Path &resultsFile, const Path &graphFile) {
 			std::chrono::time_point<std::chrono::file_clock> resultsTime;
 			std::chrono::time_point<std::chrono::file_clock> graphTime;
 			return System::IFileSystem::Current().TryGetLastWriteTime(resultsFile, resultsTime) &&

@@ -61,6 +61,16 @@ export TestState RunBuildEvaluateEngineTests() {
 		className, "Execute_TwoOperations_UndeclaredInputWithDeclaredOutput_Fails", [&testClass]() {
 			testClass->Execute_TwoOperations_UndeclaredInputWithDeclaredOutput_Fails();
 		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_OneOperation_ForceRebuild_Fails_NextBuildRuns", [&testClass]() {
+			testClass->Evaluate_OneOperation_ForceRebuild_Fails_NextBuildRuns();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_TwoOperations_TwoThreads_OneFails_OnlyFailedResultDropped",
+		[&testClass]() {
+			testClass->Evaluate_TwoOperations_TwoThreads_OneFails_OnlyFailedResultDropped();
+		});
 
 	return state;
 }

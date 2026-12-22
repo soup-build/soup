@@ -4,10 +4,14 @@
 
 module;
 
+#include <algorithm>
 #include <chrono>
 #include <format>
+#include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -31,6 +35,100 @@ using namespace std::chrono_literals;
 namespace Soup::Core::UnitTests {
 	export class BuildEvaluateEngineTests {
 		static const long GENERIC_WRITE = 0x40000000L;
+
+	private:
+		/// <summary>
+		/// A process that ends with the given exit code and keeps no shared state
+		/// </summary>
+		class ExitCodeProcess : public IProcess {
+		public:
+			ExitCodeProcess(int exitCode)
+				: _exitCode(exitCode) {
+			}
+
+			void Start() override final {
+			}
+			void WaitForExit() override final {
+			}
+			int GetExitCode() override final {
+				return _exitCode;
+			}
+			std::string GetStandardOutput() override final {
+				return std::string();
+			}
+			std::string GetStandardError() override final {
+				return std::string();
+			}
+
+		private:
+			int _exitCode;
+		};
+
+		/// <summary>
+		/// A monitor process manager whose processes end with the exit code that is
+		/// registered for their executable, zero when there is none. Safe to use from
+		/// several worker threads.
+		/// </summary>
+		class ExitCodeMonitorProcessManager : public Monitor::IMonitorProcessManager {
+		public:
+			std::map<std::string, int> ExitCodes;
+
+			std::vector<std::string> GetRequests() {
+				auto lock = std::lock_guard<std::mutex>(_mutex);
+				auto result = _requests;
+				std::sort(result.begin(), result.end());
+				return result;
+			}
+
+			std::shared_ptr<IProcess> CreateMonitorProcess(
+				const Path &executable,
+				std::vector<std::string> /*arguments*/,
+				const Path & /*workingDirectory*/,
+				const std::map<std::string, std::string> & /*environmentVariables*/,
+				std::shared_ptr<Monitor::ISystemAccessMonitor> /*monitor*/,
+				bool /*enableAccessChecks*/,
+				bool /*partialMonitor*/,
+				std::vector<Path> /*allowedReadAccess*/,
+				std::vector<Path> /*allowedWriteAccess*/) override final {
+				auto lock = std::lock_guard<std::mutex>(_mutex);
+				_requests.push_back("CreateMonitorProcess: " + executable.ToString());
+				auto findExitCode = ExitCodes.find(executable.ToString());
+				return std::make_shared<ExitCodeProcess>(
+					findExitCode != ExitCodes.end() ? findExitCode->second : 0);
+			}
+
+		private:
+			std::mutex _mutex;
+			std::vector<std::string> _requests;
+		};
+
+		/// <summary>
+		/// A trace listener that can be written to from several worker threads
+		/// </summary>
+		class LockedTraceListener : public TraceListener {
+		public:
+			LockedTraceListener()
+				: TraceListener("", nullptr, true, false, false) {
+			}
+
+			std::vector<std::string> GetMessages() {
+				auto lock = std::lock_guard<std::mutex>(_mutex);
+				return _messages;
+			}
+
+			void WriteLine(const std::string &message) override final {
+				auto lock = std::lock_guard<std::mutex>(_mutex);
+				_messages.push_back(message);
+			}
+
+		private:
+			std::mutex _mutex;
+			std::vector<std::string> _messages;
+		};
+
+		static bool Contains(const std::vector<std::string> &values, std::string_view value) {
+			return std::find(values.begin(), values.end(), value) != values.end();
+		}
 
 	public:
 		// [[Fact]]
@@ -1698,6 +1796,276 @@ namespace Soup::Core::UnitTests {
 				}),
 				monitorProcessManager->GetRequests(),
 				"Verify monitor process manager requests match expected.");
+		}
+
+		// [[Fact]]
+		void Evaluate_OneOperation_ForceRebuild_Fails_NextBuildRuns() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test system
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+
+			// Setup the input/output files to be up to date
+			auto outputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 15min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				3,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/InputFile.in")},
+					{2, Path("C:/TestWorkingDirectory/OutputFile.out")},
+					{3, Path("C:/TestWorkingDirectory/Command.exe")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, inputTime},
+					{2, outputTime},
+					{3, executableInputTime},
+				}));
+
+			// Register the test process manager
+			auto monitorProcessManager = std::make_shared<ExitCodeMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{
+							1,
+						},
+						{
+							2,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+
+			// The operation succeeded before and nothing changed since
+			auto operationResults = OperationResults(
+				{
+					{1,
+					 OperationResult(
+						 true,
+						 evaluateTime,
+						 {
+							 1,
+						 },
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				});
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+
+			// A forced build runs it again and this time it fails
+			monitorProcessManager->ExitCodes.emplace("./Command.exe", 1);
+			auto forceBuild = BuildEvaluateEngine(1, true, false, false, fileSystemState);
+			Assert::Throws<BuildFailedException>([&]() {
+				forceBuild.Evaluate(
+					operationGraph,
+					operationResults,
+					temporaryDirectory,
+					globalAllowedReadAccess,
+					globalAllowedWriteAccess,
+					std::nullopt);
+			});
+
+			Assert::IsTrue(
+				Contains(testListener->GetMessages(), "HIGH: Up to date: Force Build"),
+				"Verify the operation was up to date and forced.");
+			Assert::IsTrue(
+				Contains(
+					testListener->GetMessages(), "ERRO: Operation exited with non-success code: 1"),
+				"Verify the operation failed.");
+
+			// The stored result no longer counts as a successful run
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 false,
+						 evaluateTime,
+						 {
+							 1,
+						 },
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify the failed operation lost its successful result.");
+
+			// That is what the build runner writes when it saves the partial state
+			auto files = std::set<FileId>({1, 2});
+			auto content = std::stringstream();
+			OperationResultsWriter::Serialize(operationResults, files, fileSystemState, content);
+			auto savedResults = OperationResultsReader::Deserialize(content, fileSystemState);
+			Assert::AreEqual(
+				operationResults, savedResults, "Verify the saved results match expected.");
+
+			// The next plain build must run the operation, not report it up to date
+			monitorProcessManager->ExitCodes.clear();
+			auto plainBuild = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto ranOperations = plainBuild.Evaluate(
+				operationGraph,
+				savedResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+			Assert::IsTrue(
+				Contains(
+					testListener->GetMessages(),
+					"INFO: Operation has no successful previous invocation"),
+				"Verify the operation is not up to date.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"CreateMonitorProcess: ./Command.exe",
+					"CreateMonitorProcess: ./Command.exe",
+				}),
+				monitorProcessManager->GetRequests(),
+				"Verify the operation was run by both builds.");
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 std::nullopt)},
+				}),
+				savedResults.GetResults(),
+				"Verify operation results match expected.");
+		}
+
+		// [[Fact]]
+		void Evaluate_TwoOperations_TwoThreads_OneFails_OnlyFailedResultDropped() {
+			// Register a test listener that several threads can write to
+			auto testListener = std::make_shared<LockedTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test system
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+
+			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 15min);
+			auto fileSystemState = FileSystemState(
+				2,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Fail.exe")},
+					{2, Path("C:/TestWorkingDirectory/Pass.exe")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, executableInputTime},
+					{2, executableInputTime},
+				}));
+
+			// Register the test process manager
+			auto monitorProcessManager = std::make_shared<ExitCodeMonitorProcessManager>();
+			monitorProcessManager->ExitCodes.emplace("./Fail.exe", 1);
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			// Two operations that do not depend on each other, both succeeded before
+			auto operationGraph = OperationGraph(
+				{
+					1,
+					2,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(Path("C:/TestWorkingDirectory/"), Path("./Fail.exe"), {}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+					OperationInfo(
+						2,
+						"TestCommand: 2",
+						CommandInfo(Path("C:/TestWorkingDirectory/"), Path("./Pass.exe"), {}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults(
+				{
+					{1, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
+					{2, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
+				});
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+
+			// Force both to run on two worker threads
+			auto uut = BuildEvaluateEngine(2, true, false, false, fileSystemState);
+			Assert::Throws<BuildFailedException>([&]() {
+				uut.Evaluate(
+					operationGraph,
+					operationResults,
+					temporaryDirectory,
+					globalAllowedReadAccess,
+					globalAllowedWriteAccess,
+					std::nullopt);
+			});
+
+			// The results object the caller saves has the failure in it. The other
+			// operation either finished again or was never started, it is successful
+			// either way.
+			Assert::IsTrue(
+				OperationResult(false, evaluateTime, {}, {}, std::nullopt) ==
+					operationResults.GetResults().at(1),
+				"Verify the failed operation lost its successful result.");
+			Assert::IsTrue(
+				operationResults.GetResults().at(2).WasSuccessfulRun,
+				"Verify the other operation keeps a successful result.");
 		}
 	};
 }
