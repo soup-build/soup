@@ -38,11 +38,9 @@ namespace Soup::Core {
 		OperationInfo &Info;
 		OperationResult *PreviousResult;
 
-		CurrentOperationState &operator=(CurrentOperationState other) {
-			Info = other.Info;
-			PreviousResult = other.PreviousResult;
-			return *this;
-		}
+		// A reference cannot be bound again, assigning would copy the other
+		// operation over the one in the graph
+		CurrentOperationState &operator=(const CurrentOperationState &other) = delete;
 	};
 
 	/// <summary>

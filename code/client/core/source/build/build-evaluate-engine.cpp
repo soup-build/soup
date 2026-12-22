@@ -133,8 +133,12 @@ namespace Soup::Core {
 					evaluateState.RegisterReadyChildren(operationState.value().Info);
 
 					// Pop the next operation available or wait for one to be
-					// queued up
-					operationState = evaluateState.WaitNextOperation();
+					// queued up. The state refers to the operation in the graph, it
+					// is replaced and not assigned to.
+					auto nextOperationState = evaluateState.WaitNextOperation();
+					operationState.reset();
+					if (nextOperationState.has_value())
+						operationState.emplace(nextOperationState.value());
 				} catch (...) {
 					evaluateState.SetError(std::current_exception());
 					Log::Diag("Worker thread error {}", id);
