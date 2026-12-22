@@ -71,6 +71,16 @@ export TestState RunBuildEvaluateEngineTests() {
 		[&testClass]() {
 			testClass->Evaluate_TwoOperations_TwoThreads_OneFails_OnlyFailedResultDropped();
 		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_OneOperation_ObservedStateInvalid_PreviousResultDropped",
+		[&testClass]() {
+			testClass->Evaluate_OneOperation_ObservedStateInvalid_PreviousResultDropped();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_TwoOperations_OneThread_OperationGraphUnchanged", [&testClass]() {
+			testClass->Evaluate_TwoOperations_OneThread_OperationGraphUnchanged();
+		});
 
 	return state;
 }

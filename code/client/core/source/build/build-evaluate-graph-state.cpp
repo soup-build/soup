@@ -33,16 +33,13 @@ using namespace Opal;
 namespace Soup::Core {
 	/// <summary>
 	/// Immutable operation state information used during evaluation
+	/// Note: The operation is held as a rebindable reference. Assigning the state of
+	/// the next operation must point at that operation, it must never copy its info
+	/// over the operation in the graph that was evaluated before it.
 	/// </summary>
 	export struct CurrentOperationState {
-		OperationInfo &Info;
+		std::reference_wrapper<OperationInfo> Info;
 		OperationResult *PreviousResult;
-
-		CurrentOperationState &operator=(CurrentOperationState other) {
-			Info = other.Info;
-			PreviousResult = other.PreviousResult;
-			return *this;
-		}
 	};
 
 	/// <summary>
@@ -141,7 +138,7 @@ namespace Soup::Core {
 					previousResult = nullptr;
 				}
 
-				CurrentOperationState operationState = {operationInfo, previousResult};
+				CurrentOperationState operationState = {std::ref(operationInfo), previousResult};
 				return operationState;
 			} else {
 				throw std::runtime_error("No Operations and not complete");

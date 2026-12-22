@@ -6,6 +6,7 @@ module;
 
 #include <algorithm>
 #include <format>
+#include <functional>
 #include <future>
 #include <map>
 #include <memory>
@@ -130,7 +131,7 @@ namespace Soup::Core {
 					CheckExecuteOperation(evaluateState, operationState.value());
 
 					// Scan the children for those ready to be built
-					evaluateState.RegisterReadyChildren(operationState.value().Info);
+					evaluateState.RegisterReadyChildren(operationState.value().Info.get());
 
 					// Pop the next operation available or wait for one to be
 					// queued up
@@ -151,6 +152,8 @@ namespace Soup::Core {
 		/// </summary>
 		void CheckExecuteOperation(
 			BuildEvaluateGraphState &evaluateState, const CurrentOperationState operationState) {
+			const OperationInfo &operationInfo = operationState.Info.get();
+
 			// Check if each source file is out of date and requires a rebuild
 			Log::Diag("Check for previous operation invocation");
 
@@ -161,11 +164,11 @@ namespace Soup::Core {
 
 				// Check if the executable has changed since the last run
 				bool executableOutOfDate = false;
-				if (operationState.Info.Command.Executable != Path("./writefile.exe")) {
+				if (operationInfo.Command.Executable != Path("./writefile.exe")) {
 					// Only check for "real" executables
 					auto executableFileId = _fileSystemState.ToFileId(
-						operationState.Info.Command.Executable,
-						operationState.Info.Command.WorkingDirectory);
+						operationInfo.Command.Executable,
+						operationInfo.Command.WorkingDirectory);
 					if (_stateChecker.IsOutdated(
 							operationState.PreviousResult->EvaluateTime, executableFileId)) {
 						Log::Diag("Executable out of date");
@@ -197,12 +200,12 @@ namespace Soup::Core {
 			}
 
 			if (buildRequired) {
-				Log::HighPriority(operationState.Info.Title);
+				Log::HighPriority(operationInfo.Title);
 				auto messageBuilder = std::stringstream();
 				messageBuilder << "Execute: ["
-							   << operationState.Info.Command.WorkingDirectory.ToString() << "] ";
-				messageBuilder << operationState.Info.Command.Executable.ToString();
-				for (auto &argument : operationState.Info.Command.Arguments)
+							   << operationInfo.Command.WorkingDirectory.ToString() << "] ";
+				messageBuilder << operationInfo.Command.Executable.ToString();
+				for (auto &argument : operationInfo.Command.Arguments)
 					messageBuilder << " " << argument;
 
 				Log::Diag(messageBuilder.str());
@@ -211,31 +214,31 @@ namespace Soup::Core {
 
 				try {
 					// Check for special in-process write operations
-					if (operationState.Info.Command.Executable == Path("./writefile.exe")) {
-						ExecuteWriteFileOperation(operationState.Info, operationResult);
+					if (operationInfo.Command.Executable == Path("./writefile.exe")) {
+						ExecuteWriteFileOperation(operationInfo, operationResult);
 					} else {
 						ExecuteOperation(
 							evaluateState.TemporaryDirectory,
 							evaluateState.GlobalAllowedReadAccess,
 							evaluateState.GlobalAllowedWriteAccess,
 							evaluateState.ProcessStdOut,
-							operationState.Info,
+							operationInfo,
 							operationResult);
 					}
 
 					// Ensure there are no new dependencies
-					VerifyObservedState(evaluateState, operationState.Info, operationResult);
+					VerifyObservedState(evaluateState, operationInfo, operationResult);
 				} catch (...) {
 					// The operation was run and did not succeed. An earlier successful
 					// result must not make the next build report it as up to date
-					evaluateState.InvalidateOperationResult(operationState.Info.Id);
+					evaluateState.InvalidateOperationResult(operationInfo.Id);
 					throw;
 				}
 
 				evaluateState.UpdateOperationResult(
-					operationState.Info.Id, std::move(operationResult));
+					operationInfo.Id, std::move(operationResult));
 			} else {
-				Log::Info(operationState.Info.Title);
+				Log::Info(operationInfo.Title);
 			}
 		}
 
