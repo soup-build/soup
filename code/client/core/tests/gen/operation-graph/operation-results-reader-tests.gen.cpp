@@ -35,6 +35,13 @@ export TestState RunOperationResultsReaderTests() {
 	});
 	state += Soup::Test::RunTest(
 		className, "Deserialize_Multiple", [&testClass]() { testClass->Deserialize_Multiple(); });
+	state += Soup::Test::RunTest(className, "Deserialize_SingleInputMissing", [&testClass]() {
+		testClass->Deserialize_SingleInputMissing();
+	});
+	state += Soup::Test::RunTest(
+		className, "Deserialize_PreviousFileVersionThrows", [&testClass]() {
+			testClass->Deserialize_PreviousFileVersionThrows();
+		});
 
 	return state;
 }

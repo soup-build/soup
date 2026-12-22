@@ -23,6 +23,13 @@ export TestState RunOperationResultsManagerTests() {
 	});
 	state +=
 		Soup::Test::RunTest(className, "SaveState", [&testClass]() { testClass->SaveState(); });
+	state += Soup::Test::RunTest(className, "TryLoadFromFile_PreviousVersion", [&testClass]() {
+		testClass->TryLoadFromFile_PreviousVersion();
+	});
+	state += Soup::Test::RunTest(
+		className, "SaveState_ObservedInputMissing_RoundTrip", [&testClass]() {
+			testClass->SaveState_ObservedInputMissing_RoundTrip();
+		});
 
 	return state;
 }

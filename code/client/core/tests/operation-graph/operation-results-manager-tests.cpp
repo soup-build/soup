@@ -24,6 +24,8 @@ import Soup.Test.Assert;
 using namespace Opal;
 using namespace Opal::System;
 using namespace Soup::Test;
+using namespace std::chrono;
+using namespace std::chrono_literals;
 
 namespace Soup::Core::UnitTests {
 	export class OperationResultsManagerTests {
@@ -111,10 +113,11 @@ namespace Soup::Core::UnitTests {
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
 
 			auto binaryFileContent = std::vector<uint8_t>({
-				'B',  'O',	'R',  '\0', 0x03, 0x00, 0x00, 0x00, 'F',  'I',	'S',  '\0', 0x00,
-				0x00, 0x00, 0x00, 'R',	'T',  'S',	'\0', 0x01, 0x00, 0x00, 0x00, 0x05, 0x00,
-				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				'B', 'O', 'R', '\0', 0x04, 0x00, 0x00, 0x00, 'F', 'I', 'S', '\0',
+				0x00, 0x00, 0x00, 0x00, 'R', 'T', 'S', '\0', 0x01, 0x00, 0x00, 0x00,
+				0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 			});
 			fileSystem->CreateMockFile(
 				Path("./TestFiles/SimpleOperationResults/.soup/OperationResults.bor"),
@@ -190,16 +193,150 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the file content
 			auto binaryFileContent = std::vector<uint8_t>({
-				'B',  'O',	'R',  '\0', 0x03, 0x00, 0x00, 0x00, 'F',  'I',	'S',  '\0', 0x00,
-				0x00, 0x00, 0x00, 'R',	'T',  'S',	'\0', 0x01, 0x00, 0x00, 0x00, 0x05, 0x00,
-				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				'B', 'O', 'R', '\0', 0x04, 0x00, 0x00, 0x00, 'F', 'I', 'S', '\0',
+				0x00, 0x00, 0x00, 0x00, 'R', 'T', 'S', '\0', 0x01, 0x00, 0x00, 0x00,
+				0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 			});
 			auto mockFile = fileSystem->GetMockFile(Path("./TestFiles/.soup/OperationResults.bor"));
 			Assert::AreEqual(
 				std::string((char *)binaryFileContent.data(), binaryFileContent.size()),
 				mockFile->Content.str(),
 				"Verify file content match expected.");
+		}
+
+		// [[Fact]]
+		void TryLoadFromFile_PreviousVersion() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+
+			// A valid file from before the observed missing input was added
+			auto binaryFileContent = std::vector<uint8_t>({
+				'B', 'O', 'R', '\0', 0x03, 0x00, 0x00, 0x00, 'F', 'I', 'S', '\0',
+				0x00, 0x00, 0x00, 0x00, 'R', 'T', 'S', '\0', 0x01, 0x00, 0x00, 0x00,
+				0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00,
+			});
+			fileSystem->CreateMockFile(
+				Path("./TestFiles/PreviousOperationResults/.soup/OperationResults.bor"),
+				std::make_shared<MockFile>(std::stringstream(
+					std::string((char *)binaryFileContent.data(), binaryFileContent.size()))));
+
+			auto filePath = Path("./TestFiles/PreviousOperationResults/.soup/OperationResults.bor");
+			auto fileSystemState = std::make_shared<FileSystemState>();
+			auto actual = OperationResults();
+			auto result = OperationResultsManager::TryLoadState(filePath, actual, *fileSystemState);
+
+			// The previous results are discarded
+			Assert::IsFalse(result, "Verify result is false.");
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({}),
+				actual.GetResults(),
+				"Verify results match expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"ERRO: Operation results file version does not match expected",
+				}),
+				testListener->GetMessages(),
+				"Verify messages match expected.");
+		}
+
+		// [[Fact]]
+		void SaveState_ObservedInputMissing_RoundTrip() {
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+
+			auto fileSystemState = FileSystemState(
+				3,
+				{
+					{1, Path("C:/Input")},
+					{2, Path("C:/Output")},
+					{3, Path("C:/Missing")},
+				});
+			auto filePath = Path("./TestFiles/.soup/OperationResults.bor");
+			auto operationResults = OperationResults(
+				{
+					{5,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::sys_days(March / 5 / 2020) + 12h + 35min + 34s + 1ms),
+						 {
+							 1,
+						 },
+						 {
+							 3,
+						 },
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				});
+			OperationResultsManager::SaveState(filePath, operationResults, fileSystemState);
+
+			// Verify the file content, the missing file must be in the set of files
+			auto binaryFileContent = std::vector<uint8_t>({
+				'B', 'O', 'R', '\0', 0x04, 0x00, 0x00, 0x00, 'F', 'I', 'S', '\0',
+				0x03, 0x00, 0x00, 0x00,
+				0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 'C', ':', '/', 'I',
+				'n', 'p', 'u', 't',
+				0x02, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 'C', ':', '/', 'O',
+				'u', 't', 'p', 'u', 't',
+				0x03, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00, 0x00, 'C', ':', '/', 'M',
+				'i', 's', 's', 'i', 'n', 'g',
+				'R', 'T', 'S', '\0', 0x01, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
+				0x01, 0x00, 0x00, 0x00, 0x10, 0x16, 0x62, 0xbb, 0x0b, 0x41, 0x38, 0x00,
+				0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+				0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
+				0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00,
+			});
+			auto mockFile = fileSystem->GetMockFile(Path("./TestFiles/.soup/OperationResults.bor"));
+			auto fileContent = mockFile->Content.str();
+			Assert::AreEqual(
+				std::string((char *)binaryFileContent.data(), binaryFileContent.size()),
+				fileContent,
+				"Verify file content match expected.");
+
+			// Verify the content can be read back into a different file system state
+			auto loadFileSystemState = FileSystemState(
+				20,
+				{
+					{11, Path("C:/Missing")},
+				});
+			auto content = std::stringstream(fileContent);
+			auto actual = OperationResultsReader::Deserialize(content, loadFileSystemState);
+
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{5,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::sys_days(March / 5 / 2020) + 12h + 35min + 34s + 1ms),
+						 {
+							 21,
+						 },
+						 {
+							 11,
+						 },
+						 {
+							 22,
+						 },
+						 std::nullopt)},
+				}),
+				actual.GetResults(),
+				"Verify results match expected.");
 		}
 	};
 }

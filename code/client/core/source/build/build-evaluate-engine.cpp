@@ -178,6 +178,7 @@ namespace Soup::Core {
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedInput) ||
+					_stateChecker.IsCreated(operationState.PreviousResult->ObservedInputMissing) ||
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedOutput)) {
@@ -373,6 +374,15 @@ namespace Soup::Core {
 					input.push_back(std::move(path));
 				}
 
+				auto inputMissing = std::vector<Path>();
+				for (auto &value : monitor->GetInputMissing()) {
+					auto path = Path::Parse(value);
+#ifdef TRACE_FILE_SYSTEM_STATE
+					Log::Diag("ObservedInputMissing: {}", path.ToString());
+#endif
+					inputMissing.push_back(std::move(path));
+				}
+
 				auto output = std::vector<Path>();
 				for (auto &value : monitor->GetOutput()) {
 					auto path = Path::Parse(value);
@@ -401,12 +411,46 @@ namespace Soup::Core {
 				// Ensure the File System State is notified of any output files
 				// that have changed
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
+
+				operationResult.ObservedInputMissing =
+					ResolveObservedInputMissing(inputMissing, operationInfo.Command.WorkingDirectory);
 			} else {
 				// Leave the previous state untouched and abandon the remaining
 				// operations
 				Log::Error("Operation exited with non-success code: {}", exitCode);
 				throw BuildFailedException();
 			}
+		}
+
+		/// <summary>
+		/// Resolve the set of files that the operation found missing and that are
+		/// still missing now that it has finished. A path that exists was created
+		/// while the operation ran, by the operation itself through a path that
+		/// was not matched or by something else, and would force the operation to
+		/// run on every build if it was kept.
+		/// </summary>
+		std::vector<FileId> ResolveObservedInputMissing(
+			const std::vector<Path> &inputMissing, const Path &workingDirectory) {
+			auto result = std::vector<FileId>();
+			if (inputMissing.empty())
+				return result;
+
+			// The cached state may be from before the operation ran, discard it and
+			// check the file system directly. The cache is left empty so a file that
+			// was created during the build is not reported as altered by the user.
+			auto fileIds = _fileSystemState.ToFileIds(inputMissing, workingDirectory);
+			_fileSystemState.InvalidateFileWriteTimes(fileIds);
+
+			for (auto fileId : fileIds) {
+				const auto &filePath = _fileSystemState.GetFilePath(fileId);
+				if (System::IFileSystem::Current().Exists(filePath)) {
+					Log::Diag("Ignore missing input that now exists [{}]", filePath.ToString());
+				} else if (std::find(result.begin(), result.end(), fileId) == result.end()) {
+					result.push_back(fileId);
+				}
+			}
+
+			return result;
 		}
 
 		void VerifyObservedState(

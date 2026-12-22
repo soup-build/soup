@@ -28,7 +28,7 @@ namespace Soup::Core {
 	export class OperationResultsReader {
 	private:
 		// Binary Operation Results file format
-		static constexpr uint32_t FileVersion = 3;
+		static constexpr uint32_t FileVersion = 4;
 
 		// The time duration that represents how we store the values in the file
 		// using 64 bit integer with resolution of 100 nanoseconds Note: Unix
@@ -145,6 +145,9 @@ namespace Soup::Core {
 			// Read the observed input files
 			auto observedInput = ReadFileIdList(data, size, offset, activeFileIdMap);
 
+			// Read the observed missing input files
+			auto observedInputMissing = ReadFileIdList(data, size, offset, activeFileIdMap);
+
 			// Read the observed output files
 			auto observedOutput = ReadFileIdList(data, size, offset, activeFileIdMap);
 
@@ -159,6 +162,7 @@ namespace Soup::Core {
 				wasSuccessfulRun,
 				evaluateTimeFile,
 				std::move(observedInput),
+				std::move(observedInputMissing),
 				std::move(observedOutput),
 				std::move(observedValues));
 

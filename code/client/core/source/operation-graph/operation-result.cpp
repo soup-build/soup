@@ -29,6 +29,11 @@ namespace Soup::Core {
 		bool WasSuccessfulRun;
 		std::chrono::time_point<std::chrono::file_clock> EvaluateTime;
 		std::vector<FileId> ObservedInput;
+
+		// The set of files that the operation attempted to read and did not exist.
+		// The operation must be evaluated again if any of them are created.
+		std::vector<FileId> ObservedInputMissing;
+
 		std::vector<FileId> ObservedOutput;
 
 		// Implementation dependent set of values that allows an operation to
@@ -41,6 +46,7 @@ namespace Soup::Core {
 			: WasSuccessfulRun(false),
 			  EvaluateTime(std::chrono::time_point<std::chrono::file_clock>::min()),
 			  ObservedInput(),
+			  ObservedInputMissing(),
 			  ObservedOutput(),
 			  ObservedValues(std::nullopt) {
 		}
@@ -54,13 +60,31 @@ namespace Soup::Core {
 			: WasSuccessfulRun(wasSuccessfulRun),
 			  EvaluateTime(evaluateTime),
 			  ObservedInput(std::move(observedInput)),
+			  ObservedInputMissing(),
+			  ObservedOutput(std::move(observedOutput)),
+			  ObservedValues(std::move(observedValues)) {
+		}
+
+		OperationResult(
+			bool wasSuccessfulRun,
+			std::chrono::time_point<std::chrono::file_clock> evaluateTime,
+			std::vector<FileId> &&observedInput,
+			std::vector<FileId> &&observedInputMissing,
+			std::vector<FileId> &&observedOutput,
+			std::optional<ValueTable> &&observedValues)
+			: WasSuccessfulRun(wasSuccessfulRun),
+			  EvaluateTime(evaluateTime),
+			  ObservedInput(std::move(observedInput)),
+			  ObservedInputMissing(std::move(observedInputMissing)),
 			  ObservedOutput(std::move(observedOutput)),
 			  ObservedValues(std::move(observedValues)) {
 		}
 
 		bool operator==(const OperationResult &rhs) const {
 			return WasSuccessfulRun == rhs.WasSuccessfulRun && EvaluateTime == rhs.EvaluateTime &&
-				   ObservedInput == rhs.ObservedInput && ObservedOutput == rhs.ObservedOutput &&
+				   ObservedInput == rhs.ObservedInput &&
+				   ObservedInputMissing == rhs.ObservedInputMissing &&
+				   ObservedOutput == rhs.ObservedOutput &&
 				   ObservedValues == rhs.ObservedValues;
 		}
 	};
