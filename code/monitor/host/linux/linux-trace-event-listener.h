@@ -26,6 +26,9 @@ namespace Monitor::Linux {
 	/// </summary>
 	class LinuxTraceEventListener {
 	private:
+		// The most that is read of a string of the traced task, a longer one is cut off
+		static constexpr size_t MaxStringSize = 1024;
+
 		// Input
 		std::shared_ptr<ILinuxSystemMonitor> m_monitor;
 
@@ -191,40 +194,35 @@ namespace Monitor::Linux {
 				case SCMP_SYS(lstat): {
 					// stat(path, buf)
 					auto path = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, path))
+					if (!TryReadQueryPath(pid, AT_FDCWD, args[0], path))
 						break;
 					bool followSymlinks = registers.Command == SCMP_SYS(stat);
-					if (!path.empty())
-						m_monitor->OnStat(path, followSymlinks, result, registers.Error);
+					m_monitor->OnStat(path, followSymlinks, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(newfstatat):
 				case SCMP_SYS(statx): {
 					// newfstatat(dirfd, path, buf, flags)
 					// statx(dirfd, path, flags, mask, buf)
+					// With AT_EMPTY_PATH the path is empty, or NULL on newer kernels, and the
+					// call is about the file descriptor: there is no path to record.
+					// Programs also probe for statx with a NULL path and expect EFAULT.
 					auto dirfd = (int32_t)args[0];
-					auto nameValue = ReadNullTerminatedStringValue(pid, args[1]);
-					if (!nameValue.has_value())
+					auto path = std::string();
+					if (!TryReadQueryPath(pid, dirfd, args[1], path))
 						break;
-					auto name = std::move(nameValue.value());
 					auto flags =
 						(int32_t)(registers.Command == SCMP_SYS(statx) ? args[2] : args[3]);
-
-					// An empty path asks about the file descriptor itself
-					if (!name.empty()) {
-						auto path = ResolveDirectoryRelativePath(pid, dirfd, std::move(name));
-						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
-						m_monitor->OnStat(path, followSymlinks, result, registers.Error);
-					}
+					bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+					m_monitor->OnStat(path, followSymlinks, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(access): {
 					// access(path, mode)
 					auto path = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, path))
+					if (!TryReadQueryPath(pid, AT_FDCWD, args[0], path))
 						break;
-					if (!path.empty())
-						m_monitor->OnAccess(path, true, result, registers.Error);
+					m_monitor->OnAccess(path, true, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(faccessat):
@@ -232,42 +230,29 @@ namespace Monitor::Linux {
 					// faccessat(dirfd, path, mode), the system call has no flags
 					// faccessat2(dirfd, path, mode, flags)
 					auto dirfd = (int32_t)args[0];
-					auto nameValue = ReadNullTerminatedStringValue(pid, args[1]);
-					if (!nameValue.has_value())
+					auto path = std::string();
+					if (!TryReadQueryPath(pid, dirfd, args[1], path))
 						break;
-					auto name = std::move(nameValue.value());
 					auto flags = registers.Command == SCMP_SYS(faccessat2) ? (int32_t)args[3] : 0;
-
-					// An empty path asks about the file descriptor itself
-					if (!name.empty()) {
-						auto path = ResolveDirectoryRelativePath(pid, dirfd, std::move(name));
-						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
-						m_monitor->OnAccess(path, followSymlinks, result, registers.Error);
-					}
+					bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+					m_monitor->OnAccess(path, followSymlinks, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(readlink): {
 					// readlink(path, buf, size), returns the length of the target
 					auto path = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, path))
+					if (!TryReadQueryPath(pid, AT_FDCWD, args[0], path))
 						break;
-					if (!path.empty())
-						m_monitor->OnReadLink(path, result, registers.Error);
+					m_monitor->OnReadLink(path, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(readlinkat): {
 					// readlinkat(dirfd, path, buf, size)
 					auto dirfd = (int32_t)args[0];
-					auto nameValue = ReadNullTerminatedStringValue(pid, args[1]);
-					if (!nameValue.has_value())
+					auto path = std::string();
+					if (!TryReadQueryPath(pid, dirfd, args[1], path))
 						break;
-					auto name = std::move(nameValue.value());
-
-					// An empty path asks about the file descriptor itself
-					if (!name.empty()) {
-						auto path = ResolveDirectoryRelativePath(pid, dirfd, std::move(name));
-						m_monitor->OnReadLink(path, result, registers.Error);
-					}
+					m_monitor->OnReadLink(path, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(unlink): {
@@ -345,6 +330,31 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
+		/// Read the path argument of a call that only asks about a path (stat, access,
+		/// readlink and their variants). Returns false when there is nothing to record:
+		/// - the pointer is NULL. Programs probe for statx with a NULL path, and newer
+		///   kernels accept NULL together with AT_EMPTY_PATH to ask about the descriptor.
+		/// - the pointer cannot be read or the path does not end within the size that
+		///   is read. What was asked about cannot be told then, and a question about a
+		///   path is never worth failing the build over, whether the call succeeded
+		///   or not.
+		/// - the path is empty: the call is about the file descriptor, or it failed.
+		/// - the path is relative and the directory it is relative to cannot be
+		///   resolved. A relative path would be recorded against the wrong directory.
+		/// </summary>
+		bool TryReadQueryPath(pid_t pid, int32_t dirfd, long addr, std::string &path) {
+			if (addr == 0)
+				return false;
+
+			auto value = ReadNullTerminatedStringValue(pid, addr);
+			if (!value.has_value() || value->empty() || value->size() >= MaxStringSize)
+				return false;
+
+			path = ResolveDirectoryRelativePath(pid, dirfd, std::move(value.value()));
+			return path.starts_with('/');
+		}
+
+		/// <summary>
 		/// Resolve a path that is relative to a directory file descriptor or to the working
 		/// directory of the traced task, which is not always the directory the operation
 		/// was started in. Absolute paths are untouched.
@@ -406,11 +416,11 @@ namespace Monitor::Linux {
 		/// address, or any part of the string before its end, is not readable.
 		/// </summary>
 		std::optional<std::string> ReadNullTerminatedStringValue(pid_t pid, long addr) {
-			auto result = std::string(1024, '\0');
+			auto result = std::string(MaxStringSize, '\0');
 
 			char *laddr = result.data();
 
-			unsigned long len = 1024;
+			unsigned long len = MaxStringSize;
 			unsigned int nread = 0;
 			unsigned int residue = addr & (sizeof(long) - 1);
 			void *const orig_addr = laddr;
