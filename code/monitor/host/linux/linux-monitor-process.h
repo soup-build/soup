@@ -467,6 +467,39 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
+		/// Describe a traced task when it is a live process of its own: not a thread of
+		/// the main process and not a task that has already exited and only waits to be
+		/// collected. Returns false for everything else.
+		/// </summary>
+		bool TryGetLeftBehindProcess(pid_t taskId, pid_t &processId, std::string &name) {
+			auto file = fopen(std::format("/proc/{}/status", taskId).c_str(), "r");
+			if (file == nullptr)
+				return false;
+
+			char line[256];
+			char state = '\0';
+			processId = 0;
+			name.clear();
+			while (fgets(line, sizeof(line), file) != nullptr) {
+				auto value = std::string_view(line);
+				if (value.ends_with('\n'))
+					value.remove_suffix(1);
+				if (value.starts_with("Name:\t")) {
+					name = std::string(value.substr(6));
+				} else if (value.starts_with("State:\t") && value.size() > 7) {
+					state = value[7];
+				} else if (value.starts_with("Tgid:\t")) {
+					processId = (pid_t)atoi(line + 6);
+				}
+			}
+
+			fclose(file);
+
+			bool hasExited = state == 'Z' || state == 'X' || state == 'x';
+			return processId > 0 && processId != m_processId && !hasExited;
+		}
+
+		/// <summary>
 		/// The operation is over when its main process is gone. Anything it left behind
 		/// is still traced by this thread and would be mistaken for part of the next
 		/// operation that runs here, so end it and collect every remaining task.
@@ -475,6 +508,20 @@ namespace Monitor::Linux {
 		/// </summary>
 		void StopRemainingProcesses(
 			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
+			// Processes that outlived a finished operation, by process id. Reporting is
+			// a courtesy: it allocates and may fail, which must never keep a task from
+			// being killed and collected.
+			auto leftBehind = std::map<pid_t, std::string>();
+			auto checkLeftBehind = [&](pid_t taskId) noexcept {
+				try {
+					pid_t processId;
+					std::string name;
+					if (mainProcessExited && TryGetLeftBehindProcess(taskId, processId, name))
+						leftBehind.emplace(processId, std::move(name));
+				} catch (...) {
+				}
+			};
+
 			if (!mainProcessExited && m_processId > 0)
 				kill(m_processId, SIGKILL);
 
@@ -482,6 +529,11 @@ namespace Monitor::Linux {
 				if (process.ProcessId <= 0 || process.ProcessId == m_processId)
 					continue;
 
+				// A task that reported its exit is on its way out already. The others are
+				// described before they are killed, afterwards it can no longer be told
+				// whether a task was still alive.
+				if (process.IsRunning)
+					checkLeftBehind(process.ProcessId);
 				kill(process.ProcessId, SIGKILL);
 			}
 
@@ -544,6 +596,10 @@ namespace Monitor::Linux {
 				// A task that had not reported yet shows up stopped, end it as well. A task
 				// that is already dying waits in its exit stop until it is continued.
 				if (WIFSTOPPED(status)) {
+					bool isExitStop = WSTOPSIG(status) == SIGTRAP &&
+									  ((unsigned int)status >> 16) == PTRACE_EVENT_EXIT;
+					if (!isExitStop && !HasProcess(activeProcesses, processId))
+						checkLeftBehind(processId);
 					addRemaining(processId);
 					kill(processId, SIGKILL);
 					ptrace(PTRACE_CONT, processId, 0, 0);
@@ -582,6 +638,25 @@ namespace Monitor::Linux {
 						remainingOverflow ? " and more" : "");
 				} catch (...) {
 				}
+			}
+
+			try {
+				if (!leftBehind.empty()) {
+					auto names = std::string();
+					for (auto &[processId, name] : leftBehind) {
+						if (!names.empty())
+							names += ", ";
+						names += std::format("{} ({})", name, processId);
+					}
+
+					Log::Warning(
+						"{} process(es) of the operation had not exited when the main process "
+						"ended and were killed: {}",
+						leftBehind.size(),
+						names);
+				}
+			} catch (...) {
+				// Cleanup runs while an error may already be on its way out
 			}
 		}
 
