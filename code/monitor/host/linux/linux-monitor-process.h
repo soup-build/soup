@@ -137,9 +137,8 @@ namespace Monitor::Linux {
 				m_stdOutReadHandle = stdOutPipe[0];
 				m_stdErrReadHandle = stdErrPipe[0];
 
-				// From here on the child exists, stopped and traced by this thread. Whatever
-				// fails next, it must not outlive this call: it would be picked up by the
-				// next operation that is traced here
+				// The child is running so we need to take extra care to ensure all errors
+				// perform the required cleanup so the child does not outlive this context
 				auto activeProcesses = std::vector<ProcessTraceState>();
 				bool mainProcessExited = false;
 				std::thread outputReader;
