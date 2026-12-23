@@ -56,8 +56,8 @@ namespace Monitor::Linux {
 #endif
 			  m_partialMonitor(partialMonitor),
 			  m_processId(),
-			  m_stdOutReadHandle(),
-			  m_stdErrReadHandle(),
+			  m_stdOutReadHandle(-1),
+			  m_stdErrReadHandle(-1),
 			  m_isFinished(false),
 			  m_stopOutputReader(false),
 			  m_exitCode(-1) {
@@ -137,24 +137,40 @@ namespace Monitor::Linux {
 				m_stdOutReadHandle = stdOutPipe[0];
 				m_stdErrReadHandle = stdErrPipe[0];
 
-				// Only the read ends are non-blocking, the child keeps normal blocking writes
-				// and a dedicated thread drains both streams so a chatty child can never
-				// fill a pipe and stall while we are waiting on trace events
-				SetNonBlocking(m_stdOutReadHandle);
-				SetNonBlocking(m_stdErrReadHandle);
-				m_stopOutputReader = false;
-				auto outputReader = std::thread([this]() { OutputReaderThread(); });
-
+				// From here on the child exists, stopped and traced by this thread. Whatever
+				// fails next, it must not outlive this call: it would be picked up by the
+				// next operation that is traced here
+				auto activeProcesses = std::vector<ProcessTraceState>();
+				bool mainProcessExited = false;
+				std::thread outputReader;
 				try {
-					WorkerThread();
+					InitializeProcess(activeProcesses, m_processId);
+
+					// Only the read ends are non-blocking, the child keeps normal blocking
+					// writes and a dedicated thread drains both streams so a chatty child can
+					// never fill a pipe and stall while we are waiting on trace events
+					SetNonBlocking(m_stdOutReadHandle);
+					SetNonBlocking(m_stdErrReadHandle);
+					m_stopOutputReader = false;
+					outputReader = std::thread([this]() { OutputReaderThread(); });
+
+					TraceProcesses(activeProcesses, mainProcessExited);
 				} catch (...) {
-					m_stopOutputReader = true;
-					outputReader.join();
+					StopRemainingProcesses(activeProcesses, mainProcessExited);
+					StopOutputReader(outputReader);
 					throw;
 				}
 
-				m_stopOutputReader = true;
-				outputReader.join();
+				// The remaining processes are ended first so that they let go of the pipes
+				bool stoppedAll = StopRemainingProcesses(activeProcesses, mainProcessExited);
+				StopOutputReader(outputReader);
+
+				if (!stoppedAll) {
+					// A process that cannot be ended is still traced by this thread. Its
+					// accesses would be recorded for every operation that runs here later
+					throw std::runtime_error(
+						"Processes of the operation could not be ended, the build cannot continue");
+				}
 
 				DebugTrace("Parent done");
 			}
@@ -164,10 +180,7 @@ namespace Monitor::Linux {
 		/// Wait for the process to exit
 		/// </summary>
 		void WaitForExit() override final {
-			// The output reader thread has already drained both streams
-			close(m_stdOutReadHandle);
-			close(m_stdErrReadHandle);
-
+			// Start has already traced the process to its end and drained both streams
 			m_isFinished = true;
 		}
 
@@ -203,6 +216,30 @@ namespace Monitor::Linux {
 			int flags = fcntl(handle, F_GETFL, 0);
 			if (flags < 0 || fcntl(handle, F_SETFL, flags | O_NONBLOCK) < 0)
 				throw std::runtime_error("Failed to set pipe non-blocking");
+		}
+
+		/// <summary>
+		/// End the output reader, when it was started, and close the read ends of the
+		/// pipes. Runs on every way out of Start, so it never throws.
+		/// </summary>
+		void StopOutputReader(std::thread &outputReader) noexcept {
+			m_stopOutputReader = true;
+			if (outputReader.joinable()) {
+				try {
+					outputReader.join();
+				} catch (...) {
+				}
+			}
+
+			if (m_stdOutReadHandle != -1) {
+				close(m_stdOutReadHandle);
+				m_stdOutReadHandle = -1;
+			}
+
+			if (m_stdErrReadHandle != -1) {
+				close(m_stdErrReadHandle);
+				m_stdErrReadHandle = -1;
+			}
 		}
 
 		/// <summary>
@@ -471,9 +508,10 @@ namespace Monitor::Linux {
 		/// is still traced by this thread and would be mistaken for part of the next
 		/// operation that runs here, so end it and collect every remaining task.
 		/// This also runs when tracing is abandoned with an error, the main process is
-		/// then ended too. Never throws and gives up waiting after a while.
+		/// then ended too. Never throws and gives up waiting after a while: returns false
+		/// when a task could not be ended, it is then still traced by this thread.
 		/// </summary>
-		void StopRemainingProcesses(
+		bool StopRemainingProcesses(
 			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
 			if (!mainProcessExited && m_processId > 0)
 				kill(m_processId, SIGKILL);
@@ -555,34 +593,28 @@ namespace Monitor::Linux {
 			activeProcesses.clear();
 
 			if (gaveUp) {
-				// A task that does not die stays attached to this thread, and everything
-				// it does later would be recorded for the next operation that runs here.
-				// Let go of each one that can be reached: a task can only be detached
-				// while it is stopped, so one that is stuck in the kernel stays attached.
-				auto detached = std::string();
-				auto attached = std::string();
-				for (size_t i = 0; i < remainingCount; i++) {
-					auto taskId = fixedRemaining[i];
-					bool isDetached = ptrace(PTRACE_DETACH, taskId, 0, 0) == 0;
-					try {
-						auto &list = isDetached ? detached : attached;
-						if (!list.empty())
-							list += ", ";
-						list += std::to_string(taskId);
-					} catch (...) {
-					}
-				}
-
+				// A task that does not die is stuck in the kernel. It cannot be detached
+				// either, that needs a stop it no longer reaches, so the caller has to
+				// stop using this thread for tracing
 				try {
+					auto remaining = std::string();
+					for (size_t i = 0; i < remainingCount; i++) {
+						if (!remaining.empty())
+							remaining += ", ";
+						remaining += std::to_string(fixedRemaining[i]);
+					}
+
 					Log::Warning(
-						"Gave up waiting for the remaining processes of an operation to end. "
-						"Released: [{}]. Could not be released and still traced: [{}]{}",
-						detached,
-						attached,
+						"Gave up waiting for the remaining processes of an operation to end, "
+						"they are still traced: [{}]{}",
+						remaining,
 						remainingOverflow ? " and more" : "");
 				} catch (...) {
+					// Cleanup runs while an error may already be on its way out
 				}
 			}
+
+			return !gaveUp;
 		}
 
 		ProcessTraceState &FindProcess(
@@ -601,24 +633,6 @@ namespace Monitor::Linux {
 			} else {
 				return *result;
 			}
-		}
-
-		void WorkerThread() {
-			Log::Diag("WorkerThread Start");
-
-			auto activeProcesses = std::vector<ProcessTraceState>();
-			InitializeProcess(activeProcesses, m_processId);
-
-			// Whatever way tracing ends, nothing the operation started may survive it
-			bool mainProcessExited = false;
-			try {
-				TraceProcesses(activeProcesses, mainProcessExited);
-			} catch (...) {
-				StopRemainingProcesses(activeProcesses, mainProcessExited);
-				throw;
-			}
-
-			StopRemainingProcesses(activeProcesses, mainProcessExited);
 		}
 
 		void TraceProcesses(
