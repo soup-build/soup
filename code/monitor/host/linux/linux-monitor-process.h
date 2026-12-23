@@ -641,6 +641,13 @@ namespace Monitor::Linux {
 					ptrace(PTRACE_CONT, processId, 0, 0);
 				} else {
 					removeRemaining(processId);
+
+					// A process that had exited by itself, but whose exit was not seen yet
+					// when it was described, keeps its own final status. Only one that was
+					// ended here was left behind.
+					bool wasKilled = WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
+					if (!wasKilled)
+						leftBehind.erase(processId);
 				}
 			}
 
@@ -677,10 +684,12 @@ namespace Monitor::Linux {
 						names += std::format("{} ({})", name, processId);
 					}
 
+					// After giving up it is not known that every one of them is gone
 					Log::Warning(
 						"{} process(es) of the operation had not exited when the main process "
-						"ended and were killed: {}",
+						"ended and {}: {}",
 						leftBehind.size(),
+						gaveUp ? "were sent SIGKILL" : "were killed",
 						names);
 				}
 			} catch (...) {
@@ -881,7 +890,12 @@ namespace Monitor::Linux {
 										RemoveProcess(activeProcesses, (pid_t)formerThreadId);
 									}
 
-									FindProcess(activeProcesses, currentProcessId).InSystemCall = false;
+									// When another thread called exec the former main thread has
+									// reported its exit, the id now belongs to the new program
+									auto &currentProcess =
+										FindProcess(activeProcesses, currentProcessId);
+									currentProcess.IsRunning = true;
+									currentProcess.InSystemCall = false;
 									m_eventListener.ProcessExec(currentProcessId);
 									break;
 								}
