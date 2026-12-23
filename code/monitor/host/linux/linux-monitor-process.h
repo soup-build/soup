@@ -97,8 +97,11 @@ namespace Monitor::Linux {
 
 			// Create a pipe to send stderr to parent
 			int stdErrPipe[2];
-			if (pipe2(stdErrPipe, 0) < 0)
+			if (pipe2(stdErrPipe, 0) < 0) {
+				close(stdOutPipe[0]);
+				close(stdOutPipe[1]);
 				throw std::runtime_error("Failed to create stdErrPipe");
+			}
 
 			// Create a child process
 			DebugTrace("Fork");
@@ -112,6 +115,13 @@ namespace Monitor::Linux {
 					arguments.data(),
 					environment,
 					filter.get());
+			} else if (processId < 0) {
+				auto error = errno;
+				close(stdOutPipe[0]);
+				close(stdOutPipe[1]);
+				close(stdErrPipe[0]);
+				close(stdErrPipe[1]);
+				throw std::runtime_error(std::format("Failed to fork child process {0}", error));
 			} else {
 				// Parent process still
 				DebugTrace("Parent");
@@ -513,10 +523,26 @@ namespace Monitor::Linux {
 
 			// Wait for the first notification from the child
 			int status;
-			auto currentProcessId = waitpid(m_processId, &status, 0);
+			pid_t currentProcessId;
+			do {
+				currentProcessId = waitpid(m_processId, &status, 0);
+			} while (currentProcessId == -1 && errno == EINTR);
 			DebugTrace("WaitPID:", currentProcessId);
 			if (currentProcessId == -1)
 				throw std::runtime_error("Wait failed");
+
+			if (!WIFSTOPPED(status)) {
+				// The child ended before it ran the program: the working directory or the
+				// executable is missing. It has written the reason to stderr, report this
+				// as a failed operation.
+				if (WIFEXITED(status))
+					m_exitCode = WEXITSTATUS(status);
+				else if (WIFSIGNALED(status))
+					m_exitCode = 128 + WTERMSIG(status);
+				DebugTrace("Main exit before exec:", m_exitCode);
+				StopRemainingProcesses(activeProcesses);
+				return;
+			}
 
 			// Enable SecComp filtering
 			unsigned int ptraceOptions =
