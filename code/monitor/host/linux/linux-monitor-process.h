@@ -554,6 +554,7 @@ namespace Monitor::Linux {
 					if (mainProcessExited && TryGetLeftBehindProcess(taskId, processId, name))
 						leftBehind.emplace(processId, std::move(name));
 				} catch (...) {
+					// The report is useful, but is not required.
 				}
 			};
 
