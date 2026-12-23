@@ -64,143 +64,113 @@ namespace Monitor::Linux {
 				// FileApi
 				case SCMP_SYS(creat): {
 					auto path = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, path))
-						break;
-					m_monitor->OnCreat(path, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path))
+						m_monitor->OnCreat(path, result);
 					break;
 				}
 				case SCMP_SYS(link): {
 					auto oldpath = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, oldpath))
-						break;
 					auto newpath = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[1], result, newpath))
-						break;
-					m_monitor->OnLink(oldpath, newpath, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, oldpath) &&
+						TryReadPath(pid, AT_FDCWD, args[1], registers, newpath))
+						m_monitor->OnLink(oldpath, newpath, result);
 					break;
 				}
 				case SCMP_SYS(linkat): {
 					auto olddirfd = (int32_t)args[0];
 					auto oldpath = std::string();
-					if (!TryReadPath(pid, olddirfd, args[1], result, oldpath))
-						break;
 					auto newdirfd = (int32_t)args[2];
 					auto newpath = std::string();
-					if (!TryReadPath(pid, newdirfd, args[3], result, newpath))
-						break;
 					auto flags = (int32_t)args[4];
-					m_monitor->OnLinkAt(olddirfd, oldpath, newdirfd, newpath, flags, result);
+					if (TryReadPath(pid, olddirfd, args[1], registers, oldpath) &&
+						TryReadPath(pid, newdirfd, args[3], registers, newpath))
+						m_monitor->OnLinkAt(olddirfd, oldpath, newdirfd, newpath, flags, result);
 					break;
 				}
 				case SCMP_SYS(mkdir): {
 					auto path = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, path))
-						break;
 					auto mode = (uint32_t)args[1];
-					m_monitor->OnMkdir(path, mode, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path))
+						m_monitor->OnMkdir(path, mode, result);
 					break;
 				}
 				case SCMP_SYS(mkdirat): {
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (!TryReadPath(pid, dirfd, args[1], result, path))
-						break;
 					auto mode = (uint32_t)args[2];
-					m_monitor->OnMkdirAt(dirfd, path, mode, result);
+					if (TryReadPath(pid, dirfd, args[1], registers, path))
+						m_monitor->OnMkdirAt(dirfd, path, mode, result);
 					break;
 				}
 				case SCMP_SYS(open): {
 					auto path = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, path))
-						break;
 					auto oflag = (int32_t)args[1];
-					m_monitor->OnOpen(path, oflag, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path))
+						m_monitor->OnOpen(path, oflag, result);
 					break;
 				}
 				case SCMP_SYS(openat): {
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (!TryReadPath(pid, dirfd, args[1], result, path))
-						break;
 					auto oflag = (int32_t)args[2];
-					m_monitor->OnOpenAt(dirfd, path, oflag, result);
+					if (TryReadPath(pid, dirfd, args[1], registers, path))
+						m_monitor->OnOpenAt(dirfd, path, oflag, result);
 					break;
 				}
 				case SCMP_SYS(openat2): {
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (!TryReadPath(pid, dirfd, args[1], result, path))
-						break;
-
-					// The third argument is a struct open_how, its first field is the flags
-					errno = 0;
-					auto how = ptrace(PTRACE_PEEKDATA, pid, args[2], 0);
-					if (how == -1 && errno != 0) {
-						if (errno == ESRCH)
-							throw TraceeGoneException();
-
-						// A bad pointer makes the call itself fail, nothing to record
-						if ((errno == EFAULT || errno == EIO) && result == -1)
-							break;
-						throw std::runtime_error("Failed to read open_how");
-					}
-
-					auto oflag = (int32_t)how;
-					m_monitor->OnOpenAt2(dirfd, path, oflag, result);
+					int32_t oflag = 0;
+					if (TryReadPath(pid, dirfd, args[1], registers, path) &&
+						TryReadOpenHowFlags(pid, args[2], registers, oflag))
+						m_monitor->OnOpenAt2(dirfd, path, oflag, result);
 					break;
 				}
 				case SCMP_SYS(rename): {
 					auto oldpath = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, oldpath))
-						break;
 					auto newpath = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[1], result, newpath))
-						break;
-					m_monitor->OnRename(oldpath, newpath, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, oldpath) &&
+						TryReadPath(pid, AT_FDCWD, args[1], registers, newpath))
+						m_monitor->OnRename(oldpath, newpath, result);
 					break;
 				}
 				case SCMP_SYS(renameat): {
 					auto oldfd = (int32_t)args[0];
 					auto oldpath = std::string();
-					if (!TryReadPath(pid, oldfd, args[1], result, oldpath))
-						break;
 					auto newfd = (int32_t)args[2];
 					auto newpath = std::string();
-					if (!TryReadPath(pid, newfd, args[3], result, newpath))
-						break;
-					m_monitor->OnRenameAt(oldfd, oldpath, newfd, newpath, result);
+					if (TryReadPath(pid, oldfd, args[1], registers, oldpath) &&
+						TryReadPath(pid, newfd, args[3], registers, newpath))
+						m_monitor->OnRenameAt(oldfd, oldpath, newfd, newpath, result);
 					break;
 				}
 				case SCMP_SYS(renameat2): {
 					auto oldfd = (int32_t)args[0];
 					auto oldpath = std::string();
-					if (!TryReadPath(pid, oldfd, args[1], result, oldpath))
-						break;
 					auto newfd = (int32_t)args[2];
 					auto newpath = std::string();
-					if (!TryReadPath(pid, newfd, args[3], result, newpath))
-						break;
-					m_monitor->OnRenameAt2(oldfd, oldpath, newfd, newpath, result);
+					if (TryReadPath(pid, oldfd, args[1], registers, oldpath) &&
+						TryReadPath(pid, newfd, args[3], registers, newpath))
+						m_monitor->OnRenameAt2(oldfd, oldpath, newfd, newpath, result);
 					break;
 				}
 				case SCMP_SYS(rmdir): {
 					auto pathname = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, pathname))
-						break;
-					m_monitor->OnRmdir(pathname, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, pathname))
+						m_monitor->OnRmdir(pathname, result);
 					break;
 				}
 				case SCMP_SYS(stat):
 				case SCMP_SYS(lstat): {
 					// stat(path, buf)
 					auto path = std::string();
-					if (!TryReadQueryPath(pid, AT_FDCWD, args[0], path))
-						break;
-					bool followSymlinks = registers.Command == SCMP_SYS(stat);
-					auto target = PathQueryTarget::File;
-					if (result != -1)
-						target = ReadStatTarget(pid, path, args[1], false, followSymlinks);
-					m_monitor->OnStat(path, followSymlinks, result, registers.Error, target);
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+						bool followSymlinks = registers.Command == SCMP_SYS(stat);
+						auto target = PathQueryTarget::File;
+						if (result != -1)
+							target = ReadStatTarget(pid, path, args[1], false, followSymlinks);
+						m_monitor->OnStat(path, followSymlinks, result, registers.Error, target);
+					}
 					break;
 				}
 				case SCMP_SYS(newfstatat):
@@ -212,29 +182,28 @@ namespace Monitor::Linux {
 					// Programs also probe for statx with a NULL path and expect EFAULT.
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (!TryReadQueryPath(pid, dirfd, args[1], path))
-						break;
-					auto flags =
-						(int32_t)(registers.Command == SCMP_SYS(statx) ? args[2] : args[3]);
-					bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
-					bool isStatx = registers.Command == SCMP_SYS(statx);
-					auto target = PathQueryTarget::File;
-					if (result != -1) {
-						target = ReadStatTarget(
-							pid, path, isStatx ? args[4] : args[2], isStatx, followSymlinks);
+					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+						bool isStatx = registers.Command == SCMP_SYS(statx);
+						auto flags = (int32_t)(isStatx ? args[2] : args[3]);
+						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+						auto target = PathQueryTarget::File;
+						if (result != -1) {
+							target = ReadStatTarget(
+								pid, path, isStatx ? args[4] : args[2], isStatx, followSymlinks);
+						}
+						m_monitor->OnStat(path, followSymlinks, result, registers.Error, target);
 					}
-					m_monitor->OnStat(path, followSymlinks, result, registers.Error, target);
 					break;
 				}
 				case SCMP_SYS(access): {
 					// access(path, mode)
 					auto path = std::string();
-					if (!TryReadQueryPath(pid, AT_FDCWD, args[0], path))
-						break;
-					auto target = PathQueryTarget::File;
-					if (result != -1)
-						target = FindPathTarget(pid, path, true);
-					m_monitor->OnAccess(path, true, result, registers.Error, target);
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+						auto target = PathQueryTarget::File;
+						if (result != -1)
+							target = FindPathTarget(pid, path, true);
+						m_monitor->OnAccess(path, true, result, registers.Error, target);
+					}
 					break;
 				}
 				case SCMP_SYS(faccessat):
@@ -243,52 +212,52 @@ namespace Monitor::Linux {
 					// faccessat2(dirfd, path, mode, flags)
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (!TryReadQueryPath(pid, dirfd, args[1], path))
-						break;
-					auto flags = registers.Command == SCMP_SYS(faccessat2) ? (int32_t)args[3] : 0;
-					bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
-					auto target = PathQueryTarget::File;
-					if (result != -1)
-						target = FindPathTarget(pid, path, followSymlinks);
-					m_monitor->OnAccess(path, followSymlinks, result, registers.Error, target);
+					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+						auto flags =
+							registers.Command == SCMP_SYS(faccessat2) ? (int32_t)args[3] : 0;
+						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+						auto target = PathQueryTarget::File;
+						if (result != -1)
+							target = FindPathTarget(pid, path, followSymlinks);
+						m_monitor->OnAccess(path, followSymlinks, result, registers.Error, target);
+					}
 					break;
 				}
 				case SCMP_SYS(readlink): {
 					// readlink(path, buf, size), returns the length of the target
 					auto path = std::string();
-					if (!TryReadQueryPath(pid, AT_FDCWD, args[0], path))
-						break;
-					m_monitor->OnReadLink(
-						path, result, registers.Error, FindReadLinkTarget(pid, path, registers));
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+						m_monitor->OnReadLink(
+							path, result, registers.Error, FindReadLinkTarget(pid, path, registers));
+					}
 					break;
 				}
 				case SCMP_SYS(readlinkat): {
 					// readlinkat(dirfd, path, buf, size)
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (!TryReadQueryPath(pid, dirfd, args[1], path))
-						break;
-					m_monitor->OnReadLink(
-						path, result, registers.Error, FindReadLinkTarget(pid, path, registers));
+					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+						m_monitor->OnReadLink(
+							path, result, registers.Error, FindReadLinkTarget(pid, path, registers));
+					}
 					break;
 				}
 				case SCMP_SYS(unlink): {
 					auto pathname = std::string();
-					if (!TryReadPath(pid, AT_FDCWD, args[0], result, pathname))
-						break;
-					m_monitor->OnUnlink(pathname, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, pathname))
+						m_monitor->OnUnlink(pathname, result);
 					break;
 				}
 				case SCMP_SYS(unlinkat): {
 					auto dirfd = (int32_t)args[0];
 					auto pathname = std::string();
-					if (!TryReadPath(pid, dirfd, args[1], result, pathname))
-						break;
 					auto flags = (int32_t)args[2];
-					if ((flags & AT_REMOVEDIR) != 0)
-						m_monitor->OnRmdir(pathname, result);
-					else
-						m_monitor->OnUnlink(pathname, result);
+					if (TryReadPath(pid, dirfd, args[1], registers, pathname)) {
+						if ((flags & AT_REMOVEDIR) != 0)
+							m_monitor->OnRmdir(pathname, result);
+						else
+							m_monitor->OnUnlink(pathname, result);
+					}
 					break;
 				}
 
@@ -333,17 +302,59 @@ namespace Monitor::Linux {
 		/// business of the traced program and leaves nothing to record. It is only an
 		/// error of the build when the call succeeded and what it accessed cannot be told.
 		/// </summary>
-		bool TryReadPath(pid_t pid, int32_t dirfd, long addr, long result, std::string &path) {
+		bool TryReadPath(
+			pid_t pid, int32_t dirfd, long addr, const SysCallStatus &status, std::string &path) {
 			auto value = ReadNullTerminatedStringValue(pid, addr);
 			if (!value.has_value()) {
-				if (result != -1)
-					throw std::runtime_error(
-						"Failed to read the path of a system call that succeeded");
+				SkipUnreadableArgument(status, "path");
 				return false;
 			}
 
 			path = ResolveDirectoryRelativePath(pid, dirfd, std::move(value.value()));
 			return true;
+		}
+
+		/// <summary>
+		/// Read the flags of the struct open_how argument of openat2, its first field.
+		/// Returns false under the same conditions as TryReadPath.
+		/// </summary>
+		bool TryReadOpenHowFlags(pid_t pid, long addr, const SysCallStatus &status, int32_t &flags) {
+			errno = 0;
+			auto how = ptrace(PTRACE_PEEKDATA, pid, addr, 0);
+			if (how == -1 && errno != 0) {
+				if (errno == ESRCH)
+					throw TraceeGoneException();
+				if (errno != EFAULT && errno != EIO)
+					throw std::runtime_error("Failed to read open_how");
+
+				SkipUnreadableArgument(status, "open_how");
+				return false;
+			}
+
+			flags = (int32_t)how;
+			return true;
+		}
+
+		/// <summary>
+		/// An argument of a system call does not point to readable memory. Throws when
+		/// the call succeeded, a failed call is skipped.
+		/// </summary>
+		void SkipUnreadableArgument(const SysCallStatus &status, std::string_view argument) {
+			if (status.Return != -1) {
+				throw std::runtime_error(
+					std::format("Failed to read the {} of a system call that succeeded", argument));
+			}
+
+			// The kernel reports a bad pointer as EFAULT. With any other error it may have
+			// read the argument before the program changed the memory, and a failed
+			// access that would have been recorded is lost
+			if (status.Error != EFAULT) {
+				Log::Diag(
+					"Skipped system call {} that failed with error {}: its {} could not be read",
+					status.Command,
+					status.Error,
+					argument);
+			}
 		}
 
 		/// <summary>
