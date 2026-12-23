@@ -56,8 +56,8 @@ namespace Monitor::Linux {
 #endif
 			  m_partialMonitor(partialMonitor),
 			  m_processId(),
-			  m_stdOutReadHandle(),
-			  m_stdErrReadHandle(),
+			  m_stdOutReadHandle(-1),
+			  m_stdErrReadHandle(-1),
 			  m_isFinished(false),
 			  m_stopOutputReader(false),
 			  m_exitCode(-1) {
@@ -137,24 +137,39 @@ namespace Monitor::Linux {
 				m_stdOutReadHandle = stdOutPipe[0];
 				m_stdErrReadHandle = stdErrPipe[0];
 
-				// Only the read ends are non-blocking, the child keeps normal blocking writes
-				// and a dedicated thread drains both streams so a chatty child can never
-				// fill a pipe and stall while we are waiting on trace events
-				SetNonBlocking(m_stdOutReadHandle);
-				SetNonBlocking(m_stdErrReadHandle);
-				m_stopOutputReader = false;
-				auto outputReader = std::thread([this]() { OutputReaderThread(); });
-
+				// The child is running so we need to take extra care to ensure all errors
+				// perform the required cleanup so the child does not outlive this context
+				auto activeProcesses = std::vector<ProcessTraceState>();
+				bool mainProcessExited = false;
+				std::thread outputReader;
 				try {
-					WorkerThread();
+					InitializeProcess(activeProcesses, m_processId);
+
+					// Only the read ends are non-blocking, the child keeps normal blocking
+					// writes and a dedicated thread drains both streams so a chatty child can
+					// never fill a pipe and stall while we are waiting on trace events
+					SetNonBlocking(m_stdOutReadHandle);
+					SetNonBlocking(m_stdErrReadHandle);
+					m_stopOutputReader = false;
+					outputReader = std::thread([this]() { OutputReaderThread(); });
+
+					TraceProcesses(activeProcesses, mainProcessExited);
 				} catch (...) {
-					m_stopOutputReader = true;
-					outputReader.join();
+					StopRemainingProcesses(activeProcesses, mainProcessExited);
+					StopOutputReader(outputReader);
 					throw;
 				}
 
-				m_stopOutputReader = true;
-				outputReader.join();
+				// The remaining processes are ended first so that they let go of the pipes
+				bool stoppedAll = StopRemainingProcesses(activeProcesses, mainProcessExited);
+				StopOutputReader(outputReader);
+
+				if (!stoppedAll) {
+					// A process that cannot be ended is still traced by this thread. Its
+					// accesses would be recorded for every operation that runs here later
+					throw std::runtime_error(
+						"Processes of the operation could not be ended, the build cannot continue");
+				}
 
 				DebugTrace("Parent done");
 			}
@@ -164,10 +179,7 @@ namespace Monitor::Linux {
 		/// Wait for the process to exit
 		/// </summary>
 		void WaitForExit() override final {
-			// The output reader thread has already drained both streams
-			close(m_stdOutReadHandle);
-			close(m_stdErrReadHandle);
-
+			// Start has already traced the process to its end and drained both streams
 			m_isFinished = true;
 		}
 
@@ -203,6 +215,30 @@ namespace Monitor::Linux {
 			int flags = fcntl(handle, F_GETFL, 0);
 			if (flags < 0 || fcntl(handle, F_SETFL, flags | O_NONBLOCK) < 0)
 				throw std::runtime_error("Failed to set pipe non-blocking");
+		}
+
+		/// <summary>
+		/// End the output reader, when it was started, and close the read ends of the
+		/// pipes. Runs on every way out of Start, so it never throws.
+		/// </summary>
+		void StopOutputReader(std::thread &outputReader) noexcept {
+			m_stopOutputReader = true;
+			if (outputReader.joinable()) {
+				try {
+					outputReader.join();
+				} catch (...) {
+				}
+			}
+
+			if (m_stdOutReadHandle != -1) {
+				close(m_stdOutReadHandle);
+				m_stdOutReadHandle = -1;
+			}
+
+			if (m_stdErrReadHandle != -1) {
+				close(m_stdErrReadHandle);
+				m_stdErrReadHandle = -1;
+			}
 		}
 
 		/// <summary>
@@ -470,31 +506,114 @@ namespace Monitor::Linux {
 		/// The operation is over when its main process is gone. Anything it left behind
 		/// is still traced by this thread and would be mistaken for part of the next
 		/// operation that runs here, so end it and collect every remaining task.
+		/// This also runs when tracing is abandoned with an error, the main process is
+		/// then ended too. Never throws and gives up waiting after a while: returns false
+		/// when a task could not be ended, it is then still traced by this thread.
 		/// </summary>
-		void StopRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
+		bool StopRemainingProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
+			if (!mainProcessExited && m_processId > 0)
+				kill(m_processId, SIGKILL);
+
 			for (auto &process : activeProcesses) {
-				if (process.ProcessId != m_processId)
-					kill(process.ProcessId, SIGKILL);
+				if (process.ProcessId <= 0 || process.ProcessId == m_processId)
+					continue;
+
+				kill(process.ProcessId, SIGKILL);
 			}
 
+			// The tasks that are not collected yet. The main process is only waited for
+			// when it was ended here.
+			pid_t fixedRemaining[64];
+			size_t remainingCount = 0;
+			bool remainingOverflow = false;
+			auto addRemaining = [&](pid_t taskId) noexcept {
+				for (size_t i = 0; i < remainingCount; i++) {
+					if (fixedRemaining[i] == taskId)
+						return;
+				}
+
+				if (remainingCount < std::size(fixedRemaining))
+					fixedRemaining[remainingCount++] = taskId;
+				else
+					remainingOverflow = true;
+			};
+			auto removeRemaining = [&](pid_t taskId) noexcept {
+				for (size_t i = 0; i < remainingCount; i++) {
+					if (fixedRemaining[i] == taskId) {
+						fixedRemaining[i] = fixedRemaining[--remainingCount];
+						return;
+					}
+				}
+			};
+			for (auto &process : activeProcesses) {
+				if (process.ProcessId <= 0)
+					continue;
+				if (process.ProcessId == m_processId && mainProcessExited)
+					continue;
+				addRemaining(process.ProcessId);
+			}
+
+			bool gaveUp = false;
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
 			int status;
 			while (true) {
-				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD);
+				auto processId = waitpid(-1, &status, __WALL | __WNOTHREAD | WNOHANG);
 				if (processId == -1) {
 					if (errno == EINTR)
 						continue;
+
+					// Nothing is left to collect
 					break;
+				}
+
+				if (processId == 0) {
+					// Killed tasks are still on their way out
+					if (std::chrono::steady_clock::now() > deadline) {
+						gaveUp = true;
+						break;
+					}
+
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+					continue;
 				}
 
 				// A task that had not reported yet shows up stopped, end it as well. A task
 				// that is already dying waits in its exit stop until it is continued.
 				if (WIFSTOPPED(status)) {
+					addRemaining(processId);
 					kill(processId, SIGKILL);
 					ptrace(PTRACE_CONT, processId, 0, 0);
+				} else {
+					removeRemaining(processId);
 				}
 			}
 
 			activeProcesses.clear();
+
+			if (gaveUp) {
+				// A task that does not die is stuck in the kernel. It cannot be detached
+				// either, that needs a stop it no longer reaches, so the caller has to
+				// stop using this thread for tracing
+				try {
+					auto remaining = std::string();
+					for (size_t i = 0; i < remainingCount; i++) {
+						if (!remaining.empty())
+							remaining += ", ";
+						remaining += std::to_string(fixedRemaining[i]);
+					}
+
+					Log::Warning(
+						"Gave up waiting for the remaining processes of an operation to end, "
+						"they are still traced: [{}]{}",
+						remaining,
+						remainingOverflow ? " and more" : "");
+				} catch (...) {
+					// Cleanup runs while an error may already be on its way out
+				}
+			}
+
+			return !gaveUp;
 		}
 
 		ProcessTraceState &FindProcess(
@@ -515,12 +634,8 @@ namespace Monitor::Linux {
 			}
 		}
 
-		void WorkerThread() {
-			Log::Diag("WorkerThread Start");
-
-			auto activeProcesses = std::vector<ProcessTraceState>();
-			InitializeProcess(activeProcesses, m_processId);
-
+		void TraceProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, bool &mainProcessExited) {
 			// Wait for the first notification from the child
 			int status;
 			pid_t currentProcessId;
@@ -535,12 +650,12 @@ namespace Monitor::Linux {
 				// The child ended before it ran the program: the working directory or the
 				// executable is missing. It has written the reason to stderr, report this
 				// as a failed operation.
+				mainProcessExited = true;
 				if (WIFEXITED(status))
 					m_exitCode = WEXITSTATUS(status);
 				else if (WIFSIGNALED(status))
 					m_exitCode = 128 + WTERMSIG(status);
 				DebugTrace("Main exit before exec:", m_exitCode);
-				StopRemainingProcesses(activeProcesses);
 				return;
 			}
 
@@ -584,7 +699,7 @@ namespace Monitor::Linux {
 					if (currentProcessId == m_processId) {
 						m_exitCode = exitCode;
 						DebugTrace("Main exit:", m_exitCode);
-						StopRemainingProcesses(activeProcesses);
+						mainProcessExited = true;
 						return;
 					} else {
 						DebugTrace("Child exit:", currentProcessId);
@@ -762,7 +877,7 @@ namespace Monitor::Linux {
 						// Report the conventional shell exit code for a fatal signal
 						m_exitCode = 128 + WTERMSIG(status);
 						DebugTrace("Main signaled:", m_exitCode);
-						StopRemainingProcesses(activeProcesses);
+						mainProcessExited = true;
 						return;
 					} else {
 						DebugTrace("Child signaled:", currentProcessId);
