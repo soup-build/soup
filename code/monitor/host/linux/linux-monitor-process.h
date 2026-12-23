@@ -545,9 +545,7 @@ namespace Monitor::Linux {
 		/// </summary>
 		bool StopRemainingProcesses(
 			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
-			// Processes that outlived a finished operation, by process id. Reporting is
-			// a courtesy: it allocates and may fail, which must never keep a task from
-			// being killed and collected.
+			// Report processes that outlived a finished operation.
 			auto leftBehind = std::map<pid_t, std::string>();
 			auto checkLeftBehind = [&](pid_t taskId) noexcept {
 				try {
