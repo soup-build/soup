@@ -558,9 +558,7 @@ namespace Monitor::Linux {
 		/// </summary>
 		bool StopRemainingProcesses(
 			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
-			// Processes that outlived a finished operation, by process id. Reporting is
-			// a courtesy: it allocates and may fail, which must never keep a task from
-			// being killed and collected.
+			// Report processes that outlived a finished operation.
 			auto leftBehind = std::map<pid_t, std::string>();
 			auto checkLeftBehind = [&](pid_t taskId) noexcept {
 				try {
@@ -569,6 +567,7 @@ namespace Monitor::Linux {
 					if (mainProcessExited && TryGetLeftBehindProcess(taskId, processId, name))
 						leftBehind.emplace(processId, std::move(name));
 				} catch (...) {
+					// The report is useful, but is not required.
 				}
 			};
 
@@ -655,6 +654,13 @@ namespace Monitor::Linux {
 					ptrace(PTRACE_CONT, processId, 0, 0);
 				} else {
 					removeRemaining(processId);
+
+					// A process that had exited by itself, but whose exit was not seen yet
+					// when it was described, keeps its own final status. Only one that was
+					// ended here was left behind.
+					bool wasKilled = WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
+					if (!wasKilled)
+						leftBehind.erase(processId);
 				}
 			}
 
@@ -691,10 +697,12 @@ namespace Monitor::Linux {
 						names += std::format("{} ({})", name, processId);
 					}
 
+					// After giving up it is not known that every one of them is gone
 					Log::Warning(
 						"{} process(es) of the operation had not exited when the main process "
-						"ended and were killed: {}",
+						"ended and {}: {}",
 						leftBehind.size(),
+						gaveUp ? "were sent SIGKILL" : "were killed",
 						names);
 				}
 			} catch (...) {
@@ -895,7 +903,12 @@ namespace Monitor::Linux {
 										RemoveProcess(activeProcesses, (pid_t)formerThreadId);
 									}
 
-									FindProcess(activeProcesses, currentProcessId).InSystemCall = false;
+									// When another thread called exec the former main thread has
+									// reported its exit, the id now belongs to the new program
+									auto &currentProcess =
+										FindProcess(activeProcesses, currentProcessId);
+									currentProcess.IsRunning = true;
+									currentProcess.InSystemCall = false;
 									m_eventListener.ProcessExec(currentProcessId);
 									break;
 								}
