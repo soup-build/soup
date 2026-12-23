@@ -67,6 +67,29 @@ namespace Monitor::Linux {
 		/// Execute a process for the provided
 		/// </summary>
 		void Start() override final {
+			// Everything the child needs is prepared before the fork. The child is a copy
+			// of a multi-threaded build client: it must not allocate or throw, an
+			// exception there would unwind into a second copy of the client.
+			const std::string workingDirectory = m_workingDirectory.ToString();
+			const std::string executable = m_executable.ToString();
+
+			std::vector<const char *> arguments;
+			arguments.reserve(m_arguments.size() + 2);
+			arguments.push_back(executable.c_str());
+			for (auto &argument : m_arguments)
+				arguments.push_back(argument.c_str());
+			arguments.push_back(nullptr);
+
+			const char *environment[] = {
+				"HOME=/",
+				"USER=user1",
+				"PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+				nullptr,
+			};
+
+			// The filter is built here as well, the child only has to load it
+			auto filter = CreateSystemCallFilter();
+
 			// Create a pipe to send stdout to parent
 			int stdOutPipe[2];
 			if (pipe2(stdOutPipe, 0) < 0)
@@ -81,12 +104,22 @@ namespace Monitor::Linux {
 			DebugTrace("Fork");
 			pid_t processId = fork();
 			if (processId == 0) {
-				SetupChildProcess(stdOutPipe, stdErrPipe);
+				SetupChildProcess(
+					stdOutPipe,
+					stdErrPipe,
+					workingDirectory.c_str(),
+					executable.c_str(),
+					arguments.data(),
+					environment,
+					filter.get());
 			} else {
 				// Parent process still
 				DebugTrace("Parent");
 
 				m_processId = processId;
+
+				// The child has its own copy of the filter
+				filter.reset();
 
 				// Close our handle on the write end
 				close(stdOutPipe[1]);
@@ -213,124 +246,171 @@ namespace Monitor::Linux {
 			}
 		}
 
-		void SetupChildProcess(int stdOutPipe[2], int stdErrPipe[2]) {
-			try {
-				// We are the child process
-				DebugTrace("Child");
+		struct SystemCallFilterDeleter {
+			void operator()(void *filter) const noexcept {
+				seccomp_release(filter);
+			}
+		};
 
-				// Close the read pipe
-				close(stdOutPipe[0]);
-				close(stdErrPipe[0]);
+		using SystemCallFilter = std::unique_ptr<void, SystemCallFilterDeleter>;
 
-				// Set current working directory that will be inherited by the child process
-				if (chdir(m_workingDirectory.ToString().c_str()) == -1)
-					throw std::runtime_error("Failed to set working directory");
+		/// <summary>
+		/// Build the filter that stops the traced program at the system calls that are
+		/// recorded. It is loaded by the child, the rules are added here in the parent
+		/// where a failure can still be reported as an exception.
+		/// </summary>
+		static SystemCallFilter CreateSystemCallFilter() {
+			auto filter = SystemCallFilter(seccomp_init(SCMP_ACT_ALLOW));
+			if (filter == nullptr)
+				throw std::runtime_error("seccomp_init failed");
 
-				// Redirect stdout to the pipe write
-				if (dup2(stdOutPipe[1], STDOUT_FILENO) != STDOUT_FILENO)
-					throw std::runtime_error("dup2 error to stdout");
-
-				// Redirect stderr to the pipe write
-				if (dup2(stdErrPipe[1], STDERR_FILENO) != STDERR_FILENO)
-					throw std::runtime_error("dup2 error to stderr");
-
-				// Close our handle on the write end
-				close(stdOutPipe[1]);
-				close(stdErrPipe[1]);
-
-				auto environment = std::vector<std::string>();
-
-				environment.push_back("HOME=/");
-				environment.push_back("USER=user1");
-				environment.push_back("PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-
-				scmp_filter_ctx ctx;
-				try {
-					scmp_filter_ctx ctx = seccomp_init(SCMP_ACT_ALLOW);
-					if (ctx == NULL)
-						throw std::runtime_error("seccomp_init failed");
-
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(open), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(openat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(openat2), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(creat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(link), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(linkat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(rename), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(renameat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(renameat2), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlink), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(unlinkat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(mkdir), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(mkdirat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(rmdir), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(fork), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(vfork), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(clone), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(clone3), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-					// TODO: Allow first execve when the parent has not connected yet to allow it
-					// Maybe try to filter to the known exe and only allow that and trace others
-					// https://lore.kernel.org/lkml/20201029075841.GB29881@ircssh-2.c.rugged-nimbus-611.internal/T/
-					// if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(execve), 0) < 0)
-					// 	throw std::runtime_error("seccomp_rule_add failed");
-					if (seccomp_rule_add(ctx, SCMP_ACT_TRACE(1), SCMP_SYS(execveat), 0) < 0)
-						throw std::runtime_error("seccomp_rule_add failed");
-
-					if (seccomp_load(ctx) < 0)
-						throw std::runtime_error("seccomp_load failed");
-
-					seccomp_release(ctx);
-				} catch (const std::exception &e) {
-					// Ensure we cleanup nicely
-					seccomp_release(ctx);
-					throw;
-				}
-
-				ptrace(PTRACE_TRACEME, 0, 0, 0);
-
-				std::vector<const char *> arguments;
-				arguments.push_back(m_executable.ToString().c_str());
-				for (auto &argument : m_arguments)
-					arguments.push_back(argument.c_str());
-				arguments.push_back(nullptr);
-
-				auto environmentArray = std::vector<const char *>();
-				for (auto &value : environment)
-					environmentArray.push_back(value.c_str());
-				environmentArray.push_back(nullptr);
-
-				// Replace runtime with child program
-				DebugTrace("child exec");
-				auto result = execve(
-					m_executable.ToString().c_str(),
-					const_cast<char **>(arguments.data()),
-					const_cast<char **>(environmentArray.data()));
-				if (result == -1)
-					throw std::runtime_error("Failed to start child");
-			} catch (const std::exception &e) {
-				std::cerr << e.what() << '\n';
-				exit(1234);
+			const int tracedSystemCalls[] = {
+				SCMP_SYS(open),
+				SCMP_SYS(openat),
+				SCMP_SYS(openat2),
+				SCMP_SYS(creat),
+				SCMP_SYS(link),
+				SCMP_SYS(linkat),
+				SCMP_SYS(rename),
+				SCMP_SYS(renameat),
+				SCMP_SYS(renameat2),
+				SCMP_SYS(unlink),
+				SCMP_SYS(unlinkat),
+				SCMP_SYS(mkdir),
+				SCMP_SYS(mkdirat),
+				SCMP_SYS(rmdir),
+				SCMP_SYS(fork),
+				SCMP_SYS(vfork),
+				SCMP_SYS(clone),
+				SCMP_SYS(clone3),
+				// TODO: Allow first execve when the parent has not connected yet to allow it
+				// Maybe try to filter to the known exe and only allow that and trace others
+				// https://lore.kernel.org/lkml/20201029075841.GB29881@ircssh-2.c.rugged-nimbus-611.internal/T/
+				// SCMP_SYS(execve),
+				SCMP_SYS(execveat),
+			};
+			for (auto systemCall : tracedSystemCalls) {
+				if (seccomp_rule_add(filter.get(), SCMP_ACT_TRACE(1), systemCall, 0) < 0)
+					throw std::runtime_error("seccomp_rule_add failed");
 			}
 
-			// Running in other program now
+			return filter;
+		}
+
+		/// <summary>
+		/// Write text to the stderr of the forked child with nothing but write, which is
+		/// safe to call between fork and exec.
+		/// </summary>
+		static void WriteChildError(const char *text) noexcept {
+			if (text == nullptr)
+				return;
+
+			size_t size = 0;
+			while (text[size] != '\0')
+				size++;
+
+			size_t written = 0;
+			while (written < size) {
+				auto count = write(STDERR_FILENO, text + written, size - written);
+				if (count <= 0) {
+					if (count < 0 && errno == EINTR)
+						continue;
+					break;
+				}
+
+				written += (size_t)count;
+			}
+		}
+
+		/// <summary>
+		/// End the forked child when the program could not be started. The message is
+		/// written straight to the stderr pipe and the process ends without running the
+		/// exit handlers or flushing the buffers it inherited from the build client.
+		/// Only async-signal-safe calls are made: another thread of the build client may
+		/// have held the locale or the allocator lock at the time of the fork, and a
+		/// child that waits for it would block the parent forever.
+		/// </summary>
+		[[noreturn]] static void FailChildProcess(
+			const char *message, const char *detail = nullptr, int error = 0) noexcept {
+			WriteChildError(message);
+			if (detail != nullptr) {
+				WriteChildError(": ");
+				WriteChildError(detail);
+				if (error != 0) {
+					WriteChildError(": ");
+
+					// The description is a constant of the C library: no locale, no buffer
+					const char *description = strerrordesc_np(error);
+					if (description != nullptr) {
+						WriteChildError(description);
+					} else {
+						char number[16];
+						auto position = sizeof(number);
+						number[--position] = '\0';
+						auto value = (unsigned int)(error < 0 ? -error : error);
+						do {
+							number[--position] = (char)('0' + (value % 10));
+							value /= 10;
+						} while (value != 0 && position > 0);
+						WriteChildError("error ");
+						WriteChildError(number + position);
+					}
+				}
+			}
+
+			WriteChildError("\n");
+
+			// The conventional exit code of a command that could not be started
+			_exit(127);
+		}
+
+		/// <summary>
+		/// Runs in the forked child until the program replaces it. Every string and array
+		/// was built by the parent before the fork: nothing here allocates, apart from
+		/// what the seccomp library does to load the filter, and nothing can throw.
+		/// </summary>
+		[[noreturn]] static void SetupChildProcess(
+			int stdOutPipe[2],
+			int stdErrPipe[2],
+			const char *workingDirectory,
+			const char *executable,
+			const char *const *arguments,
+			const char *const *environment,
+			scmp_filter_ctx filter) noexcept {
+			// Close the read pipe
+			close(stdOutPipe[0]);
+			close(stdErrPipe[0]);
+
+			// Redirect stderr to the pipe write first so every later failure is
+			// reported as output of the operation
+			if (dup2(stdErrPipe[1], STDERR_FILENO) != STDERR_FILENO)
+				FailChildProcess("dup2 error to stderr");
+
+			// Redirect stdout to the pipe write
+			if (dup2(stdOutPipe[1], STDOUT_FILENO) != STDOUT_FILENO)
+				FailChildProcess("dup2 error to stdout");
+
+			// Close our handle on the write end
+			close(stdOutPipe[1]);
+			close(stdErrPipe[1]);
+
+			// Set current working directory that will be inherited by the child process
+			if (chdir(workingDirectory) == -1)
+				FailChildProcess("Failed to set working directory", workingDirectory, errno);
+
+			if (seccomp_load(filter) < 0)
+				FailChildProcess("seccomp_load failed");
+
+			// The filter is not released, that would only free memory that the exec or
+			// the exit below gives back anyway
+
+			ptrace(PTRACE_TRACEME, 0, 0, 0);
+
+			// Replace runtime with child program
+			execve(executable, const_cast<char **>(arguments), const_cast<char **>(environment));
+
+			// Only reached when the program could not be started
+			FailChildProcess("Failed to start child", executable, errno);
 		}
 
 		/// <summary>
