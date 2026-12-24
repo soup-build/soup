@@ -20,7 +20,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 
 | Path | What it is |
 |---|---|
-| `code/monitor/test-target/` | `monitor-test-target`, the program that is run under the monitor. Its first argument selects one small behaviour. |
+| `code/monitor/test-target/` | `monitor-test-target`, the program that is run under the monitor. Its first argument selects one small behaviour. `main.cpp` only picks the behaviour, the behaviours are in the module in `actions.cpp`. |
 | `code/monitor/host-tests/` | `monitor-host-tests`, the test executable. It takes the path of the test program as its argument. |
 | `code/monitor/host-tests/test-context.h` | Runs the test program under the monitor and returns the exit code, the output, the reported accesses and the log. |
 | `code/monitor/host-tests/recording-monitor.h` | An `ISystemAccessMonitor` that keeps every reported access as a line of text, for example `read: /path exists` or `write: /path`. |
@@ -40,7 +40,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `delete <file>` | Deletes the file |
 | `spawn <mode> <argument>` | Runs itself with the mode in a child process and returns its exit code |
 | `bad-pointers` | Linux. Calls every traced file system call with a pointer that cannot be read |
-| `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids |
+| `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |
 | `leave-behind-thread-exec` | Linux. Leaves a process behind that was started by exec from a secondary thread |
 | `children-exit-early` | Linux. Starts children that have ended, but were not collected, when it ends |
 
@@ -69,7 +69,7 @@ A process that is left behind ends by itself after a minute, so a test that fail
 
 ## Adding a test
 
-1. If no mode of the test program does what the test needs, add one to `code/monitor/test-target/main.cpp`. Keep it to one behaviour.
+1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp` and a line for it in `main.cpp`. Keep it to one behaviour.
 2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Run the program with `m_context.Run({...})` and check the result.
 3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand.
 4. Run the script of your platform. The pull request build runs the other one.
