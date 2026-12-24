@@ -18,19 +18,30 @@ namespace Monitor::Tests {
 	}
 
 	/// <summary>
+	/// The number of tests that did not run because the monitor of this platform
+	/// does not pass them yet. It is in the summary, so a test that is skipped is
+	/// not taken for one that passed.
+	/// </summary>
+	inline size_t &SkippedTestCount() {
+		static size_t count = 0;
+		return count;
+	}
+
+	/// <summary>
 	/// Run a test and name it first. When a test takes the test executable down,
 	/// the output says which one it was.
 	/// </summary>
 	template <typename T>
 	TestState RunMonitorTest(std::string className, std::string testName, T test) {
-		auto disabledReason = Platform::GetDisabledReason(testName);
+		auto fullName = className + "::" + testName;
+		auto disabledReason = Platform::GetDisabledReason(fullName);
 		if (!disabledReason.empty()) {
-			std::cout << "SKIP: " << className << "::" << testName << ": " << disabledReason
-					  << std::endl;
+			std::cout << "SKIP: " << fullName << ": " << disabledReason << std::endl;
+			SkippedTestCount()++;
 			return TestState{0, 0};
 		}
 
-		std::cout << "RUN: " << className << "::" << testName << std::endl;
+		std::cout << "RUN: " << fullName << std::endl;
 		return RunTest(std::move(className), std::move(testName), std::move(test));
 	}
 

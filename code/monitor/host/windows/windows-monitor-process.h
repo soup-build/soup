@@ -261,9 +261,23 @@ namespace Monitor::Windows {
 					&processInfo,
 					dllPathString.c_str(),
 					nullptr)) {
+				auto error = GetLastError();
+				switch (error) {
+					case ERROR_FILE_NOT_FOUND:
+					case ERROR_PATH_NOT_FOUND:
+					case ERROR_DIRECTORY:
+					case ERROR_ACCESS_DENIED:
+					case ERROR_BAD_EXE_FORMAT:
+						break;
+					default:
+						// Not a program that cannot be started: the monitor could not
+						// do its own part, such as put its dll in the new process
+						throw std::runtime_error(
+							std::format("Execute DetourCreateProcessWithDllExA Failed: {}", error));
+				}
+
 				// A program that cannot be started is a failed operation, not a failed
 				// build: report it the way a shell does, the same as the Linux monitor
-				auto error = GetLastError();
 				auto workingDirectory = m_workingDirectory.ToString();
 				auto isWorkingDirectoryMissing = false;
 				if (!m_workingDirectory.IsEmpty()) {
@@ -276,7 +290,7 @@ namespace Monitor::Windows {
 					m_stdErr << "Failed to set working directory: " << workingDirectory
 							 << ": error " << error << "\n";
 				} else {
-					m_stdErr << "Failed to start process: " << m_executable.ToString() << ": error "
+					m_stdErr << "Failed to start child: " << m_executable.ToString() << ": error "
 							 << error << "\n";
 				}
 
