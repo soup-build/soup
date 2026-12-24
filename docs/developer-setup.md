@@ -48,13 +48,3 @@ bear -- soup build code/client/cli/ -force
 ```
 this will force rebuild the entire project so bear can track commands to compile each source file.
 
-## Devcontainer and GitHub access
-
-The `.devcontainer` includes the toolchain plus the GitHub CLI (`gh`). To push branches and manage pull requests from inside the container, set `GH_TOKEN` in the container's environment. The devcontainer does not provide it. On each start, if `GH_TOKEN` is present, the container runs `gh auth setup-git` so `git` and `gh` both authenticate with it. Use a fine-grained token with Contents, Pull requests and Issues read/write, or a classic token with `repo`.
-
-If the variable is not set the container still builds and starts normally and prints a warning; you can build and test, but `gh` and `git push` will be unauthenticated. Set the variable and run `gh auth setup-git` (or restart the container) to fix that.
-
-## Browser VS Code
-
-The devcontainer also runs [openvscode-server](https://github.com/gitpod-io/openvscode-server) so the workspace can be opened in a browser. It starts automatically on `127.0.0.1:3000` (log: `~/.openvscode-server/server.log`) and has no connection token, so it must only be reached through a Cambium preview of port 3000. Never publish or forward the port. Editor settings and extensions are read from `customizations.vscode` in `.devcontainer/devcontainer.json` on each start.
-

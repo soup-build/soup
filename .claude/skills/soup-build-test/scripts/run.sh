@@ -30,16 +30,8 @@ core_tests() {
 }
 
 samples() {
-	local s
-	for s in c/build-extension/application c/console-application c/dynamic-library/application \
-		c/static-library/application csharp/build-extension/application csharp/console-application \
-		csharp/library/application cpp/build-extension/application cpp/console-application \
-		cpp/dynamic-library/application cpp/generate/application cpp/header-library/application \
-		cpp/module-dynamic-library/application cpp/module-interface cpp/module-partitions \
-		cpp/parse-json cpp/static-library/application interop/cpp-to-c/application \
-		interop/csharp-to-c/application interop/csharp-to-cpp/application; do
-		soup_pkg "samples/$s/"
-	done
+	# The same script that builds the samples for a developer
+	run scripts/linux/build-samples "$FLAVOR"
 }
 
 case "$AREA" in
