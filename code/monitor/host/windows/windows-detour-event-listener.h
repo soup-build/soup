@@ -27,15 +27,11 @@ namespace Monitor::Windows {
 			m_monitor->OnError(message);
 		}
 
-		void SafeLogMessage(Message &message) {
-			try {
-				LogMessage(message);
-			} catch (std::exception &ex) {
-				Log::Error("Event Listener encountered invalid message: {}", ex.what());
-			}
-		}
-
-	private:
+		/// <summary>
+		/// Pass a message on to the monitor. An error of the monitor, or a message
+		/// that cannot be read, is an error of the operation: the caller must not be
+		/// told the operation ran clean when part of what it did went unrecorded.
+		/// </summary>
 		void LogMessage(Message &message) {
 			uint32_t offset = 0;
 			switch (message.Type) {
@@ -69,6 +65,7 @@ namespace Monitor::Windows {
 			}
 		}
 
+	private:
 		void HandleDetourMessage(Message &message, uint32_t &offset) {
 			auto eventType = static_cast<DetourEventType>(ReadUInt32Value(message, offset));
 			switch (eventType) {

@@ -539,6 +539,11 @@ namespace Monitor::Windows {
 				DebugTrace("WorkerThread Failed");
 				m_workerException = std::current_exception();
 				m_workerFailed = true;
+
+				// Nothing listens to the process from here on. End it, so the wait for it
+				// returns and passes the error on, and it cannot do work that goes
+				// unrecorded.
+				TerminateProcess(m_processHandle.Get(), 1);
 			}
 
 			// Cleanup
@@ -776,7 +781,7 @@ namespace Monitor::Windows {
 
 			// Ignore all messages if partial monitor is enabled
 			if (!m_partialMonitor) {
-				m_eventListener.SafeLogMessage(message);
+				m_eventListener.LogMessage(message);
 			}
 		}
 
