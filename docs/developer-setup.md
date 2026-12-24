@@ -50,12 +50,6 @@ this will force rebuild the entire project so bear can track commands to compile
 
 ## Devcontainer and GitHub access
 
-The `.devcontainer` includes the toolchain plus the GitHub CLI (`gh`). To push branches and manage pull requests from inside the container, export a `GH_TOKEN` on the host **before** starting it:
+The `.devcontainer` includes the toolchain plus the GitHub CLI (`gh`). To push branches and manage pull requests from inside the container, set `GH_TOKEN` in the container's environment. The devcontainer does not provide it. On each start, if `GH_TOKEN` is present, the container runs `gh auth setup-git` so `git` and `gh` both authenticate with it. Use a fine-grained token with Contents, Pull requests and Issues read/write, or a classic token with `repo`.
 
-```
-export GH_TOKEN=<token>
-```
-
-The container forwards it and runs `gh auth setup-git` on each start, so `git` and `gh` both authenticate with it. Use a fine-grained token with Contents, Pull requests and Issues read/write, or a classic token with `repo`.
-
-If the variable is not set the container still builds and starts normally; you can build and test, but `gh` and `git push` will be unauthenticated. Set the variable and restart the container to fix that.
+If the variable is not set the container still builds and starts normally and prints a warning; you can build and test, but `gh` and `git push` will be unauthenticated. Set the variable and run `gh auth setup-git` (or restart the container) to fix that.
