@@ -6,7 +6,7 @@ SET ScriptsDir=%~dp0
 SET RootDir=%ScriptsDir%..\..
 SET CodeDir=%RootDir%\code
 SET MonitorClientDir=%CodeDir%\monitor\client
-SET MonitorTargetDir=%CodeDir%\monitor\test
+SET MonitorTargetDir=%CodeDir%\monitor\test-target
 SET MonitorTestsDir=%CodeDir%\monitor\host-tests
 
 REM - Build each version of the monitor client dll
