@@ -7,29 +7,31 @@
 
 namespace Monitor::Tests {
 	/// <summary>
-	/// Cases that only exist on Linux. A system call with a bad pointer fails with an
-	/// error there, on Windows the same mistake ends the program before the call is
-	/// made. And only exec replaces the program of a running process.
+	/// Cases that only exist on Linux.
 	/// </summary>
 	class LinuxProcessTests {
 	public:
 		LinuxProcessTests(const TestContext &context) : m_context(context) {
 		}
 
+		// A system call given an unreadable pointer fails with EFAULT. The monitor
+		// must skip it, not fail the operation because it cannot read the path either.
+		// Linux only: on Windows a bad pointer crashes the program before any call
+		// the monitor sees.
 		// [[Fact]]
 		void BadPointers_AreNotAnError() {
-			// The calls fail in the program with EFAULT, there is nothing to record and
-			// nothing wrong with the build
 			auto result = m_context.Run({"bad-pointers"});
 
 			Assert::AreEqual(std::string(), result.StandardError, "Verify stderr");
 			result.VerifyExitCode(0);
 		}
 
+		// After exec from a secondary thread the old main thread reports its exit
+		// before the new program takes over its id. The process must still count as
+		// running, so it is ended and reported like any other left behind.
+		// Linux only: Windows has no exec that replaces a running program.
 		// [[Fact]]
 		void LeftBehind_ExecFromThread_IsEndedAndReported() {
-			// The former main thread reports its exit before the new program takes
-			// over its id, the process must still count as running
 			auto result = m_context.Run({"leave-behind-thread-exec"});
 
 			result.VerifyExitCode(0);

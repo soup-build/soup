@@ -4,8 +4,6 @@
 
 // Runs a small test program under the process monitor of this platform and checks
 // what the monitor reports. Usage: monitor-host-tests <path of monitor-test-target>
-// The shared tests are the same for the ptrace monitor on Linux and the Detours
-// monitor on Windows.
 
 #if defined(__linux__)
 #include <sys/wait.h>
@@ -75,8 +73,7 @@ int RunTests(int argc, char **argv) {
 		return 2;
 	}
 
-	// A fresh directory for the files the test program touches. It is of this run
-	// alone, so two runs at the same time do not take it from each other.
+	// Per-run directory, so concurrent runs do not collide
 	auto root =
 		std::filesystem::temp_directory_path() /
 		std::format("soup-monitor-host-tests-{}", Monitor::Tests::Platform::GetOwnProcessId());
@@ -97,9 +94,8 @@ int RunTests(int argc, char **argv) {
 
 	std::cout << state.PassCount << " PASSED." << std::endl;
 	std::cout << state.FailCount << " FAILED." << std::endl;
-	std::cout << Monitor::Tests::SkippedTestCount() << " SKIPPED." << std::endl;
 
-	// A process that a failed test left behind can still hold on to the directory
+	// Best effort: a leftover process may still hold the directory
 	std::filesystem::remove_all(root, ignored);
 
 	return state.FailCount == 0 ? 0 : 1;

@@ -18,30 +18,11 @@ namespace Monitor::Tests {
 	}
 
 	/// <summary>
-	/// The number of tests that did not run because the monitor of this platform
-	/// does not pass them yet. It is in the summary, so a test that is skipped is
-	/// not taken for one that passed.
-	/// </summary>
-	inline size_t &SkippedTestCount() {
-		static size_t count = 0;
-		return count;
-	}
-
-	/// <summary>
-	/// Run a test and name it first. When a test takes the test executable down,
-	/// the output says which one it was.
+	/// Print the test name first, so a crash shows which test was running
 	/// </summary>
 	template <typename T>
 	TestState RunMonitorTest(std::string className, std::string testName, T test) {
-		auto fullName = className + "::" + testName;
-		auto disabledReason = Platform::GetDisabledReason(fullName);
-		if (!disabledReason.empty()) {
-			std::cout << "SKIP: " << fullName << ": " << disabledReason << std::endl;
-			SkippedTestCount()++;
-			return TestState{0, 0};
-		}
-
-		std::cout << "RUN: " << fullName << std::endl;
+		std::cout << "RUN: " << className << "::" << testName << std::endl;
 		return RunTest(std::move(className), std::move(testName), std::move(test));
 	}
 
@@ -181,11 +162,10 @@ namespace Monitor::Tests {
 		}
 
 		/// <summary>
-		/// A path in the working directory of the tests, in the form the tests compare
-		/// paths in
+		/// A path in the test directory, formatted the way the monitor reports paths
 		/// </summary>
 		std::string GetFile(std::string_view name) const {
-			return RecordingMonitor::NormalizePath((m_root / name).generic_string());
+			return Path::Parse((m_root / name).generic_string()).ToString();
 		}
 
 		/// <summary>
