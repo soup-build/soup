@@ -23,15 +23,26 @@ soup_pkg() { # path
 
 core_tests() {
 	local h
-	h=$(ls out/cpp/local/soup-core/*/*/bin/tests/TestHarness 2>/dev/null | head -1)
+	h=$(ls out/cpp/local/soup-core/*/*/bin/tests/TestHarness out/cpp/local/soup-core/*/*/bin/tests/TestHarness.exe 2>/dev/null | head -1)
 	if [ -z "$h" ]; then FAILED+=("TestHarness not found; run the cli area first"); return; fi
 	echo ">>> $h"
-	( cd "$(dirname "$h")" && ./TestHarness ) || FAILED+=("TestHarness")
+	( cd "$(dirname "$h")" && "./$(basename "$h")" ) || FAILED+=("TestHarness")
+}
+
+is_windows() {
+	case "$(uname -s)" in
+		MINGW*|MSYS*|CYGWIN*) return 0 ;;
+		*) return 1 ;;
+	esac
 }
 
 samples() {
-	# The same script that builds the samples for a developer
-	run scripts/linux/build-samples "$FLAVOR"
+	# The same script that builds the samples for a developer on this platform
+	if is_windows; then
+		run cmd.exe //c 'scripts\windows\build-samples.cmd' "$FLAVOR"
+	else
+		run scripts/linux/build-samples "$FLAVOR"
+	fi
 }
 
 case "$AREA" in

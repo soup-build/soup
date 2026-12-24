@@ -20,7 +20,7 @@ Run the helper instead of hand-typing `soup` commands, so flavor, restore order 
 | `tools` | `code/tools/print` | `code/tools` |
 | `dotnet` | restore, build, test `generate-sharp.sln` (128 xUnit tests) | `code/generate-sharp` |
 | `migrate` | `code/generate-sharp/migrate` | migrate tool |
-| `samples` | all 19 Linux-buildable samples | build extensions, Wren scripts, recipe semantics |
+| `samples` | the samples for this platform, through `scripts/linux/build-samples` or `scripts\windows\build-samples.cmd` | build extensions, Wren scripts, recipe semantics |
 | `all` | everything above | before a large PR |
 
 ## Rules
