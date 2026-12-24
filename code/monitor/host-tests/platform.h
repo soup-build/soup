@@ -18,13 +18,6 @@ namespace Monitor::Tests {
 		/// </summary>
 		static std::string_view GetDisabledReason(std::string_view testName) {
 #if defined(_WIN32)
-			const std::string_view LeftBehind =
-				"the Windows monitor does not end or report processes that are left behind";
-			if (testName == "LeftBehind_OneProcess_IsEnded" ||
-				testName == "LeftBehind_OneProcess_IsReported" ||
-				testName == "LeftBehind_ManyProcesses_AreEnded" ||
-				testName == "LeftBehind_ManyProcesses_AreReported")
-				return LeftBehind;
 			if (testName == "MonitorThrows_NextOperationIsClean")
 				return "the Windows monitor drops an error of the callback";
 			if (testName == "Read_PathTooLong_IsNotAnError")
