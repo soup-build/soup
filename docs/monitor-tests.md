@@ -16,7 +16,7 @@ The script builds the two packages below and runs the tests. It prints the tests
 
 | Path | What it is |
 |---|---|
-| `code/monitor/test/` | `monitor-test-target`, the program that is run under the monitor. Its first argument selects one small behaviour. |
+| `code/monitor/test-target/` | `monitor-test-target`, the program that is run under the monitor. Its first argument selects one small behaviour. |
 | `code/monitor/host-tests/` | `monitor-host-tests`, the test executable. It takes the path of the test program as its argument. |
 | `code/monitor/host-tests/test-context.h` | Runs the test program under the monitor and returns the exit code, the output, the reported accesses and the log. |
 | `code/monitor/host-tests/recording-monitor.h` | An `ISystemAccessMonitor` that keeps every reported access as a line of text, for example `read: /path exists` or `write: /path`. |
@@ -59,7 +59,7 @@ Linux:
 
 ## Adding a test
 
-1. If no mode of the test program does what the test needs, add one to `code/monitor/test/main.cpp`. Keep it to one behaviour.
+1. If no mode of the test program does what the test needs, add one to `code/monitor/test-target/main.cpp`. Keep it to one behaviour.
 2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Run the program with `m_context.Run({...})` and check the result.
 3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand.
 4. Run `./scripts/linux/test-monitor Debug`.
