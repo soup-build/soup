@@ -8,9 +8,24 @@
 #if defined(__linux__)
 #include <sys/wait.h>
 #include <unistd.h>
+#elif defined(_WIN32)
+#define NOMINMAX
+#include <crtdbg.h>
+#include <windows.h>
+
+// The monitor interface has methods with these names
+#ifdef SearchPath
+#undef SearchPath
+#endif
+#ifdef CreateProcess
+#undef CreateProcess
+#endif
 #endif
 
 #include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -22,6 +37,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 import Monitor.Host;
@@ -37,7 +53,7 @@ using namespace Soup::Test;
 #include "linux/linux-process-tests.h"
 #endif
 
-int main(int argc, char **argv) {
+int RunTests(int argc, char **argv) {
 	if (argc != 2) {
 		std::cout << "Usage: monitor-host-tests <path of monitor-test-target>" << std::endl;
 		return 2;
@@ -49,9 +65,19 @@ int main(int argc, char **argv) {
 		return 2;
 	}
 
-	// A fresh directory for the files the test program touches
-	auto root = std::filesystem::temp_directory_path() / "soup-monitor-host-tests";
-	std::filesystem::remove_all(root);
+	auto missing = Monitor::Tests::Platform::FindMissingRequirement();
+	if (!missing.empty()) {
+		std::cout << "The monitor needs this file, see the test-monitor script: " << missing
+				  << std::endl;
+		return 2;
+	}
+
+	// Per-run directory, so concurrent runs do not collide
+	auto root =
+		std::filesystem::temp_directory_path() /
+		std::format("soup-monitor-host-tests-{}", Monitor::Tests::Platform::GetOwnProcessId());
+	std::error_code ignored;
+	std::filesystem::remove_all(root, ignored);
 	std::filesystem::create_directories(root);
 	root = std::filesystem::canonical(root);
 
@@ -65,10 +91,24 @@ int main(int argc, char **argv) {
 	state += Monitor::Tests::RunLinuxProcessTests(context);
 #endif
 
-	std::filesystem::remove_all(root);
-
 	std::cout << state.PassCount << " PASSED." << std::endl;
 	std::cout << state.FailCount << " FAILED." << std::endl;
 
+	// Best effort: a leftover process may still hold the directory
+	std::filesystem::remove_all(root, ignored);
+
 	return state.FailCount == 0 ? 0 : 1;
+}
+
+int main(int argc, char **argv) {
+	Monitor::Tests::Platform::DisableErrorDialogs();
+	try {
+		return RunTests(argc, argv);
+	} catch (const std::exception &error) {
+		std::cout << "The tests could not run: " << error.what() << std::endl;
+		return 2;
+	} catch (...) {
+		std::cout << "The tests could not run: unknown error" << std::endl;
+		return 2;
+	}
 }

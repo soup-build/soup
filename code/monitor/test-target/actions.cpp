@@ -21,6 +21,9 @@ module;
 #include <unistd.h>
 #elif defined(_WIN32)
 #define NOMINMAX
+#include <crtdbg.h>
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 
 // The actions have these names
@@ -39,6 +42,23 @@ namespace Monitor::TestTarget {
 
 	// The longest a process that is left behind stays around when nothing ends it
 	const int WaitForeverSeconds = 60;
+
+	/// <summary>
+	/// A program that ends on an error must end, not wait for someone to close a
+	/// dialog: the monitor waits for this program without a time limit.
+	/// </summary>
+	export void DisableErrorDialogs() {
+#if defined(_WIN32)
+		SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+		_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#if defined(_DEBUG)
+		_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
+		_CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
+		_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
+		_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+#endif
+#endif
+	}
 
 	/// <summary>
 	/// The path of this program
@@ -70,6 +90,11 @@ namespace Monitor::TestTarget {
 	/// Write lines of 1024 bytes to both streams, more than a pipe holds
 	/// </summary>
 	export int Flood(int count) {
+#if defined(_WIN32)
+		// Write the bytes as they are, text mode would turn every \n into \r\n
+		_setmode(_fileno(stdout), _O_BINARY);
+		_setmode(_fileno(stderr), _O_BINARY);
+#endif
 		auto line = std::string(1023, 'x') + "\n";
 		for (int i = 0; i < count; i++) {
 			std::cout << line;
@@ -284,6 +309,12 @@ namespace Monitor::TestTarget {
 	/// Start processes that are still running when this one ends, and print their ids
 	/// </summary>
 	export int LeaveBehind(int count) {
+		// Not the working directory of the operation: a directory cannot be removed
+		// while it is the working directory of a process
+		char systemDirectory[MAX_PATH];
+		if (GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
+			return Fail("GetSystemDirectory failed");
+
 		for (int i = 0; i < count; i++) {
 			auto command = "\"" + GetSelf() + "\" wait-forever";
 			STARTUPINFOA startup = {};
@@ -299,7 +330,7 @@ namespace Monitor::TestTarget {
 					FALSE,
 					DETACHED_PROCESS,
 					nullptr,
-					nullptr,
+					systemDirectory,
 					&startup,
 					&process))
 				return Fail("CreateProcess failed");
@@ -308,6 +339,41 @@ namespace Monitor::TestTarget {
 			CloseHandle(process.hProcess);
 		}
 
+		return 0;
+	}
+
+	/// <summary>
+	/// Children that have ended by themselves when this process ends
+	/// </summary>
+	export int ChildrenExitEarly() {
+		const int Count = 8;
+		HANDLE children[Count];
+		for (int i = 0; i < Count; i++) {
+			auto command = "\"" + GetSelf() + "\" exit 0";
+			STARTUPINFOA startup = {};
+			startup.cb = sizeof(startup);
+			PROCESS_INFORMATION process = {};
+			if (!CreateProcessA(
+					nullptr,
+					command.data(),
+					nullptr,
+					nullptr,
+					FALSE,
+					0,
+					nullptr,
+					nullptr,
+					&startup,
+					&process))
+				return Fail("CreateProcess failed");
+			CloseHandle(process.hThread);
+			children[i] = process.hProcess;
+		}
+
+		auto waitResult = WaitForMultipleObjects(Count, children, TRUE, INFINITE);
+		for (auto child : children)
+			CloseHandle(child);
+		if (waitResult == WAIT_FAILED)
+			return Fail("WaitForMultipleObjects failed");
 		return 0;
 	}
 #endif

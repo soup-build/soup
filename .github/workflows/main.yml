@@ -146,3 +146,15 @@ jobs:
       run: soup build ./soup/samples/interop/csharp-to-c/application/ -flavor ${{matrix.config}}
     - name: Soup Build Interop C# to C++
       run: soup build ./soup/samples/interop/csharp-to-cpp/application/ -flavor ${{matrix.config}}
+
+    # Process monitor tests must run last to ensure a failure here does not hide the
+    # result of the builds above.
+    - name: Test Monitor (Linux)
+      if: matrix.os == 'ubuntu-24.04'
+      timeout-minutes: 10
+      run: ./soup/scripts/linux/test-monitor ${{matrix.config}}
+    - name: Test Monitor (Windows)
+      if: matrix.os != 'ubuntu-24.04'
+      timeout-minutes: 10
+      shell: cmd
+      run: .\soup\scripts\windows\test-monitor.cmd ${{matrix.config}}

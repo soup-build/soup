@@ -62,6 +62,7 @@ namespace Monitor::Windows {
 		Opal::System::SmartHandle m_stdInWriteHandle;
 
 		// Result
+		bool m_startFailed;
 		bool m_isFinished;
 		std::stringstream m_stdOut;
 		std::stringstream m_stdErr;
@@ -109,6 +110,7 @@ namespace Monitor::Windows {
 			  m_stdErrWriteHandle(),
 			  m_stdInReadHandle(),
 			  m_stdInWriteHandle(),
+			  m_startFailed(false),
 			  m_isFinished(false),
 			  m_stdOut(),
 			  m_stdErr(),
@@ -259,13 +261,35 @@ namespace Monitor::Windows {
 				switch (error) {
 					case ERROR_FILE_NOT_FOUND:
 					case ERROR_PATH_NOT_FOUND:
-						throw std::runtime_error(
-							"Execute DetourCreateProcessWithDllExA the requested executable does "
-							"not exist");
+					case ERROR_DIRECTORY:
+					case ERROR_ACCESS_DENIED:
+					case ERROR_BAD_EXE_FORMAT:
+						break;
 					default:
+						// The monitor had an error attaching.
 						throw std::runtime_error(
 							std::format("Execute DetourCreateProcessWithDllExA Failed: {}", error));
 				}
+
+				// A program that cannot be started is a failed operation, not a failed build
+				auto workingDirectory = m_workingDirectory.ToString();
+				auto isWorkingDirectoryMissing = false;
+				if (!m_workingDirectory.IsEmpty()) {
+					auto attributes = GetFileAttributesA(workingDirectory.c_str());
+					isWorkingDirectoryMissing = attributes == INVALID_FILE_ATTRIBUTES ||
+												(attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+				}
+
+				if (error == ERROR_DIRECTORY || isWorkingDirectoryMissing) {
+					m_stdErr << "Failed to set working directory: " << workingDirectory
+							 << ": error " << error << "\n";
+				} else {
+					m_stdErr << "Failed to start child: " << m_executable.ToString() << ": error "
+							 << error << "\n";
+				}
+
+				m_startFailed = true;
+				return;
 			}
 
 			// Store the runtime handles
@@ -325,6 +349,13 @@ namespace Monitor::Windows {
 		void WaitForExit() override final {
 			// Wait until child process exits.
 			DebugTrace("WaitForExit");
+			if (m_startFailed) {
+				// The conventional exit code of a command that could not be started
+				m_exitCode = 127;
+				m_isFinished = true;
+				return;
+			}
+
 			auto waitResult = WaitForSingleObject(m_processHandle.Get(), INFINITE);
 
 			DebugTrace("WaitForExit Signal");

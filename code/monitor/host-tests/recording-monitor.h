@@ -11,25 +11,24 @@ namespace Monitor::Tests {
 	/// </summary>
 	class RecordingMonitor : public ISystemAccessMonitor {
 	public:
-		// Throw from the first write that is reported, the way a failing build
-		// callback would
+		// Fail every reported write, like a build callback that throws
 		bool ThrowOnWrite = false;
 
-		void OnCreateProcess(std::string_view applicationName, bool wasDetoured) override final {
+		void OnCreateProcess(std::string_view applicationName, bool) override final {
 			Add(std::format("process: {}", applicationName));
 		}
 
-		void TouchFileRead(Path filePath, bool exists, bool wasBlocked) override final {
+		void TouchFileRead(Path filePath, bool exists, bool) override final {
 			Add(std::format("read: {} {}", filePath.ToString(), exists ? "exists" : "missing"));
 		}
 
-		void TouchFileWrite(Path filePath, bool wasBlocked) override final {
+		void TouchFileWrite(Path filePath, bool) override final {
 			Add(std::format("write: {}", filePath.ToString()));
 			if (ThrowOnWrite)
 				throw std::runtime_error("RecordingMonitor: write rejected");
 		}
 
-		void TouchFileDelete(Path filePath, bool wasBlocked) override final {
+		void TouchFileDelete(Path filePath, bool) override final {
 			Add(std::format("delete: {}", filePath.ToString()));
 		}
 

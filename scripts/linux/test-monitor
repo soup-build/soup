@@ -1,11 +1,10 @@
 #!/bin/bash
 # Build and run the tests of the process monitor
-echo "Test Monitor: $1"
-
 # Stop on first error
 set -e
 
-FLAVOR="$1"
+FLAVOR="${1:-Debug}"
+echo "Test Monitor: $FLAVOR"
 SCRIPTS_DIR=$(dirname "$0")
 ROOT_DIR=$SCRIPTS_DIR/../..
 MONITOR_DIR=$ROOT_DIR/code/monitor

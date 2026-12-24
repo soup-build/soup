@@ -14,6 +14,8 @@ import Monitor.TestTarget;
 using namespace Monitor::TestTarget;
 
 int main(int argc, char **argv) {
+	DisableErrorDialogs();
+
 	auto mode = std::string(argc > 1 ? argv[1] : "");
 	auto argument = argc > 2 ? argv[2] : "";
 	auto secondArgument = argc > 3 ? argv[3] : "";
@@ -38,6 +40,8 @@ int main(int argc, char **argv) {
 #if defined(__linux__) || defined(_WIN32)
 	if (mode == "leave-behind")
 		return LeaveBehind(std::atoi(argument));
+	if (mode == "children-exit-early")
+		return ChildrenExitEarly();
 #endif
 
 #if defined(__linux__)
@@ -45,8 +49,6 @@ int main(int argc, char **argv) {
 		return BadPointers();
 	if (mode == "leave-behind-thread-exec")
 		return LeaveBehindThreadExec();
-	if (mode == "children-exit-early")
-		return ChildrenExitEarly();
 #endif
 
 	return Fail("unknown mode '" + mode + "'");
