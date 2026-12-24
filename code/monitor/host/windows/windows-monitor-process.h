@@ -266,8 +266,7 @@ namespace Monitor::Windows {
 					case ERROR_BAD_EXE_FORMAT:
 						break;
 					default:
-						// Not a program that cannot be started: the monitor could not
-						// do its own part, such as put its dll in the new process
+						// The monitor had an error attaching.
 						throw std::runtime_error(
 							std::format("Execute DetourCreateProcessWithDllExA Failed: {}", error));
 				}
