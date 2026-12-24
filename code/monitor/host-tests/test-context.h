@@ -42,9 +42,14 @@ namespace Monitor::Tests {
 	public:
 		TestContext(std::string target, std::filesystem::path root)
 			: m_target(std::move(target)), m_root(std::move(root)) {
+			// The same services the client registers at its start. The Windows monitor
+			// asks the process manager for the folder of the running executable, where
+			// it loads the client dll from.
 #if defined(__linux__)
+			System::IProcessManager::Register(std::make_shared<System::LinuxProcessManager>());
 			m_manager = std::make_shared<Monitor::Linux::LinuxMonitorProcessManager>();
 #elif defined(_WIN32)
+			System::IProcessManager::Register(std::make_shared<System::WindowsProcessManager>());
 			m_manager = std::make_shared<Monitor::Windows::WindowsMonitorProcessManager>();
 #endif
 		}
