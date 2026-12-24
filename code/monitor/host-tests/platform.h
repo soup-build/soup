@@ -11,34 +11,6 @@ namespace Monitor::Tests {
 	/// </summary>
 	class Platform {
 	public:
-		/// <summary>
-		/// The tests the monitor of this platform does not pass yet, with the reason.
-		/// The name is "Class::Test". Take a test out of this list in the change that
-		/// fixes the monitor. Returns nothing for a test that runs.
-		/// </summary>
-		static std::string_view GetDisabledReason(std::string_view testName) {
-#if defined(_WIN32)
-			const std::string_view LeftBehind =
-				"the Windows monitor does not end or report processes that are left behind";
-			if (testName == "ProcessTests::LeftBehind_OneProcess_IsEnded" ||
-				testName == "ProcessTests::LeftBehind_OneProcess_IsReported" ||
-				testName == "ProcessTests::LeftBehind_ManyProcesses_AreEnded" ||
-				testName == "ProcessTests::LeftBehind_ManyProcesses_AreReported")
-				return LeftBehind;
-
-			// It would pass, without a check of anything but the exit code
-			if (testName == "ProcessTests::ChildrenThatExitByThemselves_AreNotReported")
-				return LeftBehind;
-			if (testName == "ProcessTests::MonitorThrows_NextOperationIsClean")
-				return "the Windows monitor drops an error of the callback";
-			if (testName == "ProcessTests::Read_PathTooLong_IsNotAnError")
-				return "the Windows client ends the program when a path does not fit in a message";
-#else
-			(void)testName;
-#endif
-			return std::string_view();
-		}
-
 		static long long GetOwnProcessId() {
 #if defined(__linux__)
 			return (long long)getpid();

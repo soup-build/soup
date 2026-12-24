@@ -47,34 +47,19 @@ The script builds the two packages below and runs the tests. On Windows it also 
 
 ## What is covered
 
-Shared. These state the behaviour of the Linux monitor, and the Windows monitor is meant to match it. The tests it does not pass yet are skipped on Windows, with the reason, in `GetDisabledReason` of `platform.h`: the left-behind tests, the children that end by themselves (it would only check the exit code there), the callback that throws and the path that is too long. A run prints `SKIP:` for each and the number of skipped tests at the end. The change that fixes the monitor takes the test out of that list.
+The comment on each test method says what it covers and why. That is the source of truth:
 
-The shared tests cover:
+- `code/monitor/host-tests/process-tests.h`: behaviour every platform's monitor must have.
+- `code/monitor/host-tests/linux/linux-process-tests.h`: cases that only exist on Linux.
 
-- The exit code of the program, also when it starts a child
-- stdout and stderr, also when the program writes more than a pipe holds
-- A read of an existing file, a read of a missing file, a write and a delete are reported
-- A read that fails because the path is too long is not an error of the monitor
-- A write of a child process is reported
-- A second operation is not told about the files of the first
-- A missing executable or working directory is a failed operation with exit code 127 and the reason in stderr
-- Processes that are left behind, one and a hundred, are ended and named in a warning
-- Children that had ended by themselves are not reported as left behind. This only checks something on a platform that reports processes that are left behind
-- When the monitor callback throws, the next operation is clean
+Tests the Windows monitor does not pass yet are compiled out with `#if !defined(_WIN32)` where they are registered, at the end of `process-tests.h`.
 
-Linux only, because the behaviour does not exist on Windows:
-
-- System calls with a pointer that cannot be read fail with an error and are not an error of the build. On Windows the same mistake ends the program before the system call is made.
-- A process that is left behind after its program was started by exec from a secondary thread. Only exec replaces the program of a running process.
-
-Paths are compared in one form, `RecordingMonitor::NormalizePath`: lower case and forward slashes on Windows.
-
-A process that is left behind ends by itself after a minute, so a test that fails cannot keep a build machine busy.
+A process that is left behind ends by itself after a minute, so a failing test cannot keep a build machine busy.
 
 ## Adding a test
 
 1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp` and a line for it in `main.cpp`. Keep it to one behaviour.
-2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Run the program with `m_context.Run({...})` and check the result.
+2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Put a comment on it that says what it covers and why. Run the program with `m_context.Run({...})` and check the result.
 3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand.
 4. Run the script of your platform. The pull request build runs the other one.
 

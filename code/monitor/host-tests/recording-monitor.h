@@ -11,26 +11,7 @@ namespace Monitor::Tests {
 	/// </summary>
 	class RecordingMonitor : public ISystemAccessMonitor {
 	public:
-		/// <summary>
-		/// The form in which the tests compare paths. Windows reports a path the way
-		/// the program wrote it, in any case and with either separator.
-		/// </summary>
-		static std::string NormalizePath(std::string value) {
-#if defined(_WIN32)
-			if (value.starts_with("\\\\?\\"))
-				value = value.substr(4);
-			for (auto &character : value) {
-				if (character == '\\')
-					character = '/';
-				else
-					character = (char)std::tolower((unsigned char)character);
-			}
-#endif
-			return value;
-		}
-
-		// Throw from every write that is reported, the way a failing build callback
-		// would
+		// Fail every reported write, like a build callback that throws
 		bool ThrowOnWrite = false;
 
 		void OnCreateProcess(std::string_view applicationName, bool) override final {
@@ -38,22 +19,21 @@ namespace Monitor::Tests {
 		}
 
 		void TouchFileRead(Path filePath, bool exists, bool) override final {
-			Add(std::format(
-				"read: {} {}", NormalizePath(filePath.ToString()), exists ? "exists" : "missing"));
+			Add(std::format("read: {} {}", filePath.ToString(), exists ? "exists" : "missing"));
 		}
 
 		void TouchFileWrite(Path filePath, bool) override final {
-			Add(std::format("write: {}", NormalizePath(filePath.ToString())));
+			Add(std::format("write: {}", filePath.ToString()));
 			if (ThrowOnWrite)
 				throw std::runtime_error("RecordingMonitor: write rejected");
 		}
 
 		void TouchFileDelete(Path filePath, bool) override final {
-			Add(std::format("delete: {}", NormalizePath(filePath.ToString())));
+			Add(std::format("delete: {}", filePath.ToString()));
 		}
 
 		void TouchFileDeleteOnClose(Path filePath) override final {
-			Add(std::format("delete: {}", NormalizePath(filePath.ToString())));
+			Add(std::format("delete: {}", filePath.ToString()));
 		}
 
 		void SearchPath(std::string_view path, std::string_view filename) override final {
