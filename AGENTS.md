@@ -2,7 +2,66 @@
 
 This file provides guidance for AI agents and coding assistants working in this repo.
 
+## What this repo is
+
+Soup is a cross-platform build system. A build runs in three phases: **declare** (SML `recipe.sml`, root recipe, local user config), **generate** (Wren build extensions emit an operation graph), **evaluate** (operations run under file-access monitoring for guaranteed incremental builds). Read `docs/architecture.md` before changing anything in `code/client/core`, `code/generate`, or `code/monitor`.
+
+Soup builds itself: every package under `code/`, `samples/` has a `recipe.sml`, and the `soup` CLI on `PATH` is the build tool. There is no CMake or Makefile.
+
+## Layout
+
+| Path | What | Language |
+|---|---|---|
+| `code/client/cli` | the `soup` CLI (commands in `source/commands`, flags in `source/options`) | C++ modules |
+| `code/client/core` | recipe, build graph, package, SML value-table logic; unit tests in `tests/` | C++ modules |
+| `code/client/native`, `code/client/view` | native interop lib, GUI viewer | C++, C# |
+| `code/generate` | `soup-generate` executable that runs build extensions | C++ |
+| `code/monitor` | file-system access monitor (client/host/shared, per-OS dirs) | C++ |
+| `code/sml`, `code/grammar` | SML parser (flex lexer, `sml.g4`) | C++ |
+| `code/generate-sharp` | `swhere`, `package-manager`, `migrate`, `opal`, `utilities` + xUnit tests, one `.sln` | C# (net10.0) |
+| `code/tools` | `bootstrap`, `copy`, `mkdir`, `print`, `build-database`, `bsp` helper executables | C++ |
+| `samples/` | `c`, `cpp`, `csharp`, `interop` example packages; CI builds them all | mixed |
+| `scripts/{linux,windows}` | release/bootstrap scripts (`build`, `bootstrap`, `install`, ...) | bash / cmd |
+| `docs/` | user and architecture docs; `docs/agents/` holds agent-skill config | md |
+
+## Build and test
+
+Requires `soup`, `swhere`, .NET SDK 10, and clang 22+ (or GCC) on `PATH`; run `swhere` once to register toolchains. The devcontainer has all of this. Always pass `-flavor Debug` (or `Release`) the way CI does.
+
+```bash
+soup restore code/client/cli/ && soup build code/client/cli/ -flavor Debug   # ~4 min cold
+soup run code/client/cli/ -flavor Debug -- version
+dotnet test -c Debug code/generate-sharp/generate-sharp.sln                   # C# tests
+```
+
+- **C++ unit tests** are built by `soup build` as a `TestHarness` binary next to the package output. After building `code/client/cli/`, run `out/cpp/local/soup-core/*/*/bin/tests/TestHarness` (211 tests). `soup` has no `test` command.
+- `.github/workflows/main.yml` is the source of truth for what must pass: CLI, `generate-test`, `client/native`, `tools/print`, `generate-sharp/migrate`, the dotnet solution, and every sample except Windows-only ones.
+- Use the `soup-build-test` skill to run any of these by area.
+- Build output goes to `/out/` (gitignored); package cache is `~/.soup/`.
+
+### Known environment gotchas
+
+- **`module file ... built from a different branch than the compiler`**: stale `.pcm` files after the clang snapshot changed. Rebuild with `-force` (`soup build <path> -flavor Debug -force`, ~8 min for the CLI). This also rebuilds cached packages in `~/.soup/out`.
+- **`generate-sharp/migrate` fails with `Missing SDK Nuget`** in the devcontainer because `swhere` does not register a Nuget SDK here. It passes in CI; treat it as an environment limitation, not a code regression.
+- `File ... observed as both input and output` warnings during builds are pre-existing noise.
+- Windows-only samples (`windows-application`, `directx`) cannot build on Linux.
+
+## Conventions
+
+- C++: tabs, 100 col, `.clang-format` at the root (`clang-format-23`). C#: tabs, 100 col, `.editorconfig`. Files are `kebab-case`.
+- C++ uses modules (`import Opal;`, `import Soup.Core;`); tests use `soup-test-assert`.
+- Tests live beside the package (`tests/` dir) and mirror the source layout.
+- Releasing bumps the version in `recipe.sml`, `version-command.h` and `Script.cs` (`docs/create-release.md`). Do not bump versions in ordinary PRs.
+- Commit titles are short imperative sentences; the PR number is appended on merge, e.g. `(#426)`.
+- Run `/soup-pr-check` before opening a PR.
+
 ## Agent skills
+
+Project skills live in `.claude/skills/`:
+
+- `soup-build-test`: build and test an area the way CI does (`scripts/run.sh <area>`).
+- `soup-pr-check`: formatting, tests, and PR hygiene checklist.
+
 
 ### Issue tracker
 
