@@ -29,8 +29,7 @@ namespace Monitor::Windows {
 
 		/// <summary>
 		/// Pass a message on to the monitor. An error of the monitor, or a message
-		/// that cannot be read, is an error of the operation: the caller must not be
-		/// told the operation ran clean when part of what it did went unrecorded.
+		/// that cannot be read, is an error of the operation.
 		/// </summary>
 		void LogMessage(Message &message) {
 			uint32_t offset = 0;
