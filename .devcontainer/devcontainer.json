@@ -3,7 +3,12 @@
   "build": {
     "dockerfile": "Containerfile"
   },
+  "remoteEnv": {
+    "GH_TOKEN": "${localEnv:GH_TOKEN}"
+  },
+  "postStartCommand": "if [ -n \"$GH_TOKEN\" ]; then gh auth setup-git; else echo 'GH_TOKEN is not set on the host: gh and git push will be unauthenticated.'; fi",
   "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
     "ghcr.io/devcontainers/features/dotnet:2": {
       "version": "10.0"

@@ -46,6 +46,15 @@ dotnet test -c Debug code/generate-sharp/generate-sharp.sln                   # 
 - `File ... observed as both input and output` warnings during builds are pre-existing noise.
 - Windows-only samples (`windows-application`, `directx`) cannot build on Linux.
 
+## GitHub access
+
+The devcontainer installs `gh` and forwards `GH_TOKEN` from the host environment (`remoteEnv` in `.devcontainer/devcontainer.json`). On every start, `gh auth setup-git` registers `gh` as git's credential helper, so `git push` and all `gh` commands (`gh pr create`, `gh issue ...`) use the token with no login step.
+
+- Token scopes: fine-grained needs Contents, Pull requests and Issues (read/write); classic needs `repo`.
+- If `GH_TOKEN` was not set on the host when the container started, `gh` reports "not logged in" and `git push` fails to authenticate. Do not work around it by writing credentials to disk. Ask the user to export `GH_TOKEN` on the host and restart the container (or export it in the shell and run `gh auth setup-git`).
+- Git identity is not configured by the container beyond what VS Code copies from the host. If `git commit` says "Author identity unknown", ask the user rather than inventing one.
+- Never print or commit the token.
+
 ## Conventions
 
 - C++: tabs, 100 col, `.clang-format` at the root (`clang-format-23`). C#: tabs, 100 col, `.editorconfig`. Files are `kebab-case`.
