@@ -270,14 +270,12 @@ namespace Monitor::Windows {
 					case ERROR_BAD_EXE_FORMAT:
 						break;
 					default:
-						// Not a program that cannot be started: the monitor could not
-						// do its own part, such as put its dll in the new process
+						// The monitor had an error attaching.
 						throw std::runtime_error(
 							std::format("Execute DetourCreateProcessWithDllExA Failed: {}", error));
 				}
 
-				// A program that cannot be started is a failed operation, not a failed
-				// build: report it the way a shell does, the same as the Linux monitor
+				// A program that cannot be started is a failed operation, not a failed build
 				auto workingDirectory = m_workingDirectory.ToString();
 				auto isWorkingDirectoryMissing = false;
 				if (!m_workingDirectory.IsEmpty()) {
