@@ -55,6 +55,15 @@ The devcontainer installs `gh`. `GH_TOKEN` is expected to be set directly in the
 - Git identity is not configured by the container beyond what VS Code copies from the host. If `git commit` says "Author identity unknown", ask the user rather than inventing one.
 - Never print or commit the token.
 
+## Browser VS Code
+
+The devcontainer installs a pinned, digest-checked [openvscode-server](https://github.com/gitpod-io/openvscode-server) at `/opt/openvscode-server`. On every start `.devcontainer/openvscode-server.sh` launches it detached on `127.0.0.1:3000` with the repo open, no connection token, and workspace trust disabled; the log is `~/.openvscode-server/server.log`.
+
+- Reach it only through a Cambium preview of port 3000. The preview label is the access control: the port is never published and `portsAttributes` disables auto-forwarding, because anyone who reaches it gets a shell as `vscode`. Do not publish or forward the port, and do not add `--host 0.0.0.0`.
+- Settings and extensions come from `customizations.vscode` in `devcontainer.json` and are rewritten on each start. Change them there, not in the browser's Remote settings. Extensions install from Open VSX (currently clangd and the C# extension).
+- Upgrading: bump `OPENVSCODE_SERVER_VERSION` and `OPENVSCODE_SERVER_SHA256` together in the `Containerfile` (the digest is the release asset's SHA-256).
+- A start leaves an already-running server alone. To pick up changes, stop the `node ... server-main.js` process and rerun `sh .devcontainer/openvscode-server.sh`.
+
 ## Conventions
 
 - C++: tabs, 100 col, `.clang-format` at the root (`clang-format-23`). C#: tabs, 100 col, `.editorconfig`. Files are `kebab-case`.
