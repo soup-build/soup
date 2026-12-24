@@ -4,8 +4,6 @@
 
 // Runs a small test program under the process monitor of this platform and checks
 // what the monitor reports. Usage: monitor-host-tests <path of monitor-test-target>
-// The shared tests are the same for the ptrace monitor on Linux and the Detours
-// monitor on Windows.
 
 #if defined(__linux__)
 #include <sys/wait.h>
