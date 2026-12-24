@@ -327,12 +327,9 @@ namespace Monitor::Tests {
 			testClass->ChildrenThatExitByThemselves_AreNotReported();
 		});
 #endif
-#if !defined(_WIN32)
-		// TODO: the Windows monitor drops errors from the callback
 		state += RunMonitorTest(className, "MonitorThrows_NextOperationIsClean", [&]() {
 			testClass->MonitorThrows_NextOperationIsClean();
 		});
-#endif
 		return state;
 	}
 }
