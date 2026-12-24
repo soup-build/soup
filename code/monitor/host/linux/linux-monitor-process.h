@@ -516,9 +516,10 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// Describe a traced task when it is a live process of its own: not a thread of
-		/// the main process and not a task that has already exited and only waits to be
-		/// collected. Returns false for everything else.
+		/// Check if a traced task is a process that is still running after the main
+		/// process ended, and get its process id and name for the warning.
+		/// Returns false for threads of the main process and for tasks that have
+		/// already exited, they are not reported.
 		/// </summary>
 		bool TryGetLeftBehindProcess(pid_t taskId, pid_t &processId, std::string &name) {
 			auto file = fopen(std::format("/proc/{}/status", taskId).c_str(), "r");
