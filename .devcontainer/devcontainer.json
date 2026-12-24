@@ -3,7 +3,12 @@
   "build": {
     "dockerfile": "Containerfile"
   },
+  "postStartCommand": {
+    "gh-auth": "if [ -n \"$GH_TOKEN\" ]; then gh auth setup-git; else echo 'GH_TOKEN is not set in the container: gh and git push will be unauthenticated.'; fi",
+    "openvscode-server": "sh .devcontainer/openvscode-server.sh"
+  },
   "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
     "ghcr.io/devcontainers/features/dotnet:2": {
       "version": "10.0"
@@ -20,6 +25,20 @@
     "ghcr.io/mwasplund/devcontainers/neovim:0": {
       "version": "0.12.6",
       "gitConfig": "https://github.com/mwasplund/config-nvim.git"
+    }
+  },
+  "portsAttributes": {
+    "3000": {
+      "label": "openvscode-server (reach through a Cambium preview)",
+      "onAutoForward": "ignore"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "llvm-vs-code-extensions.vscode-clangd",
+        "muhammad-sammy.csharp"
+      ]
     }
   }
 }
