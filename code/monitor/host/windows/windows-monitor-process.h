@@ -536,7 +536,7 @@ namespace Monitor::Windows {
 		}
 
 		/// <summary>
-		/// The processes of the job that are running
+		/// The processes of the job that are running, without the main process
 		/// </summary>
 		std::vector<DWORD> GetJobProcessIds() {
 			// The list has room for one process, grow it until all fit
@@ -562,9 +562,16 @@ namespace Monitor::Windows {
 					continue;
 				}
 
+				// The main process has ended when this is asked, and the job can still
+				// list it for a moment
+				auto mainProcessId = GetProcessId(m_processHandle.Get());
 				auto result = std::vector<DWORD>();
-				for (DWORD i = 0; i < list->NumberOfProcessIdsInList; i++)
-					result.push_back(static_cast<DWORD>(list->ProcessIdList[i]));
+				for (DWORD i = 0; i < list->NumberOfProcessIdsInList; i++) {
+					auto processId = static_cast<DWORD>(list->ProcessIdList[i]);
+					if (processId != mainProcessId)
+						result.push_back(processId);
+				}
+
 				return result;
 			}
 		}
