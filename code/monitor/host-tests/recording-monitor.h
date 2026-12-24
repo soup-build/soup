@@ -1,0 +1,59 @@
+// <copyright file="recording-monitor.h" company="Soup">
+// Copyright (c) Soup. All rights reserved.
+// </copyright>
+
+#pragma once
+
+namespace Monitor::Tests {
+	/// <summary>
+	/// Keeps what the monitor reports so a test can check it. The same interface is
+	/// called by the Linux and the Windows monitor, so the checks are shared.
+	/// </summary>
+	class RecordingMonitor : public ISystemAccessMonitor {
+	public:
+		// Throw from the first write that is reported, the way a failing build
+		// callback would
+		bool ThrowOnWrite = false;
+
+		void OnCreateProcess(std::string_view applicationName, bool wasDetoured) override final {
+			Add(std::format("process: {}", applicationName));
+		}
+
+		void TouchFileRead(Path filePath, bool exists, bool wasBlocked) override final {
+			Add(std::format("read: {} {}", filePath.ToString(), exists ? "exists" : "missing"));
+		}
+
+		void TouchFileWrite(Path filePath, bool wasBlocked) override final {
+			Add(std::format("write: {}", filePath.ToString()));
+			if (ThrowOnWrite)
+				throw std::runtime_error("RecordingMonitor: write rejected");
+		}
+
+		void TouchFileDelete(Path filePath, bool wasBlocked) override final {
+			Add(std::format("delete: {}", filePath.ToString()));
+		}
+
+		void TouchFileDeleteOnClose(Path filePath) override final {
+			Add(std::format("delete: {}", filePath.ToString()));
+		}
+
+		void SearchPath(std::string_view path, std::string_view filename) override final {
+			Add(std::format("search: {} {}", path, filename));
+		}
+
+		std::vector<std::string> GetEvents() {
+			auto lock = std::lock_guard(m_mutex);
+			return m_events;
+		}
+
+	private:
+		void Add(std::string value) {
+			// The Windows monitor reports from its own threads
+			auto lock = std::lock_guard(m_mutex);
+			m_events.push_back(std::move(value));
+		}
+
+		std::mutex m_mutex;
+		std::vector<std::string> m_events;
+	};
+}

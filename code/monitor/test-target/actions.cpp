@@ -1,0 +1,314 @@
+// <copyright file="actions.cpp" company="Soup">
+// Copyright (c) Soup. All rights reserved.
+// </copyright>
+
+// What the test program can do. Each function is one small behaviour that a test
+// of the process monitor runs and checks.
+
+module;
+
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string>
+
+#if defined(__linux__)
+#include <fcntl.h>
+#include <pthread.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#elif defined(_WIN32)
+#define NOMINMAX
+#include <windows.h>
+
+// The actions have these names
+#ifdef DeleteFile
+#undef DeleteFile
+#endif
+#endif
+
+export module Monitor.TestTarget;
+
+namespace Monitor::TestTarget {
+	export int Fail(const std::string &message) {
+		std::cerr << "monitor-test-target: " << message << std::endl;
+		return 2;
+	}
+
+	// The longest a process that is left behind stays around when nothing ends it
+	const int WaitForeverSeconds = 60;
+
+	/// <summary>
+	/// The path of this program
+	/// </summary>
+	std::string GetSelf() {
+#if defined(__linux__)
+		char path[4096];
+		auto length = readlink("/proc/self/exe", path, sizeof(path));
+		return std::string(path, length > 0 ? (size_t)length : 0);
+#elif defined(_WIN32)
+		char path[MAX_PATH];
+		auto length = GetModuleFileNameA(nullptr, path, MAX_PATH);
+		return std::string(path, length);
+#else
+		return std::string();
+#endif
+	}
+
+	/// <summary>
+	/// Write the texts to stdout and stderr
+	/// </summary>
+	export int Print(const char *output, const char *error) {
+		std::cout << output << std::flush;
+		std::cerr << error << std::flush;
+		return 0;
+	}
+
+	/// <summary>
+	/// Write lines of 1024 bytes to both streams, more than a pipe holds
+	/// </summary>
+	export int Flood(int count) {
+		auto line = std::string(1023, 'x') + "\n";
+		for (int i = 0; i < count; i++) {
+			std::cout << line;
+			std::cerr << line;
+		}
+
+		return 0;
+	}
+
+	export int ReadFile(const char *path) {
+		auto file = std::ifstream(path);
+		return file.is_open() ? 0 : 1;
+	}
+
+	export int WriteFile(const char *path) {
+		auto file = std::ofstream(path);
+		file << "content" << std::endl;
+		return file.good() ? 0 : 1;
+	}
+
+	export int DeleteFile(const char *path) {
+		return std::remove(path) == 0 ? 0 : 1;
+	}
+
+	/// <summary>
+	/// Stay around like a process that was left behind. Not for ever: a test that
+	/// fails to end this process must not leave it on the machine.
+	/// </summary>
+	export int WaitForever() {
+#if defined(__linux__)
+		sleep(WaitForeverSeconds);
+#elif defined(_WIN32)
+		Sleep(WaitForeverSeconds * 1000);
+#endif
+		return 0;
+	}
+
+	/// <summary>
+	/// Run this program again with another mode and wait for it
+	/// </summary>
+	export int RunSelf(const char *mode, const char *argument) {
+#if defined(__linux__)
+		auto self = GetSelf();
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			execl(self.c_str(), self.c_str(), mode, argument, (char *)nullptr);
+			_exit(126);
+		}
+
+		int status = 0;
+		if (waitpid(child, &status, 0) != child)
+			return Fail("waitpid failed");
+		return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+#elif defined(_WIN32)
+		auto command = "\"" + GetSelf() + "\" " + mode + " \"" + argument + "\"";
+		STARTUPINFOA startup = {};
+		startup.cb = sizeof(startup);
+		PROCESS_INFORMATION process = {};
+		if (!CreateProcessA(
+				nullptr, command.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &process))
+			return Fail("CreateProcess failed");
+		WaitForSingleObject(process.hProcess, INFINITE);
+		DWORD exitCode = 0;
+		GetExitCodeProcess(process.hProcess, &exitCode);
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
+		return (int)exitCode;
+#else
+		return Fail("spawn is not supported on this platform");
+#endif
+	}
+
+#if defined(__linux__)
+	/// <summary>
+	/// Let go of the output pipes, a process that keeps them open is waited for
+	/// </summary>
+	void DetachFromOutput() {
+		close(STDIN_FILENO);
+		close(STDOUT_FILENO);
+		close(STDERR_FILENO);
+		setsid();
+	}
+
+	/// <summary>
+	/// Pass pointers that cannot be read to the calls that the monitor traces. Every
+	/// call has to fail with EFAULT, the program itself is correct.
+	/// </summary>
+	export int BadPointers() {
+		auto bad = (const char *)16;
+		long results[] = {
+			syscall(SYS_open, bad, O_RDONLY),
+			syscall(SYS_openat, AT_FDCWD, bad, O_RDONLY),
+			syscall(SYS_creat, bad, 0644),
+			syscall(SYS_unlink, bad),
+			syscall(SYS_unlinkat, AT_FDCWD, bad, 0),
+			syscall(SYS_mkdir, bad, 0755),
+			syscall(SYS_mkdirat, AT_FDCWD, bad, 0755),
+			syscall(SYS_rmdir, bad),
+			syscall(SYS_rename, bad, bad),
+			syscall(SYS_renameat, AT_FDCWD, bad, AT_FDCWD, bad),
+			syscall(SYS_link, bad, bad),
+			syscall(SYS_linkat, AT_FDCWD, bad, AT_FDCWD, bad, 0),
+		};
+		for (auto result : results) {
+			if (result != -1)
+				return Fail("a call with a bad pointer did not fail");
+		}
+
+#ifdef SYS_openat2
+		// A valid path with an unreadable open_how
+		if (syscall(SYS_openat2, AT_FDCWD, "/", bad, 24) != -1)
+			return Fail("openat2 with a bad pointer did not fail");
+#endif
+
+		return 0;
+	}
+
+	/// <summary>
+	/// Start processes that are still running when this one ends, and print their ids
+	/// </summary>
+	export int LeaveBehind(int count) {
+		for (int i = 0; i < count; i++) {
+			int ready[2];
+			if (pipe(ready) != 0)
+				return Fail("pipe failed");
+			auto child = fork();
+			if (child < 0)
+				return Fail("fork failed");
+			if (child == 0) {
+				DetachFromOutput();
+				close(ready[0]);
+				close(ready[1]);
+				sleep(WaitForeverSeconds);
+				_exit(0);
+			}
+
+			// The child has detached when its end of the pipe is closed
+			close(ready[1]);
+			char byte;
+			(void)!read(ready[0], &byte, 1);
+			close(ready[0]);
+			std::cout << child << std::endl;
+		}
+
+		return 0;
+	}
+
+	void *ExecFromThread(void *self) {
+		auto path = (const char *)self;
+		execl(path, path, "wait-forever", (char *)nullptr);
+		_exit(126);
+	}
+
+	/// <summary>
+	/// Leave a process behind whose program was started by exec from a thread that
+	/// is not the main thread
+	/// </summary>
+	export int LeaveBehindThreadExec() {
+		// Read before the fork, the child should do as little as it can
+		auto self = GetSelf();
+		int ready[2];
+		if (pipe(ready) != 0)
+			return Fail("pipe failed");
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			close(ready[0]);
+			fcntl(ready[1], F_SETFD, FD_CLOEXEC);
+			pthread_t thread;
+			pthread_create(&thread, nullptr, ExecFromThread, (void *)self.c_str());
+			sleep(WaitForeverSeconds);
+			_exit(0);
+		}
+
+		// The write end closes when the new program has replaced the child
+		close(ready[1]);
+		char byte;
+		(void)!read(ready[0], &byte, 1);
+		close(ready[0]);
+		std::cout << child << std::endl;
+		return 0;
+	}
+
+	/// <summary>
+	/// Children that have ended by themselves when this process ends. This process
+	/// does not collect them, it only waits until the last one has let go of a pipe,
+	/// which the kernel does after the exit of a task was announced to the monitor.
+	/// </summary>
+	export int ChildrenExitEarly() {
+		int done[2];
+		if (pipe(done) != 0)
+			return Fail("pipe failed");
+		for (int i = 0; i < 8; i++) {
+			auto child = fork();
+			if (child < 0)
+				return Fail("fork failed");
+			if (child == 0)
+				_exit(0);
+		}
+
+		close(done[1]);
+		char byte;
+		(void)!read(done[0], &byte, 1);
+		return 0;
+	}
+#elif defined(_WIN32)
+	/// <summary>
+	/// Start processes that are still running when this one ends, and print their ids
+	/// </summary>
+	export int LeaveBehind(int count) {
+		for (int i = 0; i < count; i++) {
+			auto command = "\"" + GetSelf() + "\" wait-forever";
+			STARTUPINFOA startup = {};
+			startup.cb = sizeof(startup);
+			PROCESS_INFORMATION process = {};
+
+			// No handle is inherited: a process that holds the output pipes is waited for
+			if (!CreateProcessA(
+					nullptr,
+					command.data(),
+					nullptr,
+					nullptr,
+					FALSE,
+					DETACHED_PROCESS,
+					nullptr,
+					nullptr,
+					&startup,
+					&process))
+				return Fail("CreateProcess failed");
+			std::cout << process.dwProcessId << std::endl;
+			CloseHandle(process.hThread);
+			CloseHandle(process.hProcess);
+		}
+
+		return 0;
+	}
+#endif
+}
