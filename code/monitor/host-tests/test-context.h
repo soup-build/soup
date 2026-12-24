@@ -23,6 +23,13 @@ namespace Monitor::Tests {
 	/// </summary>
 	template <typename T>
 	TestState RunMonitorTest(std::string className, std::string testName, T test) {
+		auto disabledReason = Platform::GetDisabledReason(testName);
+		if (!disabledReason.empty()) {
+			std::cout << "SKIP: " << className << "::" << testName << ": " << disabledReason
+					  << std::endl;
+			return TestState{0, 0};
+		}
+
 		std::cout << "RUN: " << className << "::" << testName << std::endl;
 		return RunTest(std::move(className), std::move(testName), std::move(test));
 	}

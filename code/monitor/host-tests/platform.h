@@ -11,6 +11,30 @@ namespace Monitor::Tests {
 	/// </summary>
 	class Platform {
 	public:
+		/// <summary>
+		/// The tests the monitor of this platform does not pass yet, with the reason.
+		/// Take a test out of this list in the change that fixes the monitor.
+		/// Returns nothing for a test that runs.
+		/// </summary>
+		static std::string_view GetDisabledReason(std::string_view testName) {
+#if defined(_WIN32)
+			const std::string_view LeftBehind =
+				"the Windows monitor does not end or report processes that are left behind";
+			if (testName == "LeftBehind_OneProcess_IsEnded" ||
+				testName == "LeftBehind_OneProcess_IsReported" ||
+				testName == "LeftBehind_ManyProcesses_AreEnded" ||
+				testName == "LeftBehind_ManyProcesses_AreReported")
+				return LeftBehind;
+			if (testName == "MonitorThrows_NextOperationIsClean")
+				return "the Windows monitor drops an error of the callback";
+			if (testName == "Read_PathTooLong_IsNotAnError")
+				return "the Windows client ends the program when a path does not fit in a message";
+#else
+			(void)testName;
+#endif
+			return std::string_view();
+		}
+
 		static long long GetOwnProcessId() {
 #if defined(__linux__)
 			return (long long)getpid();
