@@ -38,6 +38,8 @@ int main(int argc, char **argv) {
 #if defined(__linux__) || defined(_WIN32)
 	if (mode == "leave-behind")
 		return LeaveBehind(std::atoi(argument));
+	if (mode == "children-exit-early")
+		return ChildrenExitEarly();
 #endif
 
 #if defined(__linux__)
@@ -45,8 +47,6 @@ int main(int argc, char **argv) {
 		return BadPointers();
 	if (mode == "leave-behind-thread-exec")
 		return LeaveBehindThreadExec();
-	if (mode == "children-exit-early")
-		return ChildrenExitEarly();
 #endif
 
 	return Fail("unknown mode '" + mode + "'");

@@ -42,7 +42,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `bad-pointers` | Linux. Calls every traced file system call with a pointer that cannot be read |
 | `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |
 | `leave-behind-thread-exec` | Linux. Leaves a process behind that was started by exec from a secondary thread |
-| `children-exit-early` | Linux. Starts children that have ended, but were not collected, when it ends |
+| `children-exit-early` | Starts children that have ended by themselves when it ends |
 
 ## What is covered
 
@@ -51,17 +51,18 @@ Shared. These state the behaviour of the Linux monitor, the Windows monitor is e
 - The exit code of the program, also when it starts a child
 - stdout and stderr, also when the program writes more than a pipe holds
 - A read of an existing file, a read of a missing file, a write and a delete are reported
+- A read that fails because the path is too long is not an error of the monitor
 - A write of a child process is reported
 - A second operation is not told about the files of the first
 - A missing executable or working directory is a failed operation with exit code 127 and the reason in stderr
-- Processes that are left behind are ended
+- Processes that are left behind, one and a hundred, are ended and named in a warning
+- Children that had ended by themselves are not reported as left behind
 - When the monitor callback throws, the next operation is clean
 
-Linux:
+Linux only, because the behaviour does not exist on Windows:
 
-- System calls that fail on a bad pointer are not an error of the build
-- Processes that are left behind are named in a warning: one, a hundred, and one that was started by exec from a secondary thread
-- Children that had ended by themselves are not reported as left behind
+- System calls with a pointer that cannot be read fail with an error and are not an error of the build. On Windows the same mistake ends the program before the system call is made.
+- A process that is left behind after its program was started by exec from a secondary thread. Only exec replaces the program of a running process.
 
 Paths are compared in one form, `RecordingMonitor::NormalizePath`: lower case and forward slashes on Windows.
 

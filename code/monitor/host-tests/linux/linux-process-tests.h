@@ -7,8 +7,9 @@
 
 namespace Monitor::Tests {
 	/// <summary>
-	/// Cases that are specific to the ptrace monitor: system calls that fail on their
-	/// arguments, and the warning about what a program leaves behind.
+	/// Cases that only exist on Linux. A system call with a bad pointer fails with an
+	/// error there, on Windows the same mistake ends the program before the call is
+	/// made. And only exec replaces the program of a running process.
 	/// </summary>
 	class LinuxProcessTests {
 	public:
@@ -23,37 +24,6 @@ namespace Monitor::Tests {
 
 			Assert::AreEqual(std::string(), result.StandardError, "Verify stderr");
 			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
-		}
-
-		// [[Fact]]
-		void LeftBehind_OneProcess_IsReported() {
-			auto result = m_context.Run({"leave-behind", "1"});
-
-			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
-			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
-			Assert::AreEqual((size_t)1, processIds.size(), "Verify one process was started");
-			TestContext::VerifyNotRunning(processIds);
-			Assert::IsTrue(
-				result.HasLogContaining("1 process(es) of the operation had not exited"),
-				"Verify the warning");
-			Assert::IsTrue(
-				result.HasLogContaining(std::format("({})", processIds[0])),
-				"Verify the warning names the process");
-			Platform::VerifyNothingAttached();
-		}
-
-		// [[Fact]]
-		void LeftBehind_ManyProcesses_AreReported() {
-			auto result = m_context.Run({"leave-behind", "100"});
-
-			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
-			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
-			Assert::AreEqual((size_t)100, processIds.size(), "Verify the processes were started");
-			TestContext::VerifyNotRunning(processIds);
-			Assert::IsTrue(
-				result.HasLogContaining("100 process(es) of the operation had not exited"),
-				"Verify the warning");
-			Platform::VerifyNothingAttached();
 		}
 
 		// [[Fact]]
@@ -72,21 +42,6 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
-		// [[Fact]]
-		void ChildrenThatExitByThemselves_AreNotReported() {
-			// Children that had ended before the main process, but were not collected by
-			// it, were not killed. Their last events race with the exit of the main
-			// process, so try a number of times.
-			for (int i = 0; i < 20; i++) {
-				auto result = m_context.Run({"children-exit-early"});
-
-				Assert::AreEqual(0, result.ExitCode, "Verify exit code");
-				Assert::IsFalse(result.HasLogContaining("had not exited"), "Verify no warning");
-			}
-
-			Platform::VerifyNothingAttached();
-		}
-
 	private:
 		const TestContext &m_context;
 	};
@@ -98,17 +53,8 @@ namespace Monitor::Tests {
 		state += RunTest(className, "BadPointers_AreNotAnError", [&]() {
 			testClass->BadPointers_AreNotAnError();
 		});
-		state += RunTest(className, "LeftBehind_OneProcess_IsReported", [&]() {
-			testClass->LeftBehind_OneProcess_IsReported();
-		});
-		state += RunTest(className, "LeftBehind_ManyProcesses_AreReported", [&]() {
-			testClass->LeftBehind_ManyProcesses_AreReported();
-		});
 		state += RunTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
-		});
-		state += RunTest(className, "ChildrenThatExitByThemselves_AreNotReported", [&]() {
-			testClass->ChildrenThatExitByThemselves_AreNotReported();
 		});
 		return state;
 	}

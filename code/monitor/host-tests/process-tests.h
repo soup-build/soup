@@ -75,6 +75,18 @@ namespace Monitor::Tests {
 		}
 
 		// [[Fact]]
+		void Read_PathTooLong_IsNotAnError() {
+			// The call fails in the program on its argument. That is the business of the
+			// program, not a failure of the monitor.
+			auto file = m_context.GetFile(std::string(5000, 'a'));
+
+			auto result = m_context.Run({"read", file});
+
+			Assert::AreEqual(1, result.ExitCode, "Verify exit code");
+			Platform::VerifyNothingAttached();
+		}
+
+		// [[Fact]]
 		void Write_File() {
 			auto file = m_context.GetFile("write.txt");
 
@@ -177,13 +189,54 @@ namespace Monitor::Tests {
 		}
 
 		// [[Fact]]
-		void LeftBehind_ManyProcesses_AreEnded() {
-			auto result = m_context.Run({"leave-behind", "20"});
+		void LeftBehind_OneProcess_IsReported() {
+			// Ending a process can cut its work short, the author of the build is told
+			auto result = m_context.Run({"leave-behind", "1"});
 
 			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
-			Assert::AreEqual((size_t)20, processIds.size(), "Verify the processes were started");
+			Assert::AreEqual((size_t)1, processIds.size(), "Verify one process was started");
+			Assert::IsTrue(
+				result.HasLogContaining("1 process(es) of the operation had not exited"),
+				"Verify the warning");
+			Assert::IsTrue(
+				result.HasLogContaining(std::format("({})", processIds[0])),
+				"Verify the warning names the process");
+		}
+
+		// [[Fact]]
+		void LeftBehind_ManyProcesses_AreEnded() {
+			auto result = m_context.Run({"leave-behind", "100"});
+
+			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			Assert::AreEqual((size_t)100, processIds.size(), "Verify the processes were started");
 			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// [[Fact]]
+		void LeftBehind_ManyProcesses_AreReported() {
+			auto result = m_context.Run({"leave-behind", "100"});
+
+			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+			Assert::IsTrue(
+				result.HasLogContaining("100 process(es) of the operation had not exited"),
+				"Verify the warning");
+		}
+
+		// [[Fact]]
+		void ChildrenThatExitByThemselves_AreNotReported() {
+			// Children that had ended before the main process were not left behind. On
+			// Linux their last events race with the exit of the main process, so try a
+			// number of times.
+			for (int i = 0; i < 20; i++) {
+				auto result = m_context.Run({"children-exit-early"});
+
+				Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+				Assert::IsFalse(result.HasLogContaining("had not exited"), "Verify no warning");
+			}
+
 			Platform::VerifyNothingAttached();
 		}
 
@@ -231,6 +284,9 @@ namespace Monitor::Tests {
 			className, "Output_LargerThanPipe", [&]() { testClass->Output_LargerThanPipe(); });
 		state += RunTest(className, "Read_ExistingFile", [&]() { testClass->Read_ExistingFile(); });
 		state += RunTest(className, "Read_MissingFile", [&]() { testClass->Read_MissingFile(); });
+		state += RunTest(className, "Read_PathTooLong_IsNotAnError", [&]() {
+			testClass->Read_PathTooLong_IsNotAnError();
+		});
 		state += RunTest(className, "Write_File", [&]() { testClass->Write_File(); });
 		state += RunTest(className, "Delete_File", [&]() { testClass->Delete_File(); });
 		state += RunTest(className, "ChildProcess_WriteIsReported", [&]() {
@@ -251,8 +307,17 @@ namespace Monitor::Tests {
 		state += RunTest(className, "LeftBehind_OneProcess_IsEnded", [&]() {
 			testClass->LeftBehind_OneProcess_IsEnded();
 		});
+		state += RunTest(className, "LeftBehind_OneProcess_IsReported", [&]() {
+			testClass->LeftBehind_OneProcess_IsReported();
+		});
 		state += RunTest(className, "LeftBehind_ManyProcesses_AreEnded", [&]() {
 			testClass->LeftBehind_ManyProcesses_AreEnded();
+		});
+		state += RunTest(className, "LeftBehind_ManyProcesses_AreReported", [&]() {
+			testClass->LeftBehind_ManyProcesses_AreReported();
+		});
+		state += RunTest(className, "ChildrenThatExitByThemselves_AreNotReported", [&]() {
+			testClass->ChildrenThatExitByThemselves_AreNotReported();
 		});
 		state += RunTest(className, "MonitorThrows_NextOperationIsClean", [&]() {
 			testClass->MonitorThrows_NextOperationIsClean();

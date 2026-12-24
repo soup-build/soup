@@ -1,9 +1,7 @@
 name: CI
 on: 
   pull_request:
-    # TODO: 'masplund/monitor-tests' is listed so the stacked pull request with the
-    # Windows monitor tests gets a build. Remove it before this reaches main.
-    branches: [ main, 'masplund/monitor-tests' ]
+    branches: [ main ]
 jobs:
   windows-build:
     strategy:
