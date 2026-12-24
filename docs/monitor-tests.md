@@ -47,7 +47,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 
 ## What is covered
 
-Shared. These state the behaviour of the Linux monitor, and the Windows monitor is meant to match it. The tests it does not pass yet are skipped on Windows, with the reason, in `GetDisabledReason` of `platform.h`: the left-behind tests, the callback that throws and the path that is too long. A run prints `SKIP:` for each. The change that fixes the monitor takes the test out of that list.
+Shared. These state the behaviour of the Linux monitor, and the Windows monitor is meant to match it. The tests it does not pass yet are skipped on Windows, with the reason, in `GetDisabledReason` of `platform.h`: the left-behind tests, the children that end by themselves (it would only check the exit code there), the callback that throws and the path that is too long. A run prints `SKIP:` for each and the number of skipped tests at the end. The change that fixes the monitor takes the test out of that list.
 
 The shared tests cover:
 

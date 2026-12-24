@@ -96,6 +96,7 @@ int RunTests(int argc, char **argv) {
 
 	std::cout << state.PassCount << " PASSED." << std::endl;
 	std::cout << state.FailCount << " FAILED." << std::endl;
+	std::cout << Monitor::Tests::SkippedTestCount() << " SKIPPED." << std::endl;
 
 	// A process that a failed test left behind can still hold on to the directory
 	std::filesystem::remove_all(root, ignored);

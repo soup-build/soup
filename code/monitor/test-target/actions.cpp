@@ -369,9 +369,11 @@ namespace Monitor::TestTarget {
 			children[i] = process.hProcess;
 		}
 
-		WaitForMultipleObjects(Count, children, TRUE, INFINITE);
+		auto waitResult = WaitForMultipleObjects(Count, children, TRUE, INFINITE);
 		for (auto child : children)
 			CloseHandle(child);
+		if (waitResult == WAIT_FAILED)
+			return Fail("WaitForMultipleObjects failed");
 		return 0;
 	}
 #endif

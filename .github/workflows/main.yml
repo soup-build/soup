@@ -149,11 +149,11 @@ jobs:
 
     # Test the process monitor. Last, so that a failure here does not hide the
     # result of the builds above.
-    - name: Test Monitor
+    - name: Test Monitor (Linux)
       if: matrix.os == 'ubuntu-24.04'
       timeout-minutes: 10
       run: ./soup/scripts/linux/test-monitor ${{matrix.config}}
-    - name: Test Monitor
+    - name: Test Monitor (Windows)
       if: matrix.os != 'ubuntu-24.04'
       timeout-minutes: 10
       shell: cmd
