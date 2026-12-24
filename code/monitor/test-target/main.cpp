@@ -59,6 +59,7 @@ namespace {
 			return Fail("waitpid failed");
 		return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 #elif defined(_WIN32)
+		(void)self;
 		auto command = "\"" + GetSelf() + "\" " + mode + " \"" + argument + "\"";
 		STARTUPINFOA startup = {};
 		startup.cb = sizeof(startup);
