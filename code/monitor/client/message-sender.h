@@ -6,53 +6,76 @@ namespace Monitor {
 	class MessageSender {
 	private:
 		Message message;
+		bool isTooLong;
 
 	public:
-		MessageSender(MessageType type) {
+		MessageSender(MessageType type)
+			: isTooLong(false) {
 			message.Type = type;
 			message.ContentSize = 0;
 		}
 
 		~MessageSender() {
+			if (isTooLong) {
+				// Half a message cannot be read. Tell the monitor that an access went
+				// unrecorded in its place.
+				message.Type = MessageType::Error;
+				message.ContentSize = 0;
+				MessageBuilder::AppendValue(
+					message,
+					"A value was too long for a monitor message, an access was not recorded");
+			}
+
 			connectionManager.WriteMessage(message);
 		}
 
 		void AppendValue(const char *value) {
-			MessageBuilder::AppendValue(message, value);
+			Append(value);
 		}
 
 		void AppendValue(const wchar_t *value) {
-			MessageBuilder::AppendValue(message, value);
+			Append(value);
 		}
 
 		void AppendValue(void *value) {
-			auto startIndex = message.ContentSize;
-			message.ContentSize += sizeof(void *);
-			if (message.ContentSize > sizeof(message.Content)) {
-				throw std::runtime_error("Message content too long for void* value");
-			}
-
-			*reinterpret_cast<void **>(message.Content + startIndex) = value;
+			Append(value);
 		}
 
 		void AppendValue(int value) {
-			MessageBuilder::AppendValue(message, value);
+			Append(value);
 		}
 
 		void AppendValue(long value) {
-			MessageBuilder::AppendValue(message, value);
+			Append(value);
 		}
 
 		void AppendValue(unsigned int value) {
-			MessageBuilder::AppendValue(message, value);
+			Append(value);
 		}
 
 		void AppendValue(unsigned long value) {
-			MessageBuilder::AppendValue(message, value);
+			Append(value);
 		}
 
 		void AppendValue(unsigned long long value) {
-			MessageBuilder::AppendValue(message, value);
+			Append(value);
+		}
+
+	private:
+		/// <summary>
+		/// This runs inside the functions of the monitored program. A value that does
+		/// not fit, such as a very long path, must not become an error that leaves
+		/// such a function: nothing in the program expects it and the program ends.
+		/// </summary>
+		template <typename T> void Append(T value) noexcept {
+			if (isTooLong)
+				return;
+
+			try {
+				MessageBuilder::AppendValue(message, value);
+			} catch (...) {
+				isTooLong = true;
+			}
 		}
 	};
 }
