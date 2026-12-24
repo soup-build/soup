@@ -1,0 +1,22 @@
+#!/bin/bash
+# Build and run the tests of the process monitor
+echo "Test Monitor: $1"
+
+# Stop on first error
+set -e
+
+FLAVOR="$1"
+SCRIPTS_DIR=$(dirname "$0")
+ROOT_DIR=$SCRIPTS_DIR/../..
+MONITOR_DIR=$ROOT_DIR/code/monitor
+
+soup restore $MONITOR_DIR/test/
+soup build $MONITOR_DIR/test/ -flavor $FLAVOR
+soup restore $MONITOR_DIR/host-tests/
+soup build $MONITOR_DIR/host-tests/ -flavor $FLAVOR
+
+TARGET_DIR=$(soup target $MONITOR_DIR/test/ -flavor $FLAVOR)
+TESTS_DIR=$(soup target $MONITOR_DIR/host-tests/ -flavor $FLAVOR)
+
+echo "$TESTS_DIR/bin/monitor-host-tests $TARGET_DIR/bin/monitor-test-target"
+"$TESTS_DIR/bin/monitor-host-tests" "$TARGET_DIR/bin/monitor-test-target"
