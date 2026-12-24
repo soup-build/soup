@@ -147,7 +147,7 @@ jobs:
     - name: Soup Build Interop C# to C++
       run: soup build ./soup/samples/interop/csharp-to-cpp/application/ -flavor ${{matrix.config}}
 
-    # Test the process monitor. Last, so that a failure here does not hide the
+    # Process monitor tests must run last to ensure a failure here does not hide the
     # result of the builds above.
     - name: Test Monitor (Linux)
       if: matrix.os == 'ubuntu-24.04'
