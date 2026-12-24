@@ -23,7 +23,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"bad-pointers"});
 
 			Assert::AreEqual(std::string(), result.StandardError, "Verify stderr");
-			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+			result.VerifyExitCode(0);
 		}
 
 		// [[Fact]]
@@ -32,13 +32,11 @@ namespace Monitor::Tests {
 			// over its id, the process must still count as running
 			auto result = m_context.Run({"leave-behind-thread-exec"});
 
-			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+			result.VerifyExitCode(0);
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
-			Assert::AreEqual((size_t)1, processIds.size(), "Verify one process was started");
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
-			Assert::IsTrue(
-				result.HasLogContaining("1 process(es) of the operation had not exited"),
-				"Verify the warning");
+			result.VerifyLogContaining("1 process(es) of the operation had not exited");
 			Platform::VerifyNothingAttached();
 		}
 
@@ -50,10 +48,10 @@ namespace Monitor::Tests {
 		auto className = "LinuxProcessTests";
 		auto testClass = std::make_shared<LinuxProcessTests>(context);
 		TestState state = {0, 0};
-		state += RunTest(className, "BadPointers_AreNotAnError", [&]() {
+		state += RunMonitorTest(className, "BadPointers_AreNotAnError", [&]() {
 			testClass->BadPointers_AreNotAnError();
 		});
-		state += RunTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
+		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
 		});
 		return state;

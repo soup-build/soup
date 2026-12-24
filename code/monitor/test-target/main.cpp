@@ -14,6 +14,8 @@ import Monitor.TestTarget;
 using namespace Monitor::TestTarget;
 
 int main(int argc, char **argv) {
+	DisableErrorDialogs();
+
 	auto mode = std::string(argc > 1 ? argv[1] : "");
 	auto argument = argc > 2 ? argv[2] : "";
 	auto secondArgument = argc > 3 ? argv[3] : "";

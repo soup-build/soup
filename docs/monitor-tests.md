@@ -14,7 +14,7 @@ They are integration tests: a real process is started and traced, nothing is moc
 scripts\windows\test-monitor.cmd Debug
 ```
 
-The script builds the two packages below and runs the tests. On Windows it also builds the x64 and x86 client dlls and copies them next to the test executable, the monitor loads them from the folder of the running executable. The pull request build runs the script on both platforms. It prints the tests that fail and the number that passed and failed, and exits with a non-zero code when one fails. A run takes less than a second after the build.
+The script builds the two packages below and runs the tests. On Windows it also builds the x64 and x86 client dlls and copies them next to the test executable, the monitor loads them from the folder of the running executable. The pull request build runs the script on both platforms. It prints the name of each test as it starts, the tests that fail and the number that passed and failed, and exits with a non-zero code when one fails. A failed check prints the whole result of the program: exit code, output, the reported accesses and the log. On Linux a run takes less than a second after the build.
 
 ## Layout
 
@@ -38,6 +38,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `read <file>` | Opens the file for reading, exit code 1 when it does not exist |
 | `write <file>` | Writes the file |
 | `delete <file>` | Deletes the file |
+| `wait-forever` | Stays around for a minute, the way a process that was left behind does |
 | `spawn <mode> <argument>` | Runs itself with the mode in a child process and returns its exit code |
 | `bad-pointers` | Linux. Calls every traced file system call with a pointer that cannot be read |
 | `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |
@@ -46,7 +47,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 
 ## What is covered
 
-Shared. These state the behaviour of the Linux monitor, the Windows monitor is expected to match it:
+Shared. These state the behaviour of the Linux monitor. The Windows monitor is meant to match it and does not pass all of them yet:
 
 - The exit code of the program, also when it starts a child
 - stdout and stderr, also when the program writes more than a pipe holds
@@ -56,7 +57,7 @@ Shared. These state the behaviour of the Linux monitor, the Windows monitor is e
 - A second operation is not told about the files of the first
 - A missing executable or working directory is a failed operation with exit code 127 and the reason in stderr
 - Processes that are left behind, one and a hundred, are ended and named in a warning
-- Children that had ended by themselves are not reported as left behind
+- Children that had ended by themselves are not reported as left behind. This only checks something on a platform that reports processes that are left behind
 - When the monitor callback throws, the next operation is clean
 
 Linux only, because the behaviour does not exist on Windows:

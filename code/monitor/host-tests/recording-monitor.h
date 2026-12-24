@@ -29,8 +29,8 @@ namespace Monitor::Tests {
 			return value;
 		}
 
-		// Throw from the first write that is reported, the way a failing build
-		// callback would
+		// Throw from every write that is reported, the way a failing build callback
+		// would
 		bool ThrowOnWrite = false;
 
 		void OnCreateProcess(std::string_view applicationName, bool) override final {
@@ -38,7 +38,8 @@ namespace Monitor::Tests {
 		}
 
 		void TouchFileRead(Path filePath, bool exists, bool) override final {
-			Add(std::format("read: {} {}", NormalizePath(filePath.ToString()), exists ? "exists" : "missing"));
+			Add(std::format(
+				"read: {} {}", NormalizePath(filePath.ToString()), exists ? "exists" : "missing"));
 		}
 
 		void TouchFileWrite(Path filePath, bool) override final {

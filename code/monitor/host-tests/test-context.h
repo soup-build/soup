@@ -8,6 +8,26 @@
 
 namespace Monitor::Tests {
 	/// <summary>
+	/// Check two values and put both in the message of the failure
+	/// </summary>
+	template <typename T>
+	void VerifyEqual(const T &expected, const T &actual, std::string_view message) {
+		if (!(expected == actual)) {
+			Assert::Fail(std::format("{} Expected<{}> Actual<{}>", message, expected, actual));
+		}
+	}
+
+	/// <summary>
+	/// Run a test and name it first. When a test takes the test executable down,
+	/// the output says which one it was.
+	/// </summary>
+	template <typename T>
+	TestState RunMonitorTest(std::string className, std::string testName, T test) {
+		std::cout << "RUN: " << className << "::" << testName << std::endl;
+		return RunTest(std::move(className), std::move(testName), std::move(test));
+	}
+
+	/// <summary>
 	/// The result of one program that ran under the monitor
 	/// </summary>
 	struct RunResult {
@@ -31,6 +51,82 @@ namespace Monitor::Tests {
 			return std::any_of(Log.begin(), Log.end(), [&](const std::string &line) {
 				return line.find(value) != std::string::npos;
 			});
+		}
+
+		void VerifyExitCode(int expected) const {
+			if (ExitCode != expected) {
+				Assert::Fail(
+					std::format(
+						"Verify exit code Expected<{}> Actual<{}>\n{}",
+						expected,
+						ExitCode,
+						Describe()));
+			}
+		}
+
+		/// <summary>
+		/// Check anything else about the run, the message of the failure has the
+		/// whole result
+		/// </summary>
+		void Verify(bool condition, std::string_view message) const {
+			if (!condition)
+				Assert::Fail(std::format("{}\n{}", message, Describe()));
+		}
+
+		void VerifyEvent(std::string_view expected) const {
+			if (!HasEvent(expected))
+				Assert::Fail(std::format("Verify <{}> is reported\n{}", expected, Describe()));
+		}
+
+		void VerifyNoEventContaining(std::string_view value) const {
+			if (HasEventContaining(value)) {
+				Assert::Fail(
+					std::format("Verify nothing with <{}> is reported\n{}", value, Describe()));
+			}
+		}
+
+		void VerifyLogContaining(std::string_view value) const {
+			if (!HasLogContaining(value))
+				Assert::Fail(std::format("Verify the log has <{}>\n{}", value, Describe()));
+		}
+
+		void VerifyNoLogContaining(std::string_view value) const {
+			if (HasLogContaining(value))
+				Assert::Fail(std::format("Verify the log has no <{}>\n{}", value, Describe()));
+		}
+
+		/// <summary>
+		/// The whole result for the message of a failed check. The output of the build
+		/// machine is often all there is to find out why a test failed.
+		/// </summary>
+		std::string Describe() const {
+			auto result = std::stringstream();
+			result << "  exit code: " << ExitCode << "\n";
+			result << "  stdout: <" << Shorten(StandardOutput) << ">\n";
+			result << "  stderr: <" << Shorten(StandardError) << ">\n";
+			AppendLines(result, "events", Events);
+			AppendLines(result, "log", Log);
+			return result.str();
+		}
+
+	private:
+		static std::string Shorten(const std::string &value) {
+			const size_t Limit = 300;
+			if (value.size() <= Limit)
+				return value;
+			return value.substr(0, Limit) + std::format("... ({} bytes)", value.size());
+		}
+
+		static void AppendLines(
+			std::stringstream &result,
+			std::string_view name,
+			const std::vector<std::string> &lines) {
+			const size_t Limit = 40;
+			result << "  " << name << ": " << lines.size() << "\n";
+			for (size_t i = 0; i < lines.size() && i < Limit; i++)
+				result << "    " << Shorten(lines[i]) << "\n";
+			if (lines.size() > Limit)
+				result << "    ...\n";
 		}
 	};
 
@@ -79,9 +175,14 @@ namespace Monitor::Tests {
 		}
 
 		static void VerifyNotRunning(const std::vector<long long> &processIds) {
+			// A process that was ended can take a moment to be gone
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 			for (auto processId : processIds) {
-				if (Platform::IsProcessRunning(processId))
-					Assert::Fail(std::format("Process {} is still running", processId));
+				while (Platform::IsProcessRunning(processId)) {
+					if (std::chrono::steady_clock::now() > deadline)
+						Assert::Fail(std::format("Process {} is still running", processId));
+					std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				}
 			}
 		}
 
