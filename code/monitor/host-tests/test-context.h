@@ -3,6 +3,7 @@
 // </copyright>
 
 #pragma once
+#include "platform.h"
 #include "recording-monitor.h"
 
 namespace Monitor::Tests {
@@ -53,10 +54,30 @@ namespace Monitor::Tests {
 		}
 
 		/// <summary>
-		/// A path in the working directory of the tests, with forward slashes
+		/// A path in the working directory of the tests, in the form the tests compare
+		/// paths in
 		/// </summary>
 		std::string GetFile(std::string_view name) const {
-			return (m_root / name).generic_string();
+			return RecordingMonitor::NormalizePath((m_root / name).generic_string());
+		}
+
+		/// <summary>
+		/// The process ids, one on each line, that the test program printed
+		/// </summary>
+		static std::vector<long long> ParseProcessIds(const std::string &output) {
+			auto result = std::vector<long long>();
+			auto stream = std::istringstream(output);
+			long long value;
+			while (stream >> value)
+				result.push_back(value);
+			return result;
+		}
+
+		static void VerifyNotRunning(const std::vector<long long> &processIds) {
+			for (auto processId : processIds) {
+				if (Platform::IsProcessRunning(processId))
+					Assert::Fail(std::format("Process {} is still running", processId));
+			}
 		}
 
 		void WriteFile(std::string_view name) const {
@@ -72,7 +93,7 @@ namespace Monitor::Tests {
 		/// Run the test program with the arguments under the monitor
 		/// </summary>
 		RunResult Run(std::vector<std::string> arguments) const {
-			return Run(m_target, m_root.generic_string() + "/", std::move(arguments), false);
+			return Run(m_target, GetFile(""), std::move(arguments), false);
 		}
 
 		RunResult Run(

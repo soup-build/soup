@@ -134,6 +134,88 @@ namespace Monitor::Tests {
 				"Verify the first operation is not reported for the second");
 		}
 
+		// [[Fact]]
+		void MissingExecutable_FailsOperation() {
+			// A program that cannot be started is a failed operation with the reason in
+			// its output, the same as a program that starts and fails
+			auto executable = m_context.GetFile("does-not-exist");
+
+			auto result = m_context.Run(executable, m_context.GetFile(""), {}, false);
+
+			Assert::AreEqual(127, result.ExitCode, "Verify exit code");
+			Assert::IsTrue(
+				RecordingMonitor::NormalizePath(result.StandardError).find(executable) !=
+					std::string::npos,
+				"Verify stderr names the executable");
+			Platform::VerifyNothingAttached();
+		}
+
+		// [[Fact]]
+		void MissingWorkingDirectory_FailsOperation() {
+			auto directory = m_context.GetFile("does-not-exist/");
+
+			auto result = m_context.Run(m_context.GetTarget(), directory, {"exit", "0"}, false);
+
+			Assert::AreEqual(127, result.ExitCode, "Verify exit code");
+			Assert::IsTrue(
+				RecordingMonitor::NormalizePath(result.StandardError).find(directory) !=
+					std::string::npos,
+				"Verify stderr names the directory");
+			Platform::VerifyNothingAttached();
+		}
+
+		// [[Fact]]
+		void LeftBehind_OneProcess_IsEnded() {
+			// What an operation started does not outlive it
+			auto result = m_context.Run({"leave-behind", "1"});
+
+			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			Assert::AreEqual((size_t)1, processIds.size(), "Verify one process was started");
+			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// [[Fact]]
+		void LeftBehind_ManyProcesses_AreEnded() {
+			auto result = m_context.Run({"leave-behind", "20"});
+
+			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			Assert::AreEqual((size_t)20, processIds.size(), "Verify the processes were started");
+			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// [[Fact]]
+		void MonitorThrows_NextOperationIsClean() {
+			// The callback fails while a child of the program is in the middle of a
+			// write and its parent waits for it
+			auto file = m_context.GetFile("monitor-throws.txt");
+
+			bool threw = false;
+			try {
+				m_context.Run(
+					m_context.GetTarget(), m_context.GetFile(""), {"spawn", "write", file}, true);
+			} catch (const std::runtime_error &error) {
+				threw = std::string_view(error.what()).find("write rejected") != std::string::npos;
+			}
+
+			Assert::IsTrue(threw, "Verify the error of the callback is passed on");
+			Platform::VerifyNothingAttached();
+
+			// The next operation runs, and sees nothing of the last one
+			auto next = m_context.GetFile("monitor-throws-next.txt");
+			auto result = m_context.Run({"write", next});
+
+			Assert::AreEqual(0, result.ExitCode, "Verify exit code");
+			Assert::IsTrue(result.HasEvent(std::format("write: {}", next)), "Verify next write");
+			Assert::IsFalse(
+				result.HasEventContaining("monitor-throws.txt"),
+				"Verify the abandoned operation is not reported for the next");
+			Platform::VerifyNothingAttached();
+		}
+
 	private:
 		const TestContext &m_context;
 	};
@@ -159,6 +241,21 @@ namespace Monitor::Tests {
 		});
 		state += RunTest(className, "Sequential_NothingCarriesOver", [&]() {
 			testClass->Sequential_NothingCarriesOver();
+		});
+		state += RunTest(className, "MissingExecutable_FailsOperation", [&]() {
+			testClass->MissingExecutable_FailsOperation();
+		});
+		state += RunTest(className, "MissingWorkingDirectory_FailsOperation", [&]() {
+			testClass->MissingWorkingDirectory_FailsOperation();
+		});
+		state += RunTest(className, "LeftBehind_OneProcess_IsEnded", [&]() {
+			testClass->LeftBehind_OneProcess_IsEnded();
+		});
+		state += RunTest(className, "LeftBehind_ManyProcesses_AreEnded", [&]() {
+			testClass->LeftBehind_ManyProcesses_AreEnded();
+		});
+		state += RunTest(className, "MonitorThrows_NextOperationIsClean", [&]() {
+			testClass->MonitorThrows_NextOperationIsClean();
 		});
 		return state;
 	}

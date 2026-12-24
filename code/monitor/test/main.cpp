@@ -20,6 +20,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #elif defined(_WIN32)
+#define NOMINMAX
 #include <windows.h>
 #endif
 
@@ -28,6 +29,17 @@ namespace {
 		std::cerr << "monitor-test-target: " << message << std::endl;
 		return 2;
 	}
+
+	// The longest a process that is left behind stays around when nothing ends it
+	const int WaitForeverSeconds = 60;
+
+#if defined(_WIN32)
+	std::string GetSelf() {
+		char path[MAX_PATH];
+		auto length = GetModuleFileNameA(nullptr, path, MAX_PATH);
+		return std::string(path, length);
+	}
+#endif
 
 	/// <summary>
 	/// Run this program again with another mode and wait for it
@@ -47,7 +59,7 @@ namespace {
 			return Fail("waitpid failed");
 		return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 #elif defined(_WIN32)
-		auto command = std::string("\"") + self + "\" " + mode + " \"" + argument + "\"";
+		auto command = "\"" + GetSelf() + "\" " + mode + " \"" + argument + "\"";
 		STARTUPINFOA startup = {};
 		startup.cb = sizeof(startup);
 		PROCESS_INFORMATION process = {};
@@ -125,8 +137,8 @@ namespace {
 				DetachFromOutput();
 				close(ready[0]);
 				close(ready[1]);
-				while (true)
-					pause();
+				sleep(WaitForeverSeconds);
+				_exit(0);
 			}
 
 			// The child has detached when its end of the pipe is closed
@@ -165,8 +177,8 @@ namespace {
 			g_self = self;
 			pthread_t thread;
 			pthread_create(&thread, nullptr, ExecFromThread, nullptr);
-			while (true)
-				pause();
+			sleep(WaitForeverSeconds);
+			_exit(0);
 		}
 
 		// The write end closes when the new program has replaced the child
@@ -198,6 +210,37 @@ namespace {
 		close(done[1]);
 		char byte;
 		(void)!read(done[0], &byte, 1);
+		return 0;
+	}
+#elif defined(_WIN32)
+	/// <summary>
+	/// Start processes that are still running when this one ends, and print their ids
+	/// </summary>
+	int LeaveBehind(int count) {
+		for (int i = 0; i < count; i++) {
+			auto command = "\"" + GetSelf() + "\" wait-forever";
+			STARTUPINFOA startup = {};
+			startup.cb = sizeof(startup);
+			PROCESS_INFORMATION process = {};
+
+			// No handle is inherited: a process that holds the output pipes is waited for
+			if (!CreateProcessA(
+					nullptr,
+					command.data(),
+					nullptr,
+					nullptr,
+					FALSE,
+					DETACHED_PROCESS,
+					nullptr,
+					nullptr,
+					&startup,
+					&process))
+				return Fail("CreateProcess failed");
+			std::cout << process.dwProcessId << std::endl;
+			CloseHandle(process.hThread);
+			CloseHandle(process.hProcess);
+		}
+
 		return 0;
 	}
 #endif
@@ -239,18 +282,27 @@ int main(int argc, char **argv) {
 		return RunSelf(argv[0], argv[2], argv[3]);
 	}
 
+#if defined(__linux__) || defined(_WIN32)
+	if (mode == "leave-behind") {
+		return LeaveBehind(std::atoi(argument));
+	} else if (mode == "wait-forever") {
+		// Not for ever: a test that fails to end this process must not leave it around
+#if defined(__linux__)
+		sleep(WaitForeverSeconds);
+#else
+		Sleep(WaitForeverSeconds * 1000);
+#endif
+		return 0;
+	}
+#endif
+
 #if defined(__linux__)
 	if (mode == "bad-pointers") {
 		return BadPointers();
-	} else if (mode == "leave-behind") {
-		return LeaveBehind(std::atoi(argument));
 	} else if (mode == "leave-behind-thread-exec") {
 		return LeaveBehindThreadExec(argv[0]);
 	} else if (mode == "children-exit-early") {
 		return ChildrenExitEarly();
-	} else if (mode == "wait-forever") {
-		while (true)
-			pause();
 	}
 #endif
 
