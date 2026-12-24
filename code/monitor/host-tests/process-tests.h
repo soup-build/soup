@@ -7,8 +7,7 @@
 
 namespace Monitor::Tests {
 	/// <summary>
-	/// Behaviour every platform's monitor must have. The comment on each test is
-	/// the record of what is covered and why.
+	/// Behaviour every platform's monitor must have.
 	/// </summary>
 	class ProcessTests {
 	public:
