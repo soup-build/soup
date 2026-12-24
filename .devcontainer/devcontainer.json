@@ -3,7 +3,6 @@
   "build": {
     "dockerfile": "Containerfile"
   },
-  "postCreateCommand": "dotnet restore code/generate-sharp/generate-sharp.sln && swhere",
   "postStartCommand": {
     "gh-auth": "if [ -n \"$GH_TOKEN\" ]; then gh auth setup-git; else echo 'GH_TOKEN is not set in the container: gh and git push will be unauthenticated.'; fi",
     "openvscode-server": "sh .devcontainer/openvscode-server.sh"

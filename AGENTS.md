@@ -42,7 +42,7 @@ dotnet test -c Debug code/generate-sharp/generate-sharp.sln                   # 
 ### Known environment gotchas
 
 - **`module file ... built from a different branch than the compiler`**: the devcontainer installs clang from the nightly apt.llvm.org snapshot, so a package upgrade replaces the compiler in place and clang then rejects every `.pcm` an older build wrote. Soup does not detect that the compiler changed, so it keeps the old files. Rebuild with `-force` (`soup build <path> -flavor Debug -force`, ~8 min for the CLI). This also rebuilds cached packages in `~/.soup/out`.
-- **`Missing SDK Nuget`**: `swhere` only registers the Nuget SDK when `~/.nuget/packages` exists. The devcontainer runs `dotnet restore` and then `swhere` when it is created; in an older container run `dotnet restore code/generate-sharp/generate-sharp.sln && swhere` once.
+- **`Missing SDK Nuget`**: `swhere` only registers the Nuget SDK when `~/.nuget/packages` exists. Run `dotnet restore code/generate-sharp/generate-sharp.sln && swhere` once in a new container.
 - `File ... observed as both input and output` warnings during builds are pre-existing noise.
 - Windows-only samples (`windows-application`, `directx`) cannot build on Linux.
 
