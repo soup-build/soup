@@ -27,6 +27,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `code/monitor/host-tests/process-tests.h` | Tests that only use `IMonitorProcessManager` and `ISystemAccessMonitor`, the interfaces every platform implements. |
 | `code/monitor/host-tests/platform.h` | The questions the tests ask the operating system: is a process running, is anything still attached to the monitor. |
 | `code/monitor/host-tests/linux/linux-process-tests.h` | Tests that are specific to the ptrace monitor. |
+| `code/monitor/host-tests/windows/windows-process-tests.h` | Tests that are specific to the Detours monitor. |
 
 ## Modes of the test program
 
@@ -51,6 +52,7 @@ The comment on each test method says what it covers and why. That is the source 
 
 - `code/monitor/host-tests/process-tests.h`: behaviour every platform's monitor must have.
 - `code/monitor/host-tests/linux/linux-process-tests.h`: cases that only exist on Linux.
+- `code/monitor/host-tests/windows/windows-process-tests.h`: cases that only exist on Windows.
 
 Tests the Windows monitor does not pass yet are compiled out with `#if !defined(_WIN32)` where they are registered, at the end of `process-tests.h`.
 

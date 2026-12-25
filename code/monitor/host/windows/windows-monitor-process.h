@@ -18,6 +18,9 @@ namespace Monitor::Windows {
 		Opal::System::SmartHandle EventHandle;
 		Opal::System::SmartHandle PipeHandle;
 		Message Message;
+
+		// The content received so far of a message that is sent in several parts
+		std::vector<uint8_t> PartialContent;
 		bool IsConnected;
 		bool HasPendingIO;
 	};
@@ -689,6 +692,7 @@ namespace Monitor::Windows {
 			}
 
 			m_activeClientCount--;
+			pipe.PartialContent.clear();
 
 			// Connect to a new client
 			ConnectToNewClient(pipe);
@@ -736,7 +740,7 @@ namespace Monitor::Windows {
 					}
 
 					// Otherwise the Pending read has finished successfully
-					LogMessage(pipe.Message);
+					LogMessage(pipe);
 				}
 			}
 
@@ -783,17 +787,40 @@ namespace Monitor::Windows {
 						"HandlePipeEvent - GetOverlappedResult - Size Mismatched");
 				}
 
-				LogMessage(pipe.Message);
+				LogMessage(pipe);
 				pipe.HasPendingIO = false;
 			}
 		}
 
-		void LogMessage(Message &message) {
+		void LogMessage(ServerPipeInstance &pipe) {
 			DebugTrace("LogMessage");
+			auto &message = pipe.Message;
+			auto &partial = pipe.PartialContent;
 
-			// Ignore all messages if partial monitor is enabled
-			if (!m_partialMonitor) {
-				m_eventListener.LogMessage(message);
+			if (message.Type == MessageType::Part) {
+				// No real message should come close to this
+				const size_t MaxContentSize = 1024 * 1024;
+				if (partial.size() + message.ContentSize > MaxContentSize)
+					throw std::runtime_error("A monitor message is too large");
+
+				partial.insert(
+					partial.end(), message.Content, message.Content + message.ContentSize);
+			} else {
+				const uint8_t *content = message.Content;
+				auto contentSize = message.ContentSize;
+				if (!partial.empty()) {
+					partial.insert(
+						partial.end(), message.Content, message.Content + message.ContentSize);
+					content = partial.data();
+					contentSize = static_cast<uint32_t>(partial.size());
+				}
+
+				// Ignore all messages if partial monitor is enabled
+				if (!m_partialMonitor) {
+					m_eventListener.LogMessage(message.Type, content, contentSize);
+				}
+
+				partial.clear();
 			}
 		}
 
