@@ -510,10 +510,22 @@ namespace Monitor::Windows {
 				for (auto processId : processIds) {
 					auto handle = OpenProcess(
 						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
+					if (handle == NULL)
+						Log::Warning("TEMPORARY: OpenProcess {} failed {}", processId, GetLastError());
 					if (handle != NULL) {
 						// The job can list a process for a moment after it has exited,
 						// that one was not left behind
 						auto processHandle = Opal::System::SmartHandle(handle);
+						// TEMPORARY
+						if (WaitForSingleObject(handle, 0) != WAIT_TIMEOUT) {
+							DWORD temporaryExitCode = 0;
+							GetExitCodeProcess(handle, &temporaryExitCode);
+							Log::Warning(
+								"TEMPORARY: {} ({}) had exited with {:#x}",
+								GetProcessName(handle),
+								processId,
+								temporaryExitCode);
+						}
 						if (WaitForSingleObject(handle, 0) == WAIT_TIMEOUT) {
 							remaining.push_back(
 								RemainingProcess{
