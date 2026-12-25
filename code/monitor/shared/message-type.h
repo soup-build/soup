@@ -7,5 +7,9 @@ namespace Monitor {
 		Error,
 
 		Detour,
+
+		// One piece of a message that is too large for a single Message.
+		// A sequence of parts will be followed by the final type.
+		Part,
 	};
 }
