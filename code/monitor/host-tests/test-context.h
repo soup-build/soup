@@ -157,6 +157,10 @@ namespace Monitor::Tests {
 #endif
 		}
 
+		const std::filesystem::path &GetRoot() const {
+			return m_root;
+		}
+
 		const std::string &GetTarget() const {
 			return m_target;
 		}

@@ -52,6 +52,8 @@ using namespace Soup::Test;
 
 #if defined(__linux__)
 #include "linux/linux-process-tests.h"
+#elif defined(_WIN32)
+#include "windows/windows-process-tests.h"
 #endif
 
 int RunTests(int argc, char **argv) {
@@ -90,6 +92,8 @@ int RunTests(int argc, char **argv) {
 	state += Monitor::Tests::RunProcessTests(context);
 #if defined(__linux__)
 	state += Monitor::Tests::RunLinuxProcessTests(context);
+#elif defined(_WIN32)
+	state += Monitor::Tests::RunWindowsProcessTests(context);
 #endif
 
 	std::cout << state.PassCount << " PASSED." << std::endl;

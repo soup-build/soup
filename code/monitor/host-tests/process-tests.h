@@ -286,12 +286,9 @@ namespace Monitor::Tests {
 			className, "Read_ExistingFile", [&]() { testClass->Read_ExistingFile(); });
 		state +=
 			RunMonitorTest(className, "Read_MissingFile", [&]() { testClass->Read_MissingFile(); });
-#if !defined(_WIN32)
-		// TODO: on Windows a path too long for a monitor message ends the program
 		state += RunMonitorTest(className, "Read_PathTooLong_IsNotAnError", [&]() {
 			testClass->Read_PathTooLong_IsNotAnError();
 		});
-#endif
 		state += RunMonitorTest(className, "Write_File", [&]() { testClass->Write_File(); });
 		state += RunMonitorTest(className, "Delete_File", [&]() { testClass->Delete_File(); });
 		state += RunMonitorTest(className, "ChildProcess_WriteIsReported", [&]() {
