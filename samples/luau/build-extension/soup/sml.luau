@@ -3,22 +3,51 @@
 -- Copyright (c) Soup. All rights reserved.
 -- </copyright>
 
--- Typed access to SML values.
+-- Schemas that convert between SML values and typed Luau values.
 --
--- Build state arrives as untyped SML, so its shape has to be checked when the extension runs.
--- Each function here checks a value and returns it with a precise type, which lets the type
--- checker verify everything that happens afterwards. This is the only module that uses `any`.
+-- A schema is declared once. The type checker derives the static type from it, `decode` checks
+-- an SML value and returns that type, and `encode` converts it back:
+--
+--     local Recipe = Sml.object({ Name = Sml.string, Source = Sml.list(Sml.string) })
+--     local recipe = Recipe.decode(value, "Recipe") -- { Name: string, Source: { string } }
+--
+-- `any` is only used in this module, where the checks are made at runtime.
 
 export type Value = string | number | boolean | List | Table
 export type List = { Value }
 export type Table = { [string]: Value }
 
+export type Schema<T> = {
+	read decode: (value: unknown, path: string) -> T,
+	read encode: (value: T, path: string) -> Value,
+}
+
+export type Version = { major: number, minor: number, patch: number }
+
+-- The type that a schema decodes to
+export type function TypeOf(schema)
+	return schema:readproperty(types.singleton("decode")):returns().head[1]
+end
+
+-- The type of an object from a table of property schemas
+type function TypeOfShape(shape)
+	local result = types.newtable()
+	for name, property in shape:properties() do
+		local decode = property.read:readproperty(types.singleton("decode"))
+		result:setproperty(name, decode:returns().head[1])
+	end
+	return result
+end
+
 local Sml = {}
 
 -- Luau uses one table type for both SML lists and SML tables, so a plain `{}` is ambiguous.
--- Values created through this module carry a marker that keeps the two distinct when empty.
+-- Encoded values carry a marker that keeps the two distinct when empty.
 local ListMarker = table.freeze({})
 local TableMarker = table.freeze({})
+
+-- The undeclared properties of each decoded open object
+local undeclared: { [any]: Table } = setmetatable({} :: any, { __mode = "k" }) :: any
 
 local function describe(value: unknown): string
 	if type(value) ~= "table" then
@@ -37,54 +66,171 @@ end
 
 local function check(value: unknown, expected: string, path: string)
 	local actual = describe(value)
-	if actual ~= expected then
+	-- The schema resolves which kind of empty value was meant
+	local isResolved = actual == "ambiguous {}" and (expected == "list" or expected == "table")
+	if value == nil then
+		error(`SML property [{path}] is required`, 0)
+	elseif actual ~= expected and not isResolved then
 		error(`SML property [{path}] must be a {expected}, found {actual}`, 0)
 	end
 end
 
--- Create a list that remains a list when it is empty
-function Sml.list(values: List): List
+local function primitive(name: string): any
+	local function convert(value: unknown, path: string): any
+		check(value, name, path)
+		return value
+	end
+	return table.freeze({ decode = convert, encode = convert })
+end
+
+-- Mark a raw SML list
+function Sml.rawList(values: List): List
 	return setmetatable(values :: any, ListMarker) :: any
 end
 
--- Create a table that remains a table when it is empty
-function Sml.table(values: Table): Table
+-- Mark a raw SML table
+function Sml.rawTable(values: Table): Table
 	return setmetatable(values :: any, TableMarker) :: any
 end
 
--- Get a required string
-function Sml.getString(parent: Table, key: string): string
-	local value: any = parent[key]
-	check(value, "string", key)
-	return value
+Sml.string = primitive("string") :: Schema<string>
+Sml.boolean = primitive("boolean") :: Schema<boolean>
+
+local function convertInteger(value: unknown, path: string): number
+	check(value, "number", path)
+	local number: number = value :: any
+	if number % 1 ~= 0 then
+		error(`SML property [{path}] must be an integer, found {number}`, 0)
+	end
+	return number
 end
 
--- Get a required table
-function Sml.getTable(parent: Table, key: string): Table
-	local value: any = parent[key]
-	check(value, "table", key)
-	return value
+Sml.integer = table.freeze({
+	decode = convertInteger,
+	encode = convertInteger :: (number, string) -> Value,
+}) :: Schema<number>
+
+-- A version is text in the build state, but the build logic works with its parts
+Sml.version = table.freeze({
+	decode = function(value: unknown, path: string): Version
+		check(value, "string", path)
+		local major, minor, patch = string.match(value :: any, "^(%d+)%.(%d+)%.(%d+)$")
+		if major == nil then
+			error(`SML property [{path}] must be a version, found '{value}'`, 0)
+		end
+		local function part(text: any): number
+			return tonumber(text) :: any
+		end
+		return { major = part(major), minor = part(minor), patch = part(patch) }
+	end,
+	encode = function(value: Version, _path: string): Value
+		return `{value.major}.{value.minor}.{value.patch}`
+	end,
+}) :: Schema<Version>
+
+-- One of a fixed set of strings, given as the keys of a table
+function Sml.enum<S>(names: S): Schema<keyof<S>>
+	local function convert(value: any, path: string): any
+		check(value, "string", path)
+		if (names :: any)[value] == nil then
+			error(`SML property [{path}] has unknown value '{value}'`, 0)
+		end
+		return value
+	end
+	return table.freeze({ decode = convert, encode = convert }) :: any
 end
 
--- Get a table, adding an empty one if it is missing
-function Sml.ensureTable(parent: Table, key: string): Table
-	if parent[key] == nil then
-		parent[key] = Sml.table({})
-	end
-	return Sml.getTable(parent, key)
+-- A property that can be missing
+function Sml.optional<S>(schema: S): Schema<TypeOf<S>?>
+	local inner: any = schema
+	return table.freeze({
+		decode = function(value: any, path: string): any
+			return if value == nil then nil else inner.decode(value, path)
+		end,
+		encode = function(value: any, path: string): any
+			return if value == nil then nil else inner.encode(value, path)
+		end,
+	}) :: any
 end
 
--- Get a list of strings, adding an empty one if it is missing
-function Sml.ensureStringList(parent: Table, key: string): { string }
-	if parent[key] == nil then
-		parent[key] = Sml.list({})
+local function collection(kind: string, keyType: string, marker: any, item: any): any
+	local function convert(value: any, path: string, convertItem: any): any
+		check(value, kind, path)
+		local result: any = {}
+		for key, child in value do
+			local childPath = if kind == "list" then `{path}[{key}]` else `{path}.{key}`
+			check(key, keyType, `{childPath} key`)
+			result[key] = convertItem(child, childPath)
+		end
+		return result
 	end
-	local list: any = parent[key]
-	check(list, "list", key)
-	for index, value in list do
-		check(value, "string", `{key}[{index}]`)
-	end
-	return list
+	return table.freeze({
+		decode = function(value: any, path: string): any
+			return convert(value, path, item.decode)
+		end,
+		encode = function(value: any, path: string): any
+			return setmetatable(convert(value, path, item.encode), marker)
+		end,
+	})
+end
+
+-- A list where every item has the same schema
+function Sml.list<S>(item: S): Schema<{ TypeOf<S> }>
+	return collection("list", "number", ListMarker, item)
+end
+
+-- A table with any keys where every value has the same schema
+function Sml.map<S>(item: S): Schema<{ [string]: TypeOf<S> }>
+	return collection("table", "string", TableMarker, item)
+end
+
+local function object(shape: any, isOpen: boolean): any
+	return table.freeze({
+		decode = function(value: any, path: string): any
+			check(value, "table", path)
+			local result: any = {}
+			local extra: Table = {}
+			for name, child in value do
+				if shape[name] == nil then
+					if not isOpen then
+						error(`SML property [{path}.{name}] is not declared`, 0)
+					end
+					extra[name] = child
+				end
+			end
+			for name, schema in shape do
+				result[name] = schema.decode(value[name], `{path}.{name}`)
+			end
+			if isOpen then
+				undeclared[result] = extra
+			end
+			return result
+		end,
+		encode = function(value: any, path: string): any
+			check(value, "table", path)
+			for name in value do
+				if shape[name] == nil then
+					error(`SML property [{path}.{name}] is not declared`, 0)
+				end
+			end
+			local result: any = table.clone(undeclared[value] or {})
+			for name, schema in shape do
+				result[name] = schema.encode(value[name], `{path}.{name}`)
+			end
+			return Sml.rawTable(result)
+		end,
+	})
+end
+
+-- A table with declared properties. Any other property is an error.
+function Sml.object<S>(shape: S): Schema<TypeOfShape<S>>
+	return object(shape, false)
+end
+
+-- A view of a table that is shared with other extensions. Properties that are not declared are
+-- hidden from the typed value and written back unchanged.
+function Sml.openObject<S>(shape: S): Schema<TypeOfShape<S>>
+	return object(shape, true)
 end
 
 local function writeString(value: string, path: string): string

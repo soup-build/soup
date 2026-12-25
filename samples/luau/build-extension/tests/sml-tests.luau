@@ -21,41 +21,76 @@ local function expectError(expected: string, callback: () -> ())
 	expectEqual(tostring(message), expected)
 end
 
--- Empty lists and tables stay distinct
-expectEqual(Sml.toString(Sml.list({}), "Root"), "Root: []")
-expectEqual(Sml.toString(Sml.table({}), "Root"), "Root: {}")
+local Item = Sml.object({ File = Sml.string, IsInterface = Sml.optional(Sml.boolean) })
+local Recipe = Sml.object({
+	Name = Sml.string,
+	Version = Sml.version,
+	Type = Sml.enum({ Executable = true, StaticLibrary = true }),
+	Level = Sml.optional(Sml.integer),
+	Source = Sml.list(Item),
+	Macros = Sml.map(Sml.string),
+})
+
+local function createRecipe(): Sml.Table
+	return {
+		Name = "a",
+		Version = "1.2.3",
+		Type = "Executable",
+		Level = 2,
+		Source = { { File = "a.cpp", IsInterface = true }, { File = "b.cpp" } },
+		Macros = { ["c|d"] = "x" },
+	}
+end
+
+-- A value is unchanged after a round trip
+local recipe = Recipe.decode(createRecipe(), "Recipe")
+expectEqual(
+	Sml.toString(Recipe.encode(recipe, "Recipe"), "Recipe"),
+	Sml.toString(createRecipe(), "Recipe")
+)
+
+-- Runtime types are encoded back to their SML form
+recipe.Version.minor += 1
+expectEqual(Sml.toString((Recipe.encode(recipe, "Recipe") :: Sml.Table).Version, "V"), "V: '1.3.3'")
+
+-- The schema keeps empty lists and tables distinct
+recipe.Source = {}
+recipe.Macros = {}
+local empty = Recipe.encode(recipe, "Recipe") :: Sml.Table
+expectEqual(Sml.toString(empty.Source, "Root"), "Root: []")
+expectEqual(Sml.toString(empty.Macros, "Root"), "Root: {}")
 expectError("SML property [Root.A] cannot be ambiguous {}", function()
 	Sml.toString({ A = {} }, "Root")
 end)
 
--- Every value type is written with sorted keys
-expectEqual(
-	Sml.toString({ b = true, a = 1, ["c|d"] = { "x" } }, "Root"),
-	"Root: {\n\t'a': 1\n\t'b': true\n\t'c|d': [\n\t\t'x'\n\t]\n}"
-)
+-- Invalid properties are reported with their full path
+local function expectDecodeError(expected: string, name: string, value: Sml.Value?)
+	expectError(expected, function()
+		local invalid: { [string]: Sml.Value? } = createRecipe() :: any
+		invalid[name] = value
+		Recipe.decode(invalid, "Recipe")
+	end)
+end
+expectDecodeError("SML property [Recipe.Name] is required", "Name", nil)
+expectDecodeError("SML property [Recipe.Name] must be a string, found number", "Name", 1)
+expectDecodeError("SML property [Recipe.Sorce] is not declared", "Sorce", "a")
+expectDecodeError("SML property [Recipe.Type] has unknown value 'Exe'", "Type", "Exe")
+expectDecodeError("SML property [Recipe.Level] must be an integer, found 1.5", "Level", 1.5)
+expectDecodeError("SML property [Recipe.Version] must be a version, found '1'", "Version", "1")
+expectDecodeError("SML property [Recipe.Source] must be a list, found table", "Source", { a = 1 })
+expectDecodeError("SML property [Recipe.Source[1].File] is required", "Source", {
+	{ IsInterface = true } :: Sml.Table,
+} :: Sml.List)
+
+-- An open object keeps the properties it does not declare, also inside of a list
+local View = Sml.list(Sml.openObject({ A = Sml.optional(Sml.string) }))
+local view = View.decode({ { A = "x", B = Sml.rawList({}) } :: Sml.Table }, "Root")
+view[1].A = nil
+expectEqual(Sml.toString(View.encode(view, "Root"), "Root"), "Root: [\n\t{\n\t\t'B': []\n\t}\n]")
 
 -- Text that SML cannot represent is rejected
 expectError("SML property [Root] cannot contain a quote or newline", function()
 	Sml.toString("it's", "Root")
 end)
-
--- Missing and mistyped properties are reported when they are read
-expectError("SML property [Name] must be a string, found nil", function()
-	Sml.getString({}, "Name")
-end)
-expectError("SML property [Name] must be a string, found number", function()
-	Sml.getString({ Name = 1 }, "Name")
-end)
-expectError("SML property [Flags[2]] must be a string, found number", function()
-	Sml.ensureStringList({ Flags = { "a", 2 } }, "Flags")
-end)
-
--- Ensured properties are added to the parent
-local parent = Sml.table({})
-table.insert(Sml.ensureStringList(Sml.ensureTable(parent, "Build"), "Flags"), "a")
-expectEqual(
-	Sml.toString(parent, "Root"),
-	"Root: {\n\t'Build': {\n\t\t'Flags': [\n\t\t\t'a'\n\t\t]\n\t}\n}"
-)
 
 print("All SML tests passed")

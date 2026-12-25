@@ -1,16 +1,53 @@
 # Luau Build Extension (prototype)
-A prototype of a build extension written in [Luau](https://luau.org) instead of Wren. It is the Luau version of the [C++ Build Extension](../../cpp/build-extension/) task: it adds a preprocessor definition to the active state and creates an operation that runs a custom tool.
+A prototype of a build extension written in [Luau](https://luau.org) instead of Wren. It is based on the [C++ Build Extension](../../cpp/build-extension/) task: it adds a preprocessor definition to the active state and creates an operation that runs a custom tool. It also writes to the shared state.
+
+The extension declares the state it uses as a schema. The state is converted from SML into typed values before the task runs, and back into SML afterwards.
 
 > Soup cannot load Luau extensions. `run.luau` stands in for the generate phase, so this sample has no `recipe.sml` and is not built by CI.
+
+## Schemas
+A schema is declared once, and small schemas combine into larger ones:
+
+```luau
+local SourceFile = Sml.object({
+	File = Sml.string,
+	Module = Sml.optional(Sml.string),
+})
+
+local Build = Sml.openObject({
+	TargetType = Sml.enum({ Executable = true, StaticLibrary = true }),
+	Source = Sml.list(SourceFile),
+})
+```
+
+Each schema provides three things:
+
+* **A static type**, which the type checker derives from the declaration. Here `Build` is `{ TargetType: "Executable" | "StaticLibrary", Source: { { File: string, Module: string? } } }`.
+* **`decode`**, which checks an SML value and returns the typed value. An error names the full path, such as `SML property [Recipe.Source[1].File] is required`.
+* **`encode`**, which converts the typed value back into SML.
+
+| Schema | SML | Luau type |
+|---|---|---|
+| `Sml.string`, `Sml.boolean` | String, Boolean | `string`, `boolean` |
+| `Sml.integer` | Integer | `number`, checked to be whole |
+| `Sml.version` | Version, as text | `{ major: number, minor: number, patch: number }` |
+| `Sml.enum` | String | A union of the allowed strings |
+| `Sml.list`, `Sml.map` | List, Table | `{ T }`, `{ [string]: T }` |
+| `Sml.optional` | A property that can be missing | `T?` |
+| `Sml.object` | Table | A table type. An undeclared property is an error. |
+| `Sml.openObject` | Table | A table type. Undeclared properties are hidden from the task and written back unchanged. |
+
+`Sml.openObject` is for state that is shared with other extensions. The hidden properties belong to the decoded table, so change that table instead of replacing it with a copy.
 
 ## Files
 | File | Purpose |
 |---|---|
+| `extension/build-state.luau` | The schemas for the state that the extension uses |
 | `extension/custom-build-task.luau` | The build extension |
-| `soup/soup.luau` | Types for the Soup interface: `Soup`, `SoupTask` and `Operation` |
-| `soup/sml.luau` | Typed access to SML values, and conversion to SML text |
+| `soup/sml.luau` | The schema library, and conversion to SML text |
+| `soup/soup.luau` | The Soup interface. `Soup.task` decodes and encodes the state around a task. |
 | `run.luau` | Runs the extension with sample state and prints the result as SML |
-| `tests/sml-tests.luau` | Tests for the SML rules that are checked at runtime |
+| `tests/sml-tests.luau` | Tests for the rules that are checked at runtime |
 | `tests/type-errors.luau` | Mistakes that the type checker must reject |
 
 ## Run
@@ -18,27 +55,18 @@ Install `luau` and `luau-analyze` from a [Luau release](https://github.com/luau-
 
 ```bash
 # Type check, expect no output
-luau-analyze run.luau extension/custom-build-task.luau soup/sml.luau soup/soup.luau tests/sml-tests.luau
+luau-analyze run.luau extension/build-state.luau extension/custom-build-task.luau soup/sml.luau soup/soup.luau tests/sml-tests.luau
 
-# Expect five type errors
+# Expect seven type errors
 luau-analyze tests/type-errors.luau
 
 luau tests/sml-tests.luau
 luau run.luau
 ```
 
-The `luau` runtime ignores types. A real integration has to run the type checker itself before it runs an extension.
-
-## How SML maps to Luau
-| SML | Luau | Notes |
-|---|---|---|
-| String, Boolean | `string`, `boolean` | |
-| Integer, Float | `number` | Whole floats and integers look the same, and integers above 2^53 lose precision. Wren has the same limits. |
-| Version, Package and Language Reference | `string` | Not covered by the sample. The Wren host also converts these to strings. |
-| List | `{ Value }` | Create with `Sml.list` |
-| Table | `{ [string]: Value }` | Create with `Sml.table`. Keys are sorted when written because Luau does not define an order. |
-
-There are two places where the type checker is not enough:
-
-* **Empty values:** Luau has one table type, so `{}` could be an empty list or an empty table. `Sml.list` and `Sml.table` mark which one is meant, and writing an unmarked `{}` is an error. The host would need to mark the state it passes in.
-* **Unchecked state:** The shape of a recipe is only known when the extension runs. `Sml.getString`, `Sml.getTable` and the other accessors check a property once and return a precise type. Reading a missing key directly returns `nil`, even though its type says otherwise.
+## Limits
+* The `luau` runtime ignores types. A real integration has to run the type checker itself before it runs an extension.
+* Luau has one table type, so a plain `{}` could be an empty list or an empty table. A schema resolves this for declared properties. The host has to mark empty values with `Sml.rawList` or `Sml.rawTable` so that undeclared properties can be written back.
+* Luau has one number type. An undeclared Float with a whole value is written back as an Integer.
+* A schema cannot refer to itself, and there are no schemas for package and language references yet.
+* The type checker cannot infer the parameter of `evaluate`, so a task has to name its `Context` type.

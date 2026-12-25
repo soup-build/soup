@@ -4,45 +4,46 @@
 -- </copyright>
 
 -- A stand-in for the Soup generate phase. It runs the task against sample state and prints the
--- resulting active state and operations as SML.
+-- resulting state and operations as SML.
 
 local CustomBuildTask = require("./extension/custom-build-task")
 local Sml = require("./soup/sml")
 local Soup = require("./soup/soup")
 
-local activeState = Sml.table({
-	Build = Sml.table({
-		PreprocessorDefinitions = Sml.list({ "EXISTING" }),
-		Source = Sml.list({ "main.cpp" }),
-	}),
-})
-local operations = Sml.list({})
+local operations: Sml.List = Sml.rawList({})
+local Strings = Sml.list(Sml.string)
 
-local soup: Soup.Soup = {
-	globalState = Sml.table({
-		Context = Sml.table({ PackageDirectory = "/sample/application/" }),
-		Dependencies = Sml.table({
-			Tool = Sml.table({
-				["samples-cpp-build-extension-tool"] = Sml.table({
-					SharedState = Sml.table({
-						Build = Sml.table({ RunExecutable = "/sample/tool/bin/tool" }),
-					}),
-				}),
-			}),
-		}),
-	}),
-	activeState = activeState,
-	sharedState = Sml.table({}),
+local host: Soup.Host = {
+	globalState = {
+		Context = { PackageDirectory = "/sample/application/", HostPlatform = "Linux" },
+		Dependencies = {
+			Tool = {
+				["samples-cpp-build-extension-tool"] = {
+					SharedState = { Build = { RunExecutable = "/sample/tool/bin/tool" } },
+				},
+			},
+		},
+	},
+	activeState = {
+		-- The task does not declare `Architecture` or `Clang`, they have to be preserved
+		Build = {
+			TargetType = "Executable",
+			Architecture = "x64",
+			Source = { { File = "main.cpp" }, { File = "helper.cpp", Module = "Helper" } },
+		},
+		Clang = { Version = 23, Flags = Sml.rawList({}) },
+	},
+	sharedState = Sml.rawTable({}),
 	createOperation = function(operation)
 		table.insert(
 			operations,
-			Sml.table({
+			Sml.rawTable({
 				Title = operation.title,
 				Executable = operation.executable,
-				Arguments = Sml.list(table.clone(operation.arguments) :: Sml.List),
+				Arguments = Strings.encode(operation.arguments, "Arguments"),
 				WorkingDirectory = operation.workingDirectory,
-				DeclaredInput = Sml.list(table.clone(operation.declaredInput) :: Sml.List),
-				DeclaredOutput = Sml.list(table.clone(operation.declaredOutput) :: Sml.List),
+				DeclaredInput = Strings.encode(operation.declaredInput, "DeclaredInput"),
+				DeclaredOutput = Strings.encode(operation.declaredOutput, "DeclaredOutput"),
 			})
 		)
 	end,
@@ -51,7 +52,8 @@ local soup: Soup.Soup = {
 	end,
 }
 
-CustomBuildTask.evaluate(soup)
+CustomBuildTask.evaluate(host)
 
-print(Sml.toString(activeState, "ActiveState"))
+print(Sml.toString(host.activeState, "ActiveState"))
+print(Sml.toString(host.sharedState, "SharedState"))
 print(Sml.toString(operations, "Operations"))

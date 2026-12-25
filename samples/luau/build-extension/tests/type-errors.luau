@@ -6,25 +6,26 @@
 -- Mistakes the type checker must reject. This file is never run, each marked line is expected to
 -- fail `luau-analyze`.
 
-local Sml = require("../soup/sml")
+local BuildState = require("../extension/build-state")
 local Soup = require("../soup/soup")
 
-local InvalidTask: Soup.SoupTask = {
+return Soup.task({
 	name = "InvalidTask",
-	runBefore = "BuildTask", -- Expect error: must be a list
+	runBefore = {},
 	runAfter = {},
 
-	evaluate = function(soup: Soup.Soup)
-		soup.inof("Hello") -- Expect error: misspelled function
+	globalState = BuildState.GlobalState,
+	activeState = BuildState.ActiveState,
+	sharedState = BuildState.SharedState,
 
-		local build = Sml.ensureTable(soup.activeState, "Build")
-		local definitions = Sml.ensureStringList(build, "PreprocessorDefinitions")
-		table.insert(definitions, 42) -- Expect error: must be a string
-
-		local directory: string = build["TargetDirectory"] -- Expect error: unchecked SML value
-
-		soup.createOperation({ title = "Missing Fields", executable = directory }) -- Expect error
+	evaluate = function(soup: BuildState.Context)
+		local build = soup.activeState.Build
+		print(build.Sorce) -- Expect error: misspelled property
+		print(build.Source[1].Fiel) -- Expect error: misspelled property of a list item
+		table.insert(build.Source, { File = 42 }) -- Expect error: must be a string
+		table.insert(build.PreprocessorDefinitions, "A") -- Expect error: might be missing
+		build.TargetType = "Exe" -- Expect error: not a known value
+		soup.sharedState.CustomBuild = { Definitions = {} } -- Expect error: missing Version
+		soup.createOperation({ title = "Missing Fields" }) -- Expect error: missing fields
 	end,
-}
-
-return InvalidTask
+})
