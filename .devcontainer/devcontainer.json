@@ -13,7 +13,7 @@
     "ghcr.io/devcontainers/features/dotnet:2": {
       "version": "10.0"
     },
-    "ghcr.io/devcontainers/features/node:1": {
+    "ghcr.io/devcontainers/features/node:2": {
       "version": "26"
     },
     "ghcr.io/mwasplund/devcontainers/claude-agent-acp:0": {
