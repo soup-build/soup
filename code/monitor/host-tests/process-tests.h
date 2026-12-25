@@ -334,12 +334,6 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "LeftBehind_ManyProcesses_AreReported", [&]() {
 			testClass->LeftBehind_ManyProcesses_AreReported();
 		});
-		// TEMPORARY: repeat to catch a failure that comes and goes on Windows
-		for (int i = 0; i < 300; i++) {
-			state += RunMonitorTest(className, "LeftBehind_ManyProcesses_AreReported", [&]() {
-				testClass->LeftBehind_ManyProcesses_AreReported();
-			});
-		}
 		state += RunMonitorTest(className, "ChildrenThatExitByThemselves_AreNotReported", [&]() {
 			testClass->ChildrenThatExitByThemselves_AreNotReported();
 		});
