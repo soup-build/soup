@@ -202,6 +202,19 @@ namespace Monitor::Tests {
 			result.VerifyLogContaining(std::format("({})", processIds[0]));
 		}
 
+		// A process left behind by a child that has itself exited is found too.
+		// [[Fact]]
+		void LeftBehind_Grandchild_IsEndedAndReported() {
+			auto result = m_context.Run({"spawn", "leave-behind", "1"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			TestContext::VerifyNotRunning(processIds);
+			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			Platform::VerifyNothingAttached();
+		}
+
 		// As above with 100 processes, to catch limits on how many can be tracked.
 		// [[Fact]]
 		void LeftBehind_ManyProcesses_AreEnded() {
@@ -311,6 +324,9 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "LeftBehind_OneProcess_IsReported", [&]() {
 			testClass->LeftBehind_OneProcess_IsReported();
+		});
+		state += RunMonitorTest(className, "LeftBehind_Grandchild_IsEndedAndReported", [&]() {
+			testClass->LeftBehind_Grandchild_IsEndedAndReported();
 		});
 		state += RunMonitorTest(className, "LeftBehind_ManyProcesses_AreEnded", [&]() {
 			testClass->LeftBehind_ManyProcesses_AreEnded();

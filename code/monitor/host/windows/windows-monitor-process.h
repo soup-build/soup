@@ -57,6 +57,9 @@ namespace Monitor::Windows {
 
 		// Holds the process and everything it starts
 		Opal::System::SmartHandle m_jobHandle;
+
+		// The exit code of a process the monitor ended, one no tool returns by itself
+		static constexpr UINT KilledExitCode = 0x534F5550;
 		Opal::System::SmartHandle m_processHandle;
 		Opal::System::SmartHandle m_threadHandle;
 		Opal::System::SmartHandle m_stdOutReadHandle;
@@ -107,8 +110,8 @@ namespace Monitor::Windows {
 			  m_rawEventHandles(),
 			  m_workerThread(),
 			  m_workerFailed(false),
-			  m_threadHandle(),
 			  m_jobHandle(),
+			  m_threadHandle(),
 			  m_processHandle(),
 			  m_stdOutReadHandle(),
 			  m_stdOutWriteHandle(),
@@ -413,7 +416,7 @@ namespace Monitor::Windows {
 
 			if (!isAllEnded) {
 				throw std::runtime_error(
-					"Processes of the operation were still running after they were ended");
+					"Processes of the operation could not be ended, the build cannot continue");
 			}
 
 			m_isFinished = true;
@@ -452,34 +455,46 @@ namespace Monitor::Windows {
 		/// belongs to the job too.
 		/// </summary>
 		void AssignProcessToJob() {
-			auto jobHandle = CreateJobObjectA(nullptr, nullptr);
-			if (jobHandle == NULL) {
-				auto error = GetLastError();
-				TerminateProcess(m_processHandle.Get(), 1);
-				throw std::runtime_error(std::format("CreateJobObject failed: {}", error));
-			}
+			try {
+				auto jobHandle = CreateJobObjectA(nullptr, nullptr);
+				if (jobHandle == NULL) {
+					throw std::runtime_error(
+						std::format("CreateJobObject failed: {}", GetLastError()));
+				}
 
-			m_jobHandle = Opal::System::SmartHandle(jobHandle);
+				m_jobHandle = Opal::System::SmartHandle(jobHandle);
 
-			// Closing the job kills its processes, so they cannot outlive the monitor
-			JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
-			limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-			if (!SetInformationJobObject(
-					m_jobHandle.Get(),
-					JobObjectExtendedLimitInformation,
-					&limits,
-					sizeof(limits))) {
-				auto error = GetLastError();
-				TerminateProcess(m_processHandle.Get(), 1);
-				throw std::runtime_error(std::format("SetInformationJobObject failed: {}", error));
-			}
+				// Closing the job kills its processes, so they cannot outlive the monitor
+				JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+				limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+				if (!SetInformationJobObject(
+						m_jobHandle.Get(),
+						JobObjectExtendedLimitInformation,
+						&limits,
+						sizeof(limits))) {
+					throw std::runtime_error(
+						std::format("SetInformationJobObject failed: {}", GetLastError()));
+				}
 
-			if (!AssignProcessToJobObject(m_jobHandle.Get(), m_processHandle.Get())) {
-				auto error = GetLastError();
+				if (!AssignProcessToJobObject(m_jobHandle.Get(), m_processHandle.Get())) {
+					throw std::runtime_error(
+						std::format(
+							"AssignProcessToJobObject failed: {}. Soup may be running inside a "
+							"job that does not allow nested jobs.",
+							GetLastError()));
+				}
+			} catch (...) {
+				// Still suspended, do not leave it behind
 				TerminateProcess(m_processHandle.Get(), 1);
-				throw std::runtime_error(std::format("AssignProcessToJobObject failed: {}", error));
+				throw;
 			}
 		}
+
+		struct RemainingProcess {
+			DWORD Id;
+			std::string Name;
+			Opal::System::SmartHandle Handle;
+		};
 
 		/// <summary>
 		/// End whatever the operation left running after its main process exited and
@@ -489,34 +504,73 @@ namespace Monitor::Windows {
 			// Must not throw: the caller still has the worker thread to join
 			auto isEnded = true;
 			try {
-				auto remaining = GetJobProcessIds();
-				if (!remaining.empty()) {
-					// Names are gone once the processes are
-					auto names = std::string();
-					for (auto processId : remaining) {
-						if (!names.empty())
-							names += ", ";
-						names += std::format("{} ({})", GetProcessName(processId), processId);
+				// Names are gone once the processes are, and the handles tell
+				// afterwards which of them were killed
+				auto remaining = std::vector<RemainingProcess>();
+				auto processIds = GetJobProcessIds();
+				for (auto processId : processIds) {
+					auto handle = OpenProcess(
+						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
+					if (handle != NULL) {
+						remaining.push_back(
+							RemainingProcess{
+								processId,
+								GetProcessName(handle),
+								Opal::System::SmartHandle(handle),
+							});
 					}
+				}
 
-					isEnded = TerminateJobObject(m_jobHandle.Get(), 1) != 0;
-
-					// Wait for them to be gone
+				if (!processIds.empty()) {
+					// Terminate on every pass: a process that was being created during
+					// the last one can still show up
 					const DWORD GiveUpMilliseconds = 10000;
 					auto start = GetTickCount64();
-					while (isEnded && !GetJobProcessIds().empty()) {
-						if (GetTickCount64() - start > GiveUpMilliseconds)
+					DWORD terminateError = 0;
+					auto isDone = false;
+					while (!isDone) {
+						if (!TerminateJobObject(m_jobHandle.Get(), KilledExitCode))
+							terminateError = GetLastError();
+
+						if (GetJobProcessIds().empty()) {
+							isDone = true;
+						} else if (GetTickCount64() - start > GiveUpMilliseconds) {
 							isEnded = false;
-						else
+							isDone = true;
+						} else {
 							Sleep(10);
+						}
 					}
 
-					Log::Warning(
-						"{} process(es) of the operation had not exited when the main process "
-						"ended and {}: {}",
-						remaining.size(),
-						isEnded ? "were killed" : "could not be ended",
-						names);
+					// A process that exited by itself in the meantime was not left behind
+					auto names = std::string();
+					size_t count = 0;
+					for (auto &process : remaining) {
+						DWORD exitCode = 0;
+						auto wasKilled = !GetExitCodeProcess(process.Handle.Get(), &exitCode) ||
+										 exitCode == KilledExitCode || exitCode == STILL_ACTIVE;
+						if (wasKilled) {
+							if (!names.empty())
+								names += ", ";
+							names += std::format("{} ({})", process.Name, process.Id);
+							count++;
+						}
+					}
+
+					if (!isEnded) {
+						Log::Warning(
+							"{} process(es) of the operation had not exited when the main "
+							"process ended and could not be ended (error {}): {}",
+							count,
+							terminateError,
+							names);
+					} else if (count > 0) {
+						Log::Warning(
+							"{} process(es) of the operation had not exited when the main "
+							"process ended and were killed: {}",
+							count,
+							names);
+					}
 				}
 			} catch (const std::exception &error) {
 				Log::Error(
@@ -561,8 +615,9 @@ namespace Monitor::Windows {
 
 					isComplete = true;
 				} else {
-					// Did not fit, try again with room for all of them
-					capacity = (size_t)list->NumberOfAssignedProcesses + 64;
+					// Did not fit, try again with more room
+					capacity =
+						(std::max)((size_t)list->NumberOfAssignedProcesses + 64, capacity * 2);
 				}
 			}
 
@@ -572,20 +627,16 @@ namespace Monitor::Windows {
 		/// <summary>
 		/// The executable's file name of a process, for a message
 		/// </summary>
-		static std::string GetProcessName(DWORD processId) {
+		static std::string GetProcessName(HANDLE processHandle) {
 			auto result = std::string("unknown");
-			auto rawHandle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
-			if (rawHandle != NULL) {
-				auto processHandle = Opal::System::SmartHandle(rawHandle);
-				char path[MAX_PATH];
-				DWORD length = MAX_PATH;
-				if (QueryFullProcessImageNameA(processHandle.Get(), 0, path, &length)) {
-					auto name = std::string_view(path, length);
-					auto separator = name.find_last_of("\\/");
-					if (separator != std::string_view::npos)
-						name = name.substr(separator + 1);
-					result = std::string(name);
-				}
+			auto path = std::string(32768, '\0');
+			auto length = static_cast<DWORD>(path.size());
+			if (QueryFullProcessImageNameA(processHandle, 0, path.data(), &length)) {
+				auto name = std::string_view(path.data(), length);
+				auto separator = name.find_last_of("\\/");
+				if (separator != std::string_view::npos)
+					name = name.substr(separator + 1);
+				result = std::string(name);
 			}
 
 			return result;
