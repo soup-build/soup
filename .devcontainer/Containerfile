@@ -25,8 +25,6 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
 
 # openvscode-server serves VS Code in the browser. openvscode-server.sh starts
 # it on loopback. The digest is the release asset's published SHA-256.
-# Renovate updates the release tag and the digest together (renovate.json);
-# keep both on adjacent lines.
 ARG OPENVSCODE_SERVER_RELEASE=openvscode-server-v1.109.5
 ARG OPENVSCODE_SERVER_SHA256=b433bf4f0227321a7014d8460d10a8f958adc0f45aa79bd889e84e65e8f88363
 RUN wget --quiet --output-document=/tmp/openvscode-server.tar.gz \
