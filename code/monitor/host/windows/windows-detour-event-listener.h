@@ -12,6 +12,13 @@ namespace Monitor::Windows {
 	/// </summary>
 	class WindowsDetourEventListener {
 	private:
+		// A whole message, which may have arrived in several parts
+		struct MessageContent {
+			MessageType Type;
+			uint32_t ContentSize;
+			uint8_t *Content;
+		};
+
 		// Input
 		std::shared_ptr<IWindowsSystemMonitor> m_monitor;
 
@@ -31,7 +38,9 @@ namespace Monitor::Windows {
 		/// Pass a message on to the monitor. An error of the monitor, or a message
 		/// that cannot be read, is an error of the operation.
 		/// </summary>
-		void LogMessage(Message &message) {
+		void LogMessage(MessageType type, uint8_t *content, uint32_t contentSize) {
+			auto message = MessageContent{type, contentSize, content};
+
 			uint32_t offset = 0;
 			switch (message.Type) {
 				// Info
@@ -65,7 +74,7 @@ namespace Monitor::Windows {
 		}
 
 	private:
-		void HandleDetourMessage(Message &message, uint32_t &offset) {
+		void HandleDetourMessage(MessageContent &message, uint32_t &offset) {
 			auto eventType = static_cast<DetourEventType>(ReadUInt32Value(message, offset));
 			switch (eventType) {
 				// FileApi
@@ -1356,7 +1365,7 @@ namespace Monitor::Windows {
 			}
 		}
 
-		bool ReadBoolValue(Message &message, uint32_t &offset) {
+		bool ReadBoolValue(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadBoolValue missing required field");
 			auto result = *reinterpret_cast<uint32_t *>(message.Content + offset);
@@ -1366,7 +1375,7 @@ namespace Monitor::Windows {
 			return result > 0;
 		}
 
-		int32_t ReadInt32Value(Message &message, uint32_t &offset) {
+		int32_t ReadInt32Value(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadInt32Value missing required field");
 			auto result = *reinterpret_cast<int32_t *>(message.Content + offset);
@@ -1376,7 +1385,7 @@ namespace Monitor::Windows {
 			return result;
 		}
 
-		uint32_t ReadUInt32Value(Message &message, uint32_t &offset) {
+		uint32_t ReadUInt32Value(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadUInt32Value missing required field");
 			auto result = *reinterpret_cast<uint32_t *>(message.Content + offset);
@@ -1386,7 +1395,7 @@ namespace Monitor::Windows {
 			return result;
 		}
 
-		uint64_t ReadUInt64Value(Message &message, uint32_t &offset) {
+		uint64_t ReadUInt64Value(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadUInt64Value missing required field");
 			auto result = *reinterpret_cast<uint64_t *>(message.Content + offset);
@@ -1396,7 +1405,7 @@ namespace Monitor::Windows {
 			return result;
 		}
 
-		std::string_view ReadStringValue(Message &message, uint32_t &offset) {
+		std::string_view ReadStringValue(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadStringValue missing required field");
 			auto result = std::string_view(reinterpret_cast<char *>(message.Content + offset));
@@ -1406,7 +1415,7 @@ namespace Monitor::Windows {
 			return result;
 		}
 
-		std::wstring_view ReadWStringValue(Message &message, uint32_t &offset) {
+		std::wstring_view ReadWStringValue(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadWStringValue missing required field");
 			auto result = std::wstring_view(reinterpret_cast<wchar_t *>(message.Content + offset));

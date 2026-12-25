@@ -45,6 +45,33 @@ namespace Monitor {
 			Disconnect();
 		}
 
+		/// <summary>
+		/// Send content that does not fit in one Message as a run of Part messages,
+		/// ending with a message of the real type. The lock is held throughout so
+		/// the parts are not mixed with messages of other threads.
+		/// </summary>
+		void WriteLargeMessage(MessageType type, const uint8_t *content, size_t size) {
+			auto lock = std::lock_guard<std::mutex>(pipeMutex);
+			Message part;
+			size_t offset = 0;
+			while (true) {
+				auto remaining = size - offset;
+				auto isLast = remaining <= sizeof(part.Content);
+				auto partSize = isLast ? remaining : sizeof(part.Content);
+				part.Type = isLast ? type : MessageType::Part;
+				part.ContentSize = static_cast<uint32_t>(partSize);
+				std::copy(content + offset, content + offset + partSize, part.Content);
+				if (!TryUnsafeWriteMessage(part)) {
+					hadError = true;
+					return;
+				}
+
+				offset += partSize;
+				if (isLast)
+					return;
+			}
+		}
+
 		void WriteMessage(const Message &message) {
 			auto lock = std::lock_guard<std::mutex>(pipeMutex);
 			if (!TryUnsafeWriteMessage(message)) {

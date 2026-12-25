@@ -6,75 +6,92 @@ namespace Monitor {
 	class MessageSender {
 	private:
 		Message message;
-		bool isTooLong;
+
+		// Holds the content once it no longer fits in one Message
+		std::vector<uint8_t> largeContent;
+		bool isLarge;
+		bool hasFailed;
 
 	public:
 		MessageSender(MessageType type)
-			: isTooLong(false) {
+			: isLarge(false),
+			  hasFailed(false) {
 			message.Type = type;
 			message.ContentSize = 0;
 		}
 
 		~MessageSender() {
-			if (isTooLong) {
-				// Half a message cannot be read. Tell the monitor that an access went
-				// unrecorded in its place.
+			if (hasFailed) {
 				message.Type = MessageType::Error;
 				message.ContentSize = 0;
-				MessageBuilder::AppendValue(
-					message,
-					"A value was too long for a monitor message, an access was not recorded");
+				MessageBuilder::AppendValue(message, "Failed to build a monitor message");
+			} else if (isLarge) {
+				connectionManager.WriteLargeMessage(
+					message.Type, largeContent.data(), largeContent.size());
+				return;
 			}
 
 			connectionManager.WriteMessage(message);
 		}
 
 		void AppendValue(const char *value) {
-			Append(value);
+			if (value == nullptr)
+				value = "";
+			Append(value, std::string_view(value).size() + 1);
 		}
 
 		void AppendValue(const wchar_t *value) {
-			Append(value);
+			if (value == nullptr)
+				value = L"";
+			Append(value, sizeof(wchar_t) * (std::wstring_view(value).size() + 1));
 		}
 
 		void AppendValue(void *value) {
-			Append(value);
+			Append(&value, sizeof(value));
 		}
 
 		void AppendValue(int value) {
-			Append(value);
+			Append(&value, sizeof(value));
 		}
 
 		void AppendValue(long value) {
-			Append(value);
+			Append(&value, sizeof(value));
 		}
 
 		void AppendValue(unsigned int value) {
-			Append(value);
+			Append(&value, sizeof(value));
 		}
 
 		void AppendValue(unsigned long value) {
-			Append(value);
+			Append(&value, sizeof(value));
 		}
 
 		void AppendValue(unsigned long long value) {
-			Append(value);
+			Append(&value, sizeof(value));
 		}
 
 	private:
-		/// <summary>
-		/// This runs inside the functions of the monitored program. A value that does
-		/// not fit, such as a very long path, must not become an error that leaves
-		/// such a function: nothing in the program expects it and the program ends.
-		/// </summary>
-		template <typename T> void Append(T value) noexcept {
-			if (isTooLong)
+		// Runs inside the monitored program's own calls, so it must never throw
+		void Append(const void *value, size_t size) noexcept {
+			if (hasFailed)
 				return;
 
 			try {
-				MessageBuilder::AppendValue(message, value);
+				auto bytes = static_cast<const uint8_t *>(value);
+				if (!isLarge && size <= sizeof(message.Content) - message.ContentSize) {
+					std::copy(bytes, bytes + size, message.Content + message.ContentSize);
+					message.ContentSize += static_cast<uint32_t>(size);
+					return;
+				}
+
+				if (!isLarge) {
+					largeContent.assign(message.Content, message.Content + message.ContentSize);
+					isLarge = true;
+				}
+
+				largeContent.insert(largeContent.end(), bytes, bytes + size);
 			} catch (...) {
-				isTooLong = true;
+				hasFailed = true;
 			}
 		}
 	};
