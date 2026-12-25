@@ -55,6 +55,11 @@ namespace Monitor::Windows {
 		std::atomic<bool> m_workerFailed;
 		std::exception_ptr m_workerException = nullptr;
 
+		// Holds the process and everything it starts
+		Opal::System::SmartHandle m_jobHandle;
+
+		// The exit code of a process the monitor ended, one no tool returns by itself
+		static constexpr UINT KilledExitCode = 0x534F5550;
 		Opal::System::SmartHandle m_processHandle;
 		Opal::System::SmartHandle m_threadHandle;
 		Opal::System::SmartHandle m_stdOutReadHandle;
@@ -105,6 +110,7 @@ namespace Monitor::Windows {
 			  m_rawEventHandles(),
 			  m_workerThread(),
 			  m_workerFailed(false),
+			  m_jobHandle(),
 			  m_threadHandle(),
 			  m_processHandle(),
 			  m_stdOutReadHandle(),
@@ -299,6 +305,8 @@ namespace Monitor::Windows {
 			m_processHandle = Opal::System::SmartHandle(processInfo.hProcess);
 			m_threadHandle = Opal::System::SmartHandle(processInfo.hThread);
 
+			AssignProcessToJob();
+
 			// Set the child process payload
 			ProcessPayload payload;
 			ZeroMemory(&payload, sizeof(payload));
@@ -390,6 +398,9 @@ namespace Monitor::Windows {
 			}
 			m_exitCode = exitCode;
 
+			// Anything still running would write files no one records
+			auto isAllEnded = EndRemainingProcesses();
+
 			// Close the child write handle to ensure we stop reading
 			m_stdOutWriteHandle.Close();
 			m_stdErrWriteHandle.Close();
@@ -401,6 +412,11 @@ namespace Monitor::Windows {
 
 			if (m_workerFailed) {
 				std::rethrow_exception(m_workerException);
+			}
+
+			if (!isAllEnded) {
+				throw std::runtime_error(
+					"Processes of the operation could not be ended, the build cannot continue");
 			}
 
 			m_isFinished = true;
@@ -434,6 +450,198 @@ namespace Monitor::Windows {
 		}
 
 	private:
+		/// <summary>
+		/// Put the still suspended process in a new job. Everything it starts then
+		/// belongs to the job too.
+		/// </summary>
+		void AssignProcessToJob() {
+			try {
+				auto jobHandle = CreateJobObjectA(nullptr, nullptr);
+				if (jobHandle == NULL) {
+					throw std::runtime_error(
+						std::format("CreateJobObject failed: {}", GetLastError()));
+				}
+
+				m_jobHandle = Opal::System::SmartHandle(jobHandle);
+
+				// Closing the job kills its processes, so they cannot outlive the monitor
+				JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+				limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+				if (!SetInformationJobObject(
+						m_jobHandle.Get(),
+						JobObjectExtendedLimitInformation,
+						&limits,
+						sizeof(limits))) {
+					throw std::runtime_error(
+						std::format("SetInformationJobObject failed: {}", GetLastError()));
+				}
+
+				if (!AssignProcessToJobObject(m_jobHandle.Get(), m_processHandle.Get())) {
+					throw std::runtime_error(
+						std::format(
+							"AssignProcessToJobObject failed: {}. Soup may be running inside a "
+							"job that does not allow nested jobs.",
+							GetLastError()));
+				}
+			} catch (...) {
+				// Still suspended, do not leave it behind
+				TerminateProcess(m_processHandle.Get(), 1);
+				throw;
+			}
+		}
+
+		struct RemainingProcess {
+			DWORD Id;
+			std::string Name;
+			Opal::System::SmartHandle Handle;
+		};
+
+		/// <summary>
+		/// End whatever the operation left running after its main process exited and
+		/// name it in a warning. Returns false when it could not be ended.
+		/// </summary>
+		bool EndRemainingProcesses() {
+			// Must not throw: the caller still has the worker thread to join
+			auto isEnded = true;
+			try {
+				// Names are gone once the processes are, and the handles tell
+				// afterwards which of them were killed
+				auto remaining = std::vector<RemainingProcess>();
+				auto processIds = GetJobProcessIds();
+				for (auto processId : processIds) {
+					auto handle = OpenProcess(
+						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
+					if (handle != NULL) {
+						remaining.push_back(
+							RemainingProcess{
+								processId,
+								GetProcessName(handle),
+								Opal::System::SmartHandle(handle),
+							});
+					}
+				}
+
+				if (!processIds.empty()) {
+					// Terminate on every pass: a process that was being created during
+					// the last one can still show up
+					const DWORD GiveUpMilliseconds = 10000;
+					auto start = GetTickCount64();
+					DWORD terminateError = 0;
+					auto isDone = false;
+					while (!isDone) {
+						if (!TerminateJobObject(m_jobHandle.Get(), KilledExitCode))
+							terminateError = GetLastError();
+
+						if (GetJobProcessIds().empty()) {
+							isDone = true;
+						} else if (GetTickCount64() - start > GiveUpMilliseconds) {
+							isEnded = false;
+							isDone = true;
+						} else {
+							Sleep(10);
+						}
+					}
+
+					// A process that exited by itself in the meantime was not left behind
+					auto names = std::string();
+					size_t count = 0;
+					for (auto &process : remaining) {
+						DWORD exitCode = 0;
+						auto wasKilled = !GetExitCodeProcess(process.Handle.Get(), &exitCode) ||
+										 exitCode == KilledExitCode || exitCode == STILL_ACTIVE;
+						if (wasKilled) {
+							if (!names.empty())
+								names += ", ";
+							names += std::format("{} ({})", process.Name, process.Id);
+							count++;
+						}
+					}
+
+					if (!isEnded) {
+						Log::Warning(
+							"{} process(es) of the operation had not exited when the main "
+							"process ended and could not be ended (error {}): {}",
+							count,
+							terminateError,
+							names);
+					} else if (count > 0) {
+						Log::Warning(
+							"{} process(es) of the operation had not exited when the main "
+							"process ended and were killed: {}",
+							count,
+							names);
+					}
+				}
+			} catch (const std::exception &error) {
+				Log::Error(
+					"Failed to end the remaining processes of an operation: {}", error.what());
+				isEnded = false;
+			}
+
+			return isEnded;
+		}
+
+		/// <summary>
+		/// The running processes of the job, without the main process
+		/// </summary>
+		std::vector<DWORD> GetJobProcessIds() {
+			auto result = std::vector<DWORD>();
+			auto capacity = size_t(64);
+			auto isComplete = false;
+			while (!isComplete) {
+				auto buffer = std::vector<ULONG_PTR>(
+					(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) / sizeof(ULONG_PTR)) + 1 + capacity);
+				auto list = reinterpret_cast<JOBOBJECT_BASIC_PROCESS_ID_LIST *>(buffer.data());
+				auto isQueried = QueryInformationJobObject(
+					m_jobHandle.Get(),
+					JobObjectBasicProcessIdList,
+					list,
+					static_cast<DWORD>(buffer.size() * sizeof(ULONG_PTR)),
+					nullptr);
+				if (!isQueried && GetLastError() != ERROR_MORE_DATA) {
+					throw std::runtime_error(
+						std::format("QueryInformationJobObject failed: {}", GetLastError()));
+				}
+
+				if (isQueried &&
+					list->NumberOfAssignedProcesses <= list->NumberOfProcessIdsInList) {
+					// The job can still list the main process for a moment after it exits
+					auto mainProcessId = GetProcessId(m_processHandle.Get());
+					for (DWORD i = 0; i < list->NumberOfProcessIdsInList; i++) {
+						auto processId = static_cast<DWORD>(list->ProcessIdList[i]);
+						if (processId != mainProcessId)
+							result.push_back(processId);
+					}
+
+					isComplete = true;
+				} else {
+					// Did not fit, try again with more room
+					capacity =
+						(std::max)((size_t)list->NumberOfAssignedProcesses + 64, capacity * 2);
+				}
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// The executable's file name of a process, for a message
+		/// </summary>
+		static std::string GetProcessName(HANDLE processHandle) {
+			auto result = std::string("unknown");
+			auto path = std::string(32768, '\0');
+			auto length = static_cast<DWORD>(path.size());
+			if (QueryFullProcessImageNameA(processHandle, 0, path.data(), &length)) {
+				auto name = std::string_view(path.data(), length);
+				auto separator = name.find_last_of("\\/");
+				if (separator != std::string_view::npos)
+					name = name.substr(separator + 1);
+				result = std::string(name);
+			}
+
+			return result;
+		}
+
 		void ReadAllAvailableStandardOutput() {
 			// Read all and write to stdout
 			DWORD dwRead;

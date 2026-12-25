@@ -104,6 +104,13 @@ namespace Monitor::Tests {
 			result << "  stdout: <" << Shorten(StandardOutput) << ">\n";
 			result << "  stderr: <" << Shorten(StandardError) << ">\n";
 			AppendLines(result, "events", Events);
+			// Warnings and errors first, the access trace would push them out
+			auto important = std::vector<std::string>();
+			std::copy_if(
+				Log.begin(), Log.end(), std::back_inserter(important), [](const std::string &line) {
+					return !line.starts_with("DIAG:") && !line.starts_with("INFO:");
+				});
+			AppendLines(result, "warnings and errors", important);
 			AppendLines(result, "log", Log);
 			return result.str();
 		}
