@@ -6,8 +6,8 @@
 -- The parts of the build state that the custom build task uses. Small schemas are combined into
 -- larger ones, and the static types are derived from them.
 
-local Sml = require("../soup/sml")
-local Soup = require("../soup/soup")
+local Sml = require("../../soup/sml")
+local Soup = require("../../soup/soup")
 
 local SourceFile = Sml.object({
 	File = Sml.string,

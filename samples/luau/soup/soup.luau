@@ -16,12 +16,23 @@ export type Operation = {
 	declaredOutput: { string },
 }
 
+-- An operation that reads files to discover how to build them. The result is available to the
+-- second pass.
+export type PreprocessorOperation = {
+	title: string,
+	executable: string,
+	arguments: { string },
+	workingDirectory: string,
+	declaredInput: { string },
+}
+
 -- What the generate phase provides. The state is untyped SML.
 export type Host = {
 	read globalState: Sml.Value,
 	activeState: Sml.Value,
 	sharedState: Sml.Value,
 	read createOperation: (operation: Operation) -> (),
+	read createPreprocessorOperation: (operation: PreprocessorOperation) -> (),
 	read info: (message: string) -> (),
 }
 
@@ -39,6 +50,7 @@ export type Context<Global, Active, Shared> = {
 	read activeState: Active,
 	read sharedState: Shared,
 	read createOperation: (operation: Operation) -> (),
+	read createPreprocessorOperation: (operation: PreprocessorOperation) -> (),
 	read info: (message: string) -> (),
 }
 
@@ -72,6 +84,7 @@ function Soup.task<Global, Active, Shared>(
 				activeState = activeState,
 				sharedState = sharedState,
 				createOperation = host.createOperation,
+				createPreprocessorOperation = host.createPreprocessorOperation,
 				info = host.info,
 			})
 

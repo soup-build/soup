@@ -13,6 +13,8 @@
 --
 -- `any` is only used in this module, where the checks are made at runtime.
 
+local Path = require("./path")
+
 export type Value = string | number | boolean | List | Table
 export type List = { Value }
 export type Table = { [string]: Value }
@@ -22,7 +24,7 @@ export type Schema<T> = {
 	read encode: (value: T, path: string) -> Value,
 }
 
-export type Version = { major: number, minor: number, patch: number }
+export type Version = { major: number, minor: number?, patch: number? }
 
 -- The type that a schema decodes to
 export type function TypeOf(schema)
@@ -114,19 +116,47 @@ Sml.integer = table.freeze({
 Sml.version = table.freeze({
 	decode = function(value: unknown, path: string): Version
 		check(value, "string", path)
-		local major, minor, patch = string.match(value :: any, "^(%d+)%.(%d+)%.(%d+)$")
-		if major == nil then
-			error(`SML property [{path}] must be a version, found '{value}'`, 0)
+		local parts: { number } = {}
+		for _, part in string.split(value :: any, ".") do
+			local number = if string.match(part, "^%d+$") then tonumber(part) else nil
+			if number == nil or #parts == 3 then
+				error(`SML property [{path}] must be a version, found '{value}'`, 0)
+			end
+			table.insert(parts, number)
 		end
-		local function part(text: any): number
-			return tonumber(text) :: any
-		end
-		return { major = part(major), minor = part(minor), patch = part(patch) }
+		return { major = parts[1], minor = parts[2], patch = parts[3] }
 	end,
 	encode = function(value: Version, _path: string): Value
-		return `{value.major}.{value.minor}.{value.patch}`
+		local text = tostring(value.major)
+		if value.minor ~= nil then
+			text ..= `.{value.minor}`
+			if value.patch ~= nil then
+				text ..= `.{value.patch}`
+			end
+		end
+		return text
 	end,
 }) :: Schema<Version>
+
+-- A path is text in the build state. It is normalized when it is decoded.
+Sml.path = table.freeze({
+	decode = function(value: unknown, path: string): Path.Path
+		check(value, "string", path)
+		return Path.parse(value :: any)
+	end,
+	encode = function(value: Path.Path, _path: string): Value
+		return value.text
+	end,
+}) :: Schema<Path.Path>
+
+-- Any SML value, for data that is passed along without being used
+local function convertValue(value: any, path: string): any
+	if value == nil then
+		error(`SML property [{path}] is required`, 0)
+	end
+	return value
+end
+Sml.value = table.freeze({ decode = convertValue, encode = convertValue }) :: Schema<Value>
 
 -- One of a fixed set of strings, given as the keys of a table
 function Sml.enum<S>(names: S): Schema<keyof<S>>

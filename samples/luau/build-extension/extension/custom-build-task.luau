@@ -6,7 +6,7 @@
 -- The Luau version of samples/cpp/build-extension/extension/custom-build-task.wren
 
 local BuildState = require("./build-state")
-local Soup = require("../soup/soup")
+local Soup = require("../../soup/soup")
 
 local ToolName = "samples-cpp-build-extension-tool"
 

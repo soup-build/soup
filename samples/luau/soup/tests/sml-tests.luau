@@ -5,7 +5,8 @@
 
 -- Checks the SML rules that the type checker cannot enforce
 
-local Sml = require("../soup/sml")
+local Path = require("../path")
+local Sml = require("../sml")
 
 local function expectEqual(actual: string, expected: string)
 	if actual ~= expected then
@@ -50,8 +51,8 @@ expectEqual(
 )
 
 -- Runtime types are encoded back to their SML form
-recipe.Version.minor += 1
-expectEqual(Sml.toString((Recipe.encode(recipe, "Recipe") :: Sml.Table).Version, "V"), "V: '1.3.3'")
+recipe.Version.major += 1
+expectEqual(Sml.toString((Recipe.encode(recipe, "Recipe") :: Sml.Table).Version, "V"), "V: '2.2.3'")
 
 -- The schema keeps empty lists and tables distinct
 recipe.Source = {}
@@ -76,7 +77,7 @@ expectDecodeError("SML property [Recipe.Name] must be a string, found number", "
 expectDecodeError("SML property [Recipe.Sorce] is not declared", "Sorce", "a")
 expectDecodeError("SML property [Recipe.Type] has unknown value 'Exe'", "Type", "Exe")
 expectDecodeError("SML property [Recipe.Level] must be an integer, found 1.5", "Level", 1.5)
-expectDecodeError("SML property [Recipe.Version] must be a version, found '1'", "Version", "1")
+expectDecodeError("SML property [Recipe.Version] must be a version, found '1.x'", "Version", "1.x")
 expectDecodeError("SML property [Recipe.Source] must be a list, found table", "Source", { a = 1 })
 expectDecodeError("SML property [Recipe.Source[1].File] is required", "Source", {
 	{ IsInterface = true } :: Sml.Table,
@@ -87,6 +88,21 @@ local View = Sml.list(Sml.openObject({ A = Sml.optional(Sml.string) }))
 local view = View.decode({ { A = "x", B = Sml.rawList({}) } :: Sml.Table }, "Root")
 view[1].A = nil
 expectEqual(Sml.toString(View.encode(view, "Root"), "Root"), "Root: [\n\t{\n\t\t'B': []\n\t}\n]")
+
+-- Paths are normalized
+local normalizedPaths: { [string]: string } = {
+	["a.cpp"] = "./a.cpp",
+	["bin/"] = "./bin/",
+	[""] = "./",
+	["C:"] = "C:/",
+	["C:\\a\\..\\b"] = "C:/b",
+	["/a//./b/"] = "/a/b/",
+	["../a/../../b"] = "../../b",
+	["./.."] = "./..",
+}
+for value, expected in normalizedPaths do
+	expectEqual(Path.parse(value).text, expected)
+end
 
 -- Text that SML cannot represent is rejected
 expectError("SML property [Root] cannot contain a quote or newline", function()

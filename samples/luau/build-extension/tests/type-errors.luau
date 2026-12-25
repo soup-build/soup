@@ -7,7 +7,7 @@
 -- fail `luau-analyze`.
 
 local BuildState = require("../extension/build-state")
-local Soup = require("../soup/soup")
+local Soup = require("../../soup/soup")
 
 return Soup.task({
 	name = "InvalidTask",

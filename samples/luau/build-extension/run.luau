@@ -7,8 +7,8 @@
 -- resulting state and operations as SML.
 
 local CustomBuildTask = require("./extension/custom-build-task")
-local Sml = require("./soup/sml")
-local Soup = require("./soup/soup")
+local Sml = require("../soup/sml")
+local Soup = require("../soup/soup")
 
 local operations: Sml.List = Sml.rawList({})
 local Strings = Sml.list(Sml.string)
@@ -46,6 +46,9 @@ local host: Soup.Host = {
 				DeclaredOutput = Strings.encode(operation.declaredOutput, "DeclaredOutput"),
 			})
 		)
+	end,
+	createPreprocessorOperation = function(_operation)
+		error("The sample does not use preprocessor operations")
 	end,
 	info = function(message)
 		print(`# {message}`)
