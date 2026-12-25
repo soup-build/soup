@@ -55,8 +55,7 @@ namespace Monitor::Windows {
 		std::atomic<bool> m_workerFailed;
 		std::exception_ptr m_workerException = nullptr;
 
-		// The job holds the process and everything it starts, so that what is left
-		// when the process ends can be found and ended
+		// Holds the process and everything it starts
 		Opal::System::SmartHandle m_jobHandle;
 		Opal::System::SmartHandle m_processHandle;
 		Opal::System::SmartHandle m_threadHandle;
@@ -303,7 +302,6 @@ namespace Monitor::Windows {
 			m_processHandle = Opal::System::SmartHandle(processInfo.hProcess);
 			m_threadHandle = Opal::System::SmartHandle(processInfo.hThread);
 
-			// The process is not running yet, so everything it starts is in the job too
 			AssignProcessToJob();
 
 			// Set the child process payload
@@ -397,8 +395,7 @@ namespace Monitor::Windows {
 			}
 			m_exitCode = exitCode;
 
-			// An operation is over when its main process ends. What it left running
-			// would write files that no one records.
+			// Anything still running would write files no one records
 			auto isAllEnded = EndRemainingProcesses();
 
 			// Close the child write handle to ensure we stop reading
@@ -451,9 +448,8 @@ namespace Monitor::Windows {
 
 	private:
 		/// <summary>
-		/// Put the process, which has not run yet, in a new job. A process started
-		/// by a member of a job is a member too, whatever way it is started, unless
-		/// the job allows it to break away. This one does not.
+		/// Put the still suspended process in a new job. Everything it starts then
+		/// belongs to the job too.
 		/// </summary>
 		void AssignProcessToJob() {
 			auto jobHandle = CreateJobObjectA(nullptr, nullptr);
@@ -465,7 +461,7 @@ namespace Monitor::Windows {
 
 			m_jobHandle = Opal::System::SmartHandle(jobHandle);
 
-			// When this monitor goes away on an error the processes go with it
+			// Closing the job kills its processes, so they cannot outlive the monitor
 			JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
 			limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
 			if (!SetInformationJobObject(
@@ -486,116 +482,113 @@ namespace Monitor::Windows {
 		}
 
 		/// <summary>
-		/// End the processes of the operation that are still running now that the
-		/// main process has ended, and name them in a warning.
-		/// Returns false when they could not be ended.
+		/// End whatever the operation left running after its main process exited and
+		/// name it in a warning. Returns false when it could not be ended.
 		/// </summary>
 		bool EndRemainingProcesses() {
-			// The caller still has a thread to wait for, no error may leave from here
+			// Must not throw: the caller still has the worker thread to join
+			auto isEnded = true;
 			try {
-				return EndRemainingProcessesOfJob();
+				auto remaining = GetJobProcessIds();
+				if (!remaining.empty()) {
+					// Names are gone once the processes are
+					auto names = std::string();
+					for (auto processId : remaining) {
+						if (!names.empty())
+							names += ", ";
+						names += std::format("{} ({})", GetProcessName(processId), processId);
+					}
+
+					isEnded = TerminateJobObject(m_jobHandle.Get(), 1) != 0;
+
+					// Wait for them to be gone
+					const DWORD GiveUpMilliseconds = 10000;
+					auto start = GetTickCount64();
+					while (isEnded && !GetJobProcessIds().empty()) {
+						if (GetTickCount64() - start > GiveUpMilliseconds)
+							isEnded = false;
+						else
+							Sleep(10);
+					}
+
+					Log::Warning(
+						"{} process(es) of the operation had not exited when the main process "
+						"ended and {}: {}",
+						remaining.size(),
+						isEnded ? "were killed" : "could not be ended",
+						names);
+				}
 			} catch (const std::exception &error) {
 				Log::Error(
 					"Failed to end the remaining processes of an operation: {}", error.what());
-				return false;
+				isEnded = false;
 			}
-		}
-
-		bool EndRemainingProcessesOfJob() {
-			auto remaining = GetJobProcessIds();
-			if (remaining.empty())
-				return true;
-
-			// The names are gone with the processes, read them first
-			auto names = std::string();
-			for (auto processId : remaining) {
-				if (!names.empty())
-					names += ", ";
-				names += std::format("{} ({})", GetProcessName(processId), processId);
-			}
-
-			auto isEnded = TerminateJobObject(m_jobHandle.Get(), 1) != 0;
-
-			// The processes are told to end, wait until they are gone
-			const DWORD GiveUpMilliseconds = 10000;
-			auto start = GetTickCount64();
-			while (isEnded && !GetJobProcessIds().empty()) {
-				if (GetTickCount64() - start > GiveUpMilliseconds)
-					isEnded = false;
-				else
-					Sleep(10);
-			}
-
-			Log::Warning(
-				"{} process(es) of the operation had not exited when the main process ended "
-				"and {}: {}",
-				remaining.size(),
-				isEnded ? "were killed" : "could not be ended",
-				names);
 
 			return isEnded;
 		}
 
 		/// <summary>
-		/// The processes of the job that are running, without the main process
+		/// The running processes of the job, without the main process
 		/// </summary>
 		std::vector<DWORD> GetJobProcessIds() {
-			// The list has room for one process, grow it until all fit
+			auto result = std::vector<DWORD>();
 			auto capacity = size_t(64);
-			while (true) {
+			auto isComplete = false;
+			while (!isComplete) {
 				auto buffer = std::vector<ULONG_PTR>(
 					(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) / sizeof(ULONG_PTR)) + 1 + capacity);
 				auto list = reinterpret_cast<JOBOBJECT_BASIC_PROCESS_ID_LIST *>(buffer.data());
-				auto isComplete = QueryInformationJobObject(
+				auto isQueried = QueryInformationJobObject(
 					m_jobHandle.Get(),
 					JobObjectBasicProcessIdList,
 					list,
 					static_cast<DWORD>(buffer.size() * sizeof(ULONG_PTR)),
 					nullptr);
-				if (!isComplete && GetLastError() != ERROR_MORE_DATA) {
+				if (!isQueried && GetLastError() != ERROR_MORE_DATA) {
 					throw std::runtime_error(
 						std::format("QueryInformationJobObject failed: {}", GetLastError()));
 				}
 
-				if (!isComplete ||
-					list->NumberOfAssignedProcesses > list->NumberOfProcessIdsInList) {
+				if (isQueried &&
+					list->NumberOfAssignedProcesses <= list->NumberOfProcessIdsInList) {
+					// The job can still list the main process for a moment after it exits
+					auto mainProcessId = GetProcessId(m_processHandle.Get());
+					for (DWORD i = 0; i < list->NumberOfProcessIdsInList; i++) {
+						auto processId = static_cast<DWORD>(list->ProcessIdList[i]);
+						if (processId != mainProcessId)
+							result.push_back(processId);
+					}
+
+					isComplete = true;
+				} else {
+					// Did not fit, try again with room for all of them
 					capacity = (size_t)list->NumberOfAssignedProcesses + 64;
-					continue;
 				}
-
-				// The main process has ended when this is asked, and the job can still
-				// list it for a moment
-				auto mainProcessId = GetProcessId(m_processHandle.Get());
-				auto result = std::vector<DWORD>();
-				for (DWORD i = 0; i < list->NumberOfProcessIdsInList; i++) {
-					auto processId = static_cast<DWORD>(list->ProcessIdList[i]);
-					if (processId != mainProcessId)
-						result.push_back(processId);
-				}
-
-				return result;
 			}
+
+			return result;
 		}
 
 		/// <summary>
-		/// The file name of the executable of a process, for a message
+		/// The executable's file name of a process, for a message
 		/// </summary>
 		static std::string GetProcessName(DWORD processId) {
+			auto result = std::string("unknown");
 			auto rawHandle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
-			if (rawHandle == NULL)
-				return "unknown";
+			if (rawHandle != NULL) {
+				auto processHandle = Opal::System::SmartHandle(rawHandle);
+				char path[MAX_PATH];
+				DWORD length = MAX_PATH;
+				if (QueryFullProcessImageNameA(processHandle.Get(), 0, path, &length)) {
+					auto name = std::string_view(path, length);
+					auto separator = name.find_last_of("\\/");
+					if (separator != std::string_view::npos)
+						name = name.substr(separator + 1);
+					result = std::string(name);
+				}
+			}
 
-			auto processHandle = Opal::System::SmartHandle(rawHandle);
-			char path[MAX_PATH];
-			DWORD length = MAX_PATH;
-			if (!QueryFullProcessImageNameA(processHandle.Get(), 0, path, &length))
-				return "unknown";
-
-			auto name = std::string_view(path, length);
-			auto separator = name.find_last_of("\\/");
-			if (separator != std::string_view::npos)
-				name = name.substr(separator + 1);
-			return std::string(name);
+			return result;
 		}
 
 		void ReadAllAvailableStandardOutput() {
