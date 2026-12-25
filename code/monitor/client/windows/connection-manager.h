@@ -19,7 +19,9 @@ namespace Monitor::Windows {
 			pipeNameBuilder << TBLOG_PIPE_NAMEA << "." << traceProcessId << "." << traceChildId;
 			auto pipeName = pipeNameBuilder.str();
 
-			for (int retries = 0; retries < 10; retries++) {
+			// Losing a free pipe to another process is not a failed attempt: with many
+			// processes waiting that happens often, and they would give up early
+			for (int retries = 0; retries < 10;) {
 				// Wait up to 1 seconds for a pipe to appear.
 				auto timeoutMilliseconds = 1000;
 				DebugTrace("ConnectionManager::Connect WaitNamedPipeA");
@@ -42,6 +44,8 @@ namespace Monitor::Windows {
 							throw std::runtime_error(
 								"SetNamedPipeHandleState failed with unknown error.");
 						}
+					} else if (GetLastError() != ERROR_PIPE_BUSY) {
+						retries++;
 					}
 				} else {
 					auto error = GetLastError();
@@ -50,6 +54,7 @@ namespace Monitor::Windows {
 							// Keep waiting
 							DebugTrace(
 								"ConnectionManager::Connect WaitNamedPipeA ERROR_SEM_TIMEOUT");
+							retries++;
 							break;
 						default:
 							DebugTrace(
