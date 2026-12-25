@@ -23,6 +23,18 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     lldb-${llvm_version} \
     && apt-get autoremove -y && apt-get clean -y && rm -rf /var/lib/apt/lists/*
 
+# openvscode-server serves VS Code in the browser. openvscode-server.sh starts
+# it on loopback. The digest is the release asset's published SHA-256.
+ARG OPENVSCODE_SERVER_RELEASE=openvscode-server-v1.109.5
+ARG OPENVSCODE_SERVER_SHA256=b433bf4f0227321a7014d8460d10a8f958adc0f45aa79bd889e84e65e8f88363
+RUN wget --quiet --output-document=/tmp/openvscode-server.tar.gz \
+        "https://github.com/gitpod-io/openvscode-server/releases/download/${OPENVSCODE_SERVER_RELEASE}/${OPENVSCODE_SERVER_RELEASE}-linux-x64.tar.gz" \
+    && echo "${OPENVSCODE_SERVER_SHA256}  /tmp/openvscode-server.tar.gz" | sha256sum --check --strict - \
+    && mkdir -p /opt/openvscode-server \
+    && tar -xzf /tmp/openvscode-server.tar.gz -C /opt/openvscode-server --strip-components=1 \
+    && ln -s /opt/openvscode-server/bin/openvscode-server /usr/local/bin/openvscode-server \
+    && rm -f /tmp/openvscode-server.tar.gz
+
 # Install Soup
 RUN wget https://github.com/soup-build/soup/releases/latest/download/soup-build-amd64.deb && apt install ./soup-build-amd64.deb && rm soup-build-amd64.deb
 RUN swhere
