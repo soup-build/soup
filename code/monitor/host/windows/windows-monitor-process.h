@@ -504,20 +504,24 @@ namespace Monitor::Windows {
 			// Must not throw: the caller still has the worker thread to join
 			auto isEnded = true;
 			try {
-				// Names are gone once the processes are, and the handles tell
-				// afterwards which of them were killed
+				// Names are gone once the processes are
 				auto remaining = std::vector<RemainingProcess>();
 				auto processIds = GetJobProcessIds();
 				for (auto processId : processIds) {
 					auto handle = OpenProcess(
 						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
 					if (handle != NULL) {
-						remaining.push_back(
-							RemainingProcess{
-								processId,
-								GetProcessName(handle),
-								Opal::System::SmartHandle(handle),
-							});
+						// The job can list a process for a moment after it has exited,
+						// that one was not left behind
+						auto processHandle = Opal::System::SmartHandle(handle);
+						if (WaitForSingleObject(handle, 0) == WAIT_TIMEOUT) {
+							remaining.push_back(
+								RemainingProcess{
+									processId,
+									GetProcessName(handle),
+									std::move(processHandle),
+								});
+						}
 					}
 				}
 
@@ -542,21 +546,14 @@ namespace Monitor::Windows {
 						}
 					}
 
-					// A process that exited by itself in the meantime was not left behind
 					auto names = std::string();
-					size_t count = 0;
 					for (auto &process : remaining) {
-						DWORD exitCode = 0;
-						auto wasKilled = !GetExitCodeProcess(process.Handle.Get(), &exitCode) ||
-										 exitCode == KilledExitCode || exitCode == STILL_ACTIVE;
-						if (wasKilled) {
-							if (!names.empty())
-								names += ", ";
-							names += std::format("{} ({})", process.Name, process.Id);
-							count++;
-						}
+						if (!names.empty())
+							names += ", ";
+						names += std::format("{} ({})", process.Name, process.Id);
 					}
 
+					auto count = remaining.size();
 					if (!isEnded) {
 						Log::Warning(
 							"{} process(es) of the operation had not exited when the main "
