@@ -798,7 +798,7 @@ namespace Monitor::Windows {
 			auto &partial = pipe.PartialContent;
 
 			if (message.Type == MessageType::Part) {
-				// No real message comes close to this, the client is broken
+				// No real message should comes close to this
 				const size_t MaxContentSize = 1024 * 1024;
 				if (partial.size() + message.ContentSize > MaxContentSize)
 					throw std::runtime_error("A monitor message is too large");
