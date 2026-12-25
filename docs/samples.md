@@ -6,3 +6,5 @@ These samples are a small set of all the cool things you can do with the Soup Bu
 ## [C++ Samples](samples/cpp.md)
 
 ## [C# Samples](samples/csharp.md)
+
+## [Luau Build Extension (prototype)](https://github.com/soup-build/soup/tree/main/samples/luau/build-extension)
