@@ -26,6 +26,41 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 		}
 
+		// access() is how a tool checks a path without opening it.
+		// Linux only: Windows has no separate call for it.
+		// [[Fact]]
+		void Access_IsReported() {
+			m_context.WriteFile("access-existing.txt");
+			auto existing = m_context.GetFile("access-existing.txt");
+			auto missing = m_context.GetFile("access-missing.txt");
+
+			auto existingResult = m_context.Run({"access", existing});
+			auto missingResult = m_context.Run({"access", missing});
+
+			existingResult.VerifyExitCode(0);
+			existingResult.VerifyEvent(std::format("read: {} exists", existing));
+			missingResult.VerifyExitCode(1);
+			missingResult.VerifyEvent(std::format("read: {} missing", missing));
+		}
+
+		// readlink on a regular file fails with EINVAL, which still tells the
+		// program the path exists.
+		// Linux only: there is no readlink on Windows.
+		// [[Fact]]
+		void ReadLink_IsReported() {
+			m_context.WriteFile("readlink-existing.txt");
+			auto existing = m_context.GetFile("readlink-existing.txt");
+			auto missing = m_context.GetFile("readlink-missing.txt");
+
+			auto existingResult = m_context.Run({"readlink", existing});
+			auto missingResult = m_context.Run({"readlink", missing});
+
+			existingResult.VerifyExitCode(1);
+			existingResult.VerifyEvent(std::format("read: {} exists", existing));
+			missingResult.VerifyExitCode(1);
+			missingResult.VerifyEvent(std::format("read: {} missing", missing));
+		}
+
 		// After exec from a secondary thread the old main thread reports its exit
 		// before the new program takes over its id. The process must still count as
 		// running, so it is ended and reported like any other left behind.
@@ -53,6 +88,10 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "BadPointers_AreNotAnError", [&]() {
 			testClass->BadPointers_AreNotAnError();
 		});
+		state += RunMonitorTest(
+			className, "Access_IsReported", [&]() { testClass->Access_IsReported(); });
+		state += RunMonitorTest(
+			className, "ReadLink_IsReported", [&]() { testClass->ReadLink_IsReported(); });
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
 		});

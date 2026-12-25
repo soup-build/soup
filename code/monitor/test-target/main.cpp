@@ -28,6 +28,8 @@ int main(int argc, char **argv) {
 		return Flood(std::atoi(argument));
 	if (mode == "read")
 		return ReadFile(argument);
+	if (mode == "exists")
+		return Exists(argument);
 	if (mode == "write")
 		return WriteFile(argument);
 	if (mode == "delete")
@@ -45,6 +47,10 @@ int main(int argc, char **argv) {
 #endif
 
 #if defined(__linux__)
+	if (mode == "access")
+		return Access(argument);
+	if (mode == "readlink")
+		return ReadLink(argument);
 	if (mode == "bad-pointers")
 		return BadPointers();
 	if (mode == "leave-behind-thread-exec")
