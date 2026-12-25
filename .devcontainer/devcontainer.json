@@ -20,7 +20,7 @@
       "version": "0.117.0"
     },
     "ghcr.io/mwasplund/devcontainers/opencode:0": {
-      "version": "2.1.4"
+      "version": "2.6.7"
     },
     "ghcr.io/mwasplund/devcontainers/neovim:0": {
       "version": "0.12.6",
