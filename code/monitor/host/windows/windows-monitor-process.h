@@ -19,7 +19,7 @@ namespace Monitor::Windows {
 		Opal::System::SmartHandle PipeHandle;
 		Message Message;
 
-		// The parts received so far of a message that is sent in several
+		// The content received so far of a message that is sent in several parts
 		std::vector<uint8_t> PartialContent;
 		bool IsConnected;
 		bool HasPendingIO;
