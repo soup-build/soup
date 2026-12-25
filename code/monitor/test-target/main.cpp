@@ -1,0 +1,55 @@
+// <copyright file="main.cpp" company="Soup">
+// Copyright (c) Soup. All rights reserved.
+// </copyright>
+
+// The program that the monitor tests run under the monitor. The first argument
+// selects what it does, see actions.cpp. Every mode is small on purpose: a test
+// runs one mode and checks what the monitor reported for it.
+
+#include <cstdlib>
+#include <string>
+
+import Monitor.TestTarget;
+
+using namespace Monitor::TestTarget;
+
+int main(int argc, char **argv) {
+	DisableErrorDialogs();
+
+	auto mode = std::string(argc > 1 ? argv[1] : "");
+	auto argument = argc > 2 ? argv[2] : "";
+	auto secondArgument = argc > 3 ? argv[3] : "";
+
+	if (mode == "exit")
+		return std::atoi(argument);
+	if (mode == "print")
+		return Print(argument, secondArgument);
+	if (mode == "flood")
+		return Flood(std::atoi(argument));
+	if (mode == "read")
+		return ReadFile(argument);
+	if (mode == "write")
+		return WriteFile(argument);
+	if (mode == "delete")
+		return DeleteFile(argument);
+	if (mode == "spawn")
+		return RunSelf(argument, secondArgument);
+	if (mode == "wait-forever")
+		return WaitForever();
+
+#if defined(__linux__) || defined(_WIN32)
+	if (mode == "leave-behind")
+		return LeaveBehind(std::atoi(argument));
+	if (mode == "children-exit-early")
+		return ChildrenExitEarly();
+#endif
+
+#if defined(__linux__)
+	if (mode == "bad-pointers")
+		return BadPointers();
+	if (mode == "leave-behind-thread-exec")
+		return LeaveBehindThreadExec();
+#endif
+
+	return Fail("unknown mode '" + mode + "'");
+}

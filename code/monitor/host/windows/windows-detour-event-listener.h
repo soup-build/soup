@@ -12,6 +12,13 @@ namespace Monitor::Windows {
 	/// </summary>
 	class WindowsDetourEventListener {
 	private:
+		// A whole message, which may have arrived in several parts
+		struct MessageContent {
+			MessageType Type;
+			uint32_t ContentSize;
+			const uint8_t *Content;
+		};
+
 		// Input
 		std::shared_ptr<IWindowsSystemMonitor> m_monitor;
 
@@ -27,16 +34,13 @@ namespace Monitor::Windows {
 			m_monitor->OnError(message);
 		}
 
-		void SafeLogMessage(Message &message) {
-			try {
-				LogMessage(message);
-			} catch (std::exception &ex) {
-				Log::Error("Event Listener encountered invalid message: {}", ex.what());
-			}
-		}
+		/// <summary>
+		/// Pass a message on to the monitor. An error of the monitor, or a message
+		/// that cannot be read, is an error of the operation.
+		/// </summary>
+		void LogMessage(MessageType type, const uint8_t *content, uint32_t contentSize) {
+			auto message = MessageContent{type, contentSize, content};
 
-	private:
-		void LogMessage(Message &message) {
 			uint32_t offset = 0;
 			switch (message.Type) {
 				// Info
@@ -69,7 +73,8 @@ namespace Monitor::Windows {
 			}
 		}
 
-		void HandleDetourMessage(Message &message, uint32_t &offset) {
+	private:
+		void HandleDetourMessage(MessageContent &message, uint32_t &offset) {
 			auto eventType = static_cast<DetourEventType>(ReadUInt32Value(message, offset));
 			switch (eventType) {
 				// FileApi
@@ -1360,64 +1365,68 @@ namespace Monitor::Windows {
 			}
 		}
 
-		bool ReadBoolValue(Message &message, uint32_t &offset) {
+		bool ReadBoolValue(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadBoolValue missing required field");
-			auto result = *reinterpret_cast<uint32_t *>(message.Content + offset);
+			auto result = *reinterpret_cast<const uint32_t *>(message.Content + offset);
 			offset += sizeof(uint32_t);
 			if (offset > message.ContentSize)
 				throw std::runtime_error("ReadBoolValue past end of content");
 			return result > 0;
 		}
 
-		int32_t ReadInt32Value(Message &message, uint32_t &offset) {
+		int32_t ReadInt32Value(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadInt32Value missing required field");
-			auto result = *reinterpret_cast<int32_t *>(message.Content + offset);
+			auto result = *reinterpret_cast<const int32_t *>(message.Content + offset);
 			offset += sizeof(int32_t);
 			if (offset > message.ContentSize)
 				throw std::runtime_error("ReadInt32Value past end of content");
 			return result;
 		}
 
-		uint32_t ReadUInt32Value(Message &message, uint32_t &offset) {
+		uint32_t ReadUInt32Value(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadUInt32Value missing required field");
-			auto result = *reinterpret_cast<uint32_t *>(message.Content + offset);
+			auto result = *reinterpret_cast<const uint32_t *>(message.Content + offset);
 			offset += sizeof(uint32_t);
 			if (offset > message.ContentSize)
 				throw std::runtime_error("ReadUInt32Value past end of content");
 			return result;
 		}
 
-		uint64_t ReadUInt64Value(Message &message, uint32_t &offset) {
+		uint64_t ReadUInt64Value(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadUInt64Value missing required field");
-			auto result = *reinterpret_cast<uint64_t *>(message.Content + offset);
+			auto result = *reinterpret_cast<const uint64_t *>(message.Content + offset);
 			offset += sizeof(uint64_t);
 			if (offset > message.ContentSize)
 				throw std::runtime_error("ReadUInt64Value past end of content");
 			return result;
 		}
 
-		std::string_view ReadStringValue(Message &message, uint32_t &offset) {
+		std::string_view ReadStringValue(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadStringValue missing required field");
-			auto result = std::string_view(reinterpret_cast<char *>(message.Content + offset));
-			offset += static_cast<uint32_t>(result.size()) + 1;
-			if (offset > message.ContentSize)
+			auto start = reinterpret_cast<const char *>(message.Content + offset);
+			size_t maxLength = message.ContentSize - offset;
+			auto length = strnlen(start, maxLength);
+			if (length == maxLength)
 				throw std::runtime_error("ReadStringValue past end of content");
-			return result;
+			offset += static_cast<uint32_t>(length) + 1;
+			return std::string_view(start, length);
 		}
 
-		std::wstring_view ReadWStringValue(Message &message, uint32_t &offset) {
+		std::wstring_view ReadWStringValue(MessageContent &message, uint32_t &offset) {
 			if (offset >= message.ContentSize)
 				throw std::runtime_error("ReadWStringValue missing required field");
-			auto result = std::wstring_view(reinterpret_cast<wchar_t *>(message.Content + offset));
-			offset += 2 * (static_cast<uint32_t>(result.size()) + 1);
-			if (offset > message.ContentSize)
+			auto start = reinterpret_cast<const wchar_t *>(message.Content + offset);
+			size_t maxLength = (message.ContentSize - offset) / sizeof(wchar_t);
+			auto length = wcsnlen(start, maxLength);
+			if (length == maxLength)
 				throw std::runtime_error("ReadWStringValue read past end of content");
-			return result;
+			offset += 2 * (static_cast<uint32_t>(length) + 1);
+			return std::wstring_view(start, length);
 		}
 	};
 }
