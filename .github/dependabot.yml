@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Feature references in devcontainer.json and devcontainer-lock.json.
+  # Feature `version` options and the Containerfile are handled by Renovate
+  # (renovate.json).
+  - package-ecosystem: devcontainers
+    directory: /
+    schedule:
+      interval: weekly

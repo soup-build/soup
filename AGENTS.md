@@ -62,7 +62,12 @@ The devcontainer installs a pinned, digest-checked [openvscode-server](https://g
 
 - Reach it only through a Cambium preview of port 3000. The preview label is the access control: the port is never published and `portsAttributes` disables auto-forwarding, because anyone who reaches it gets a shell as `vscode`. Do not publish or forward the port, and do not add `--host 0.0.0.0`.
 - Settings and extensions come from `customizations.vscode` in `devcontainer.json` and are rewritten on each start. Change them there, not in the browser's Remote settings. Extensions install from Open VSX (currently clangd and the C# extension).
-- Upgrading: bump `OPENVSCODE_SERVER_VERSION` and `OPENVSCODE_SERVER_SHA256` together in the `Containerfile` (the digest is the release asset's SHA-256).
+- Upgrading: Renovate opens a PR that bumps `OPENVSCODE_SERVER_RELEASE` (the full release tag) and `OPENVSCODE_SERVER_SHA256` together in the `Containerfile`. To bump by hand, change both (the digest is the release asset's SHA-256).
+
+## Dependency updates
+
+- **Renovate** (`renovate.json`, run daily by `.github/workflows/renovate.yml`) updates only the pins it is configured for: the `version` options of the `claude-agent-acp`, `opencode` and `neovim` features in `devcontainer.json`, and openvscode-server in the `Containerfile`. Add a `customManagers` entry for any new pin. `llvm_version` and the base image stay manual, because a clang bump needs a `-force` rebuild.
+- **Dependabot** (`.github/dependabot.yml`) updates the feature references in `devcontainer.json` and `devcontainer-lock.json`.
 - A start leaves an already-running server alone. To pick up changes, stop the `node ... server-main.js` process and rerun `sh .devcontainer/openvscode-server.sh`.
 
 ## Conventions
