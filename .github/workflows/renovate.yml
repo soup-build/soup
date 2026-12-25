@@ -1,0 +1,30 @@
+name: Renovate
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 5 * * *'
+permissions:
+  contents: read
+jobs:
+  renovate:
+    # Forks have no RENOVATE_TOKEN secret.
+    if: github.repository == 'soup-build/soup'
+    runs-on: ubuntu-latest
+    # Renovate clones the repository itself, so there is no checkout step.
+    container: ghcr.io/renovatebot/renovate:45
+    steps:
+      - name: Check pinned versions
+        run: renovate
+        env:
+          RENOVATE_PLATFORM: github
+          # RENOVATE_TOKEN is a fine-grained personal access token scoped to
+          # this repository: Contents and Pull requests read/write.
+          # The default GITHUB_TOKEN would work, but PRs it opens do not
+          # trigger CI.
+          RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # No onboarding PR, and no run at all without a committed
+          # renovate.json: Renovate's defaults would propose every dependency.
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          LOG_LEVEL: info

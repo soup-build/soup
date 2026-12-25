@@ -1,0 +1,50 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["custom.regex"],
+  "dependencyDashboard": { "enabled": false },
+  "prFooter": "",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "claude-agent-acp devcontainer feature version",
+      "managerFilePatterns": ["/^\\.devcontainer/devcontainer\\.json$/"],
+      "matchStrings": [
+        "claude-agent-acp:[^\"]*\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "@agentclientprotocol/claude-agent-acp",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "opencode devcontainer feature version (2.x ships as @opencode/cli)",
+      "managerFilePatterns": ["/^\\.devcontainer/devcontainer\\.json$/"],
+      "matchStrings": [
+        "/opencode:[^\"]*\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "@opencode/cli",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "neovim devcontainer feature version",
+      "managerFilePatterns": ["/^\\.devcontainer/devcontainer\\.json$/"],
+      "matchStrings": [
+        "/neovim:[^\"]*\":\\s*\\{\\s*\"version\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "neovim/neovim",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "openvscode-server release tag and asset SHA-256 in the Containerfile",
+      "managerFilePatterns": ["/^\\.devcontainer/Containerfile$/"],
+      "matchStrings": [
+        "ARG OPENVSCODE_SERVER_RELEASE=(?<currentValue>\\S+)\\s+ARG OPENVSCODE_SERVER_SHA256=(?<currentDigest>[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "gitpod-io/openvscode-server",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "regex:^openvscode-server-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    }
+  ]
+}
