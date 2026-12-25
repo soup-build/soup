@@ -25,13 +25,13 @@ namespace Monitor {
 				message.Type = MessageType::Error;
 				message.ContentSize = 0;
 				MessageBuilder::AppendValue(message, "Failed to build a monitor message");
+				connectionManager.WriteMessage(message);
 			} else if (isLarge) {
 				connectionManager.WriteLargeMessage(
 					message.Type, largeContent.data(), largeContent.size());
-				return;
+			} else {
+				connectionManager.WriteMessage(message);
 			}
-
-			connectionManager.WriteMessage(message);
 		}
 
 		void AppendValue(const char *value) {
@@ -73,23 +73,22 @@ namespace Monitor {
 	private:
 		// Runs inside the monitored program's own calls, so it must never throw
 		void Append(const void *value, size_t size) noexcept {
-			if (hasFailed)
-				return;
-
 			try {
 				auto bytes = static_cast<const uint8_t *>(value);
-				if (!isLarge && size <= sizeof(message.Content) - message.ContentSize) {
+				if (hasFailed) {
+					// Nothing more to add, the message is sent as an error
+				} else if (!isLarge && size <= sizeof(message.Content) - message.ContentSize) {
 					std::copy(bytes, bytes + size, message.Content + message.ContentSize);
 					message.ContentSize += static_cast<uint32_t>(size);
-					return;
-				}
+				} else {
+					if (!isLarge) {
+						largeContent.reserve(message.ContentSize + size);
+						largeContent.assign(message.Content, message.Content + message.ContentSize);
+						isLarge = true;
+					}
 
-				if (!isLarge) {
-					largeContent.assign(message.Content, message.Content + message.ContentSize);
-					isLarge = true;
+					largeContent.insert(largeContent.end(), bytes, bytes + size);
 				}
-
-				largeContent.insert(largeContent.end(), bytes, bytes + size);
 			} catch (...) {
 				hasFailed = true;
 			}

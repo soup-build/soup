@@ -798,31 +798,30 @@ namespace Monitor::Windows {
 			auto &partial = pipe.PartialContent;
 
 			if (message.Type == MessageType::Part) {
-				// No real message should comes close to this
+				// No real message should come close to this
 				const size_t MaxContentSize = 1024 * 1024;
 				if (partial.size() + message.ContentSize > MaxContentSize)
 					throw std::runtime_error("A monitor message is too large");
 
 				partial.insert(
 					partial.end(), message.Content, message.Content + message.ContentSize);
-				return;
-			}
+			} else {
+				const uint8_t *content = message.Content;
+				auto contentSize = message.ContentSize;
+				if (!partial.empty()) {
+					partial.insert(
+						partial.end(), message.Content, message.Content + message.ContentSize);
+					content = partial.data();
+					contentSize = static_cast<uint32_t>(partial.size());
+				}
 
-			auto content = message.Content;
-			auto contentSize = message.ContentSize;
-			if (!partial.empty()) {
-				partial.insert(
-					partial.end(), message.Content, message.Content + message.ContentSize);
-				content = partial.data();
-				contentSize = static_cast<uint32_t>(partial.size());
-			}
+				// Ignore all messages if partial monitor is enabled
+				if (!m_partialMonitor) {
+					m_eventListener.LogMessage(message.Type, content, contentSize);
+				}
 
-			// Ignore all messages if partial monitor is enabled
-			if (!m_partialMonitor) {
-				m_eventListener.LogMessage(message.Type, content, contentSize);
+				partial.clear();
 			}
-
-			partial.clear();
 		}
 
 		void CleanupConnections() {
