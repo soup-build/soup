@@ -35,6 +35,11 @@ namespace Monitor::Linux {
 			_monitor2->OnCreat(pathname, result);
 		}
 
+		void OnSymlink(std::string_view linkpath, int32_t result) override final {
+			_monitor1->OnSymlink(linkpath, result);
+			_monitor2->OnSymlink(linkpath, result);
+		}
+
 		void OnLink(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
 			_monitor1->OnLink(oldpath, newpath, result);
@@ -114,6 +119,33 @@ namespace Monitor::Linux {
 		void OnRmdir(std::string_view pathname, int32_t result) override final {
 			_monitor1->OnRmdir(pathname, result);
 			_monitor2->OnRmdir(pathname, result);
+		}
+
+		void OnStat(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			_monitor1->OnStat(pathname, followSymlinks, result, error, target);
+			_monitor2->OnStat(pathname, followSymlinks, result, error, target);
+		}
+
+		void OnAccess(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			_monitor1->OnAccess(pathname, followSymlinks, result, error, target);
+			_monitor2->OnAccess(pathname, followSymlinks, result, error, target);
+		}
+
+		void OnReadLink(
+			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target)
+			override final {
+			_monitor1->OnReadLink(pathname, result, error, target);
+			_monitor2->OnReadLink(pathname, result, error, target);
 		}
 
 		void OnUnlink(std::string_view pathname, int32_t result) override final {

@@ -28,8 +28,14 @@ int main(int argc, char **argv) {
 		return Flood(std::atoi(argument));
 	if (mode == "read")
 		return ReadFile(argument);
+	if (mode == "exists")
+		return Exists(argument);
 	if (mode == "write")
 		return WriteFile(argument);
+	if (mode == "write-exists")
+		return WriteThenExists(argument);
+	if (mode == "exists-write")
+		return ExistsThenWrite(argument);
 	if (mode == "delete")
 		return DeleteFile(argument);
 	if (mode == "spawn")
@@ -45,6 +51,18 @@ int main(int argc, char **argv) {
 #endif
 
 #if defined(__linux__)
+	if (mode == "link-exists")
+		return LinkThenExists(argument, secondArgument);
+	if (mode == "non-dumpable-exists")
+		return NonDumpableExists(argument);
+	if (mode == "symlink-exists")
+		return SymlinkThenExists(argument, secondArgument);
+	if (mode == "syscall")
+		return SystemCall(argument, secondArgument, argc > 4 ? argv[4] : "");
+	if (mode == "access")
+		return Access(argument);
+	if (mode == "readlink")
+		return ReadLink(argument);
 	if (mode == "bad-pointers")
 		return BadPointers();
 	if (mode == "leave-behind-thread-exec")
