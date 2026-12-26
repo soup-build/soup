@@ -419,6 +419,22 @@ namespace Soup::Core {
 			}
 		}
 
+		bool HasDeclaredFileUnder(const OperationInfo &operationInfo, const Path &directory) {
+			const auto &prefix = directory.ToString();
+			auto isUnder = [&](FileId fileId) {
+				const auto &file = _fileSystemState.GetFilePath(fileId).ToString();
+				return file.size() > prefix.size() && file.starts_with(prefix);
+			};
+			return std::any_of(
+					   operationInfo.DeclaredInput.begin(),
+					   operationInfo.DeclaredInput.end(),
+					   isUnder) ||
+				   std::any_of(
+					   operationInfo.DeclaredOutput.begin(),
+					   operationInfo.DeclaredOutput.end(),
+					   isUnder);
+		}
+
 		void VerifyObservedState(
 			const BuildEvaluateGraphState &evaluateState,
 			const OperationInfo &operationInfo,
@@ -439,16 +455,24 @@ namespace Soup::Core {
 							fileId, matchedInputOperationIds) ||
 						!matchedInputOperationIds->contains(operationInfo.Id)) {
 						auto filePath = _fileSystemState.GetFilePath(fileId);
-						auto &existingOperation =
-							evaluateState.Graph.GetOperationInfo(matchedOutputOperationId);
-						auto message = std::format(
-							"File \"{}\" observed as input for operation "
-							"\"{}\" was written to by operation \"{}\" and "
-							"must be declared as input",
-							filePath.ToString(),
-							operationInfo.Title,
-							existingOperation.Title);
-						throw std::runtime_error(message);
+
+						// An operation does not need to declare the directories under a file.
+						// The file already orders it after the operation that made the directory.
+						auto isDirectoryOfDeclaredFile =
+							!filePath.HasFileName() &&
+							HasDeclaredFileUnder(operationInfo, filePath);
+						if (!isDirectoryOfDeclaredFile) {
+							auto &existingOperation =
+								evaluateState.Graph.GetOperationInfo(matchedOutputOperationId);
+							auto message = std::format(
+								"File \"{}\" observed as input for operation "
+								"\"{}\" was written to by operation \"{}\" and "
+								"must be declared as input",
+								filePath.ToString(),
+								operationInfo.Title,
+								existingOperation.Title);
+							throw std::runtime_error(message);
+						}
 					}
 				}
 			}
