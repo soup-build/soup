@@ -76,6 +76,30 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("read: {} missing", file));
 		}
 
+		// A build can depend on a file it only asks about, such as a header probed
+		// with stat, so a query counts as a read.
+		// [[Fact]]
+		void Exists_ExistingFile_IsReported() {
+			m_context.WriteFile("exists-existing.txt");
+			auto file = m_context.GetFile("exists-existing.txt");
+
+			auto result = m_context.Run({"exists", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", file));
+		}
+
+		// A missing file is reported too, the answer can change when it is created.
+		// [[Fact]]
+		void Exists_MissingFile_IsReported() {
+			auto file = m_context.GetFile("exists-missing.txt");
+
+			auto result = m_context.Run({"exists", file});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} missing", file));
+		}
+
 		// The open fails inside the program. The monitor must let the program handle it
 		// and not fail the operation itself.
 		// [[Fact]]
@@ -299,6 +323,12 @@ namespace Monitor::Tests {
 			className, "Read_ExistingFile", [&]() { testClass->Read_ExistingFile(); });
 		state +=
 			RunMonitorTest(className, "Read_MissingFile", [&]() { testClass->Read_MissingFile(); });
+		state += RunMonitorTest(className, "Exists_ExistingFile_IsReported", [&]() {
+			testClass->Exists_ExistingFile_IsReported();
+		});
+		state += RunMonitorTest(className, "Exists_MissingFile_IsReported", [&]() {
+			testClass->Exists_MissingFile_IsReported();
+		});
 		state += RunMonitorTest(className, "Read_PathTooLong_IsNotAnError", [&]() {
 			testClass->Read_PathTooLong_IsNotAnError();
 		});
