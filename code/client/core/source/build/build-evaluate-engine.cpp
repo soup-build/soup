@@ -409,6 +409,17 @@ namespace Soup::Core {
 			}
 		}
 
+		bool HasDeclaredOutputUnder(const OperationInfo &operationInfo, const Path &directory) {
+			const auto &prefix = directory.ToString();
+			return std::any_of(
+				operationInfo.DeclaredOutput.begin(),
+				operationInfo.DeclaredOutput.end(),
+				[&](FileId fileId) {
+					const auto &output = _fileSystemState.GetFilePath(fileId).ToString();
+					return output.size() > prefix.size() && output.starts_with(prefix);
+				});
+		}
+
 		void VerifyObservedState(
 			const BuildEvaluateGraphState &evaluateState,
 			const OperationInfo &operationInfo,
@@ -430,9 +441,11 @@ namespace Soup::Core {
 						!matchedInputOperationIds->contains(operationInfo.Id)) {
 						auto filePath = _fileSystemState.GetFilePath(fileId);
 
-						// A directory is only checked for existence. Operations place files
-						// in directories created by other operations without declaring them.
-						if (filePath.HasFileName()) {
+						// An operation does not declare the directory it places its output
+						// in, and already runs after the operation that made it
+						auto isOwnOutputDirectory = !filePath.HasFileName() &&
+													HasDeclaredOutputUnder(operationInfo, filePath);
+						if (!isOwnOutputDirectory) {
 							auto &existingOperation =
 								evaluateState.Graph.GetOperationInfo(matchedOutputOperationId);
 							auto message = std::format(
