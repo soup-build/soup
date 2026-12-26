@@ -429,16 +429,21 @@ namespace Soup::Core {
 							fileId, matchedInputOperationIds) ||
 						!matchedInputOperationIds->contains(operationInfo.Id)) {
 						auto filePath = _fileSystemState.GetFilePath(fileId);
-						auto &existingOperation =
-							evaluateState.Graph.GetOperationInfo(matchedOutputOperationId);
-						auto message = std::format(
-							"File \"{}\" observed as input for operation "
-							"\"{}\" was written to by operation \"{}\" and "
-							"must be declared as input",
-							filePath.ToString(),
-							operationInfo.Title,
-							existingOperation.Title);
-						throw std::runtime_error(message);
+
+						// A directory is only checked for existence. Operations place files
+						// in directories created by other operations without declaring them.
+						if (filePath.HasFileName()) {
+							auto &existingOperation =
+								evaluateState.Graph.GetOperationInfo(matchedOutputOperationId);
+							auto message = std::format(
+								"File \"{}\" observed as input for operation "
+								"\"{}\" was written to by operation \"{}\" and "
+								"must be declared as input",
+								filePath.ToString(),
+								operationInfo.Title,
+								existingOperation.Title);
+							throw std::runtime_error(message);
+						}
 					}
 				}
 			}
