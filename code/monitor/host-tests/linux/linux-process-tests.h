@@ -148,6 +148,27 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("write: {}", file));
 		}
 
+		// What a call that succeeded asked about is an input. When it cannot be told
+		// the operation fails, a silent gap would be a build that is not run again.
+		// [[Fact]]
+		void Exists_UnreadablePath_FailsOperation() {
+			m_context.WriteFile("exists-unreadable.txt");
+			auto file = m_context.GetFile("exists-unreadable.txt");
+
+			auto outcome = std::string("The run ended without an error");
+			try {
+				m_context.Run({"non-dumpable-exists", file});
+			} catch (const std::runtime_error &error) {
+				outcome = error.what();
+			}
+
+			Assert::AreEqual(
+				std::string("Failed to read the path of a system call that succeeded"),
+				outcome,
+				"Verify the operation failed");
+			Platform::VerifyNothingAttached();
+		}
+
 		// Every call that asks about a path is decoded on its own, and the C library
 		// only uses some of them.
 		// [[Fact]]
@@ -250,6 +271,9 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "Exists_ThenWrite_IsAnOutput", [&]() {
 			testClass->Exists_ThenWrite_IsAnOutput();
+		});
+		state += RunMonitorTest(className, "Exists_UnreadablePath_FailsOperation", [&]() {
+			testClass->Exists_UnreadablePath_FailsOperation();
 		});
 		state += RunMonitorTest(className, "SystemCall_File_IsReported", [&]() {
 			testClass->SystemCall_File_IsReported();

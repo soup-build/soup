@@ -17,6 +17,7 @@ module;
 #if defined(__linux__)
 #include <fcntl.h>
 #include <pthread.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -121,6 +122,13 @@ namespace Monitor::TestTarget {
 	// Give a file a second name and ask about that name
 	export int LinkThenExists(const char *path, const char *linkPath) {
 		return link(path, linkPath) == 0 ? Exists(linkPath) : 1;
+	}
+
+	// Ask about a path after making the memory of this process unreadable to the
+	// monitor
+	export int NonDumpableExists(const char *path) {
+		prctl(PR_SET_DUMPABLE, 0);
+		return Exists(path);
 	}
 
 	// Make a symbolic link and ask about it

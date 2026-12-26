@@ -53,6 +53,8 @@ int main(int argc, char **argv) {
 #if defined(__linux__)
 	if (mode == "link-exists")
 		return LinkThenExists(argument, secondArgument);
+	if (mode == "non-dumpable-exists")
+		return NonDumpableExists(argument);
 	if (mode == "symlink-exists")
 		return SymlinkThenExists(argument, secondArgument);
 	if (mode == "syscall")

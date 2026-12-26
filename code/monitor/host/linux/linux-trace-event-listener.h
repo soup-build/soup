@@ -27,7 +27,7 @@ namespace Monitor::Linux {
 	class LinuxTraceEventListener {
 	private:
 		// The most that is read of a string of the traced task, a longer one is cut off
-		static constexpr size_t MaxStringSize = 1024;
+		static constexpr size_t MaxStringSize = PATH_MAX;
 
 		// Input
 		std::shared_ptr<ILinuxSystemMonitor> m_monitor;
@@ -176,7 +176,7 @@ namespace Monitor::Linux {
 				case SCMP_SYS(lstat): {
 					// stat(path, buf)
 					auto path = std::string();
-					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], registers, path)) {
 						bool followSymlinks = registers.Command == SCMP_SYS(stat);
 						auto target = PathQueryTarget::File;
 						if (result != -1)
@@ -191,7 +191,7 @@ namespace Monitor::Linux {
 					// statx(dirfd, path, flags, mask, buf)
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+					if (TryReadQueryPath(pid, dirfd, args[1], registers, path)) {
 						bool isStatx = registers.Command == SCMP_SYS(statx);
 						auto flags = (int32_t)(isStatx ? args[2] : args[3]);
 						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
@@ -207,7 +207,7 @@ namespace Monitor::Linux {
 				case SCMP_SYS(access): {
 					// access(path, mode)
 					auto path = std::string();
-					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], registers, path)) {
 						auto target = PathQueryTarget::File;
 						if (result != -1)
 							target = FindPathTarget(pid, path, true);
@@ -221,7 +221,7 @@ namespace Monitor::Linux {
 					// faccessat2(dirfd, path, mode, flags)
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
-					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+					if (TryReadQueryPath(pid, dirfd, args[1], registers, path)) {
 						auto flags =
 							registers.Command == SCMP_SYS(faccessat2) ? (int32_t)args[3] : 0;
 						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
@@ -239,7 +239,7 @@ namespace Monitor::Linux {
 					bool isAt = registers.Command == SCMP_SYS(readlinkat);
 					auto dirfd = isAt ? (int32_t)args[0] : AT_FDCWD;
 					auto path = std::string();
-					if (TryReadQueryPath(pid, dirfd, isAt ? args[1] : args[0], path)) {
+					if (TryReadQueryPath(pid, dirfd, isAt ? args[1] : args[0], registers, path)) {
 						m_monitor->OnReadLink(
 							path, result, registers.Error, FindReadLinkTarget(pid, path, registers));
 					}
@@ -380,21 +380,29 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// Read the path argument of a call that only asks about a path. Returns false
-		/// when there is no path to record, a path that cannot be read is not an error
-		/// here.
+		/// Read the path argument of a call that asks about a path. Returns false when
+		/// there is no path or the call failed, and throws when the call succeeded and
+		/// what it asked about cannot be told.
 		/// </summary>
-		bool TryReadQueryPath(pid_t pid, int32_t dirfd, long addr, std::string &path) {
+		bool TryReadQueryPath(
+			pid_t pid, int32_t dirfd, long addr, const SysCallStatus &status, std::string &path) {
 			auto hasPath = false;
 
-			// NULL is used to probe for statx, and with AT_EMPTY_PATH on newer kernels
+			// NULL or empty means the call is about the file descriptor
 			if (addr != 0) {
-				// Empty means the call is about the file descriptor
 				auto value = ReadNullTerminatedStringValue(pid, addr);
-				if (value.has_value() && !value->empty() && value->size() < MaxStringSize) {
+				if (!value.has_value()) {
+					SkipUnreadableArgument(status, "path");
+				} else if (!value->empty()) {
 					// Still relative when the directory is not known
-					path = ResolveDirectoryRelativePath(pid, dirfd, std::move(value.value()));
+					if (value->size() < MaxStringSize)
+						path = ResolveDirectoryRelativePath(pid, dirfd, std::move(value.value()));
+
 					hasPath = path.starts_with('/');
+					if (!hasPath && status.Return != -1) {
+						throw std::runtime_error(
+							"Failed to resolve the path of a system call that succeeded");
+					}
 				}
 			}
 

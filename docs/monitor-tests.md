@@ -40,6 +40,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `exists <path>` | Asks whether the path exists without opening it, exit code 1 when it does not |
 | `write-exists <file>` | Writes the file and then asks whether it exists |
 | `exists-write <file>` | Asks whether the file exists and then writes it |
+| `non-dumpable-exists <path>` | Linux. Makes its memory unreadable to the monitor and asks whether the path exists |
 | `symlink-exists <target> <name>` | Linux. Makes a symbolic link and asks whether it exists |
 | `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat` or `symlinkat` |
 | `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
