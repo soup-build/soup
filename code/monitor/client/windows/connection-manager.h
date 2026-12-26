@@ -19,7 +19,7 @@ namespace Monitor::Windows {
 			pipeNameBuilder << TBLOG_PIPE_NAMEA << "." << traceProcessId << "." << traceChildId;
 			auto pipeName = pipeNameBuilder.str();
 
-			// Losing a free pipe to another process is not a failed attempt: with many
+			// Losing a free pipe to another process is not a failed attempt. With many
 			// processes waiting that happens often, and they would give up early
 			for (int retries = 0; retries < 10;) {
 				// Wait up to 1 seconds for a pipe to appear.
