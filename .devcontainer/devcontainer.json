@@ -17,7 +17,7 @@
       "version": "26"
     },
     "ghcr.io/mwasplund/devcontainers/claude-agent-acp:0": {
-      "version": "0.119.2"
+      "version": "0.120.1"
     },
     "ghcr.io/mwasplund/devcontainers/opencode:0": {
       "version": "2.6.7"
