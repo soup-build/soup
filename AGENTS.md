@@ -79,6 +79,15 @@ The devcontainer installs a pinned, digest-checked [openvscode-server](https://g
 - Commit titles are short imperative sentences; the PR number is appended on merge, e.g. `(#426)`.
 - Run `/soup-pr-check` before opening a PR.
 
+## Validation is strict
+
+The monitor and the evaluate engine exist to make incremental builds correct, so a check that cannot be satisfied fails the build.
+
+- When the code cannot tell what an operation did (an argument it cannot read, a path it cannot resolve, an access it cannot attribute to a declared input or output), throw. Do not skip, log and continue, or guess. A skipped access is an operation that silently does not run again.
+- Relax a check only for a verified repro: a real case that needs it, reproduced and covered by a test. "Programs might do this" is not a repro.
+- Relax it for that case only, and say in the pull request what is now allowed that was an error before.
+- A new check starts strict. If it breaks an existing build, that is the repro to look at, not a reason to drop the check.
+
 ## Agent skills
 
 Project skills live in `.claude/skills/`:

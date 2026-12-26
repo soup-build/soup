@@ -26,6 +26,203 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 		}
 
+		// access() is how a tool checks a path without opening it.
+		// Linux only: Windows has no separate call for it.
+		// [[Fact]]
+		void Access_IsReported() {
+			m_context.WriteFile("access-existing.txt");
+			auto existing = m_context.GetFile("access-existing.txt");
+			auto missing = m_context.GetFile("access-missing.txt");
+
+			auto existingResult = m_context.Run({"access", existing});
+			auto missingResult = m_context.Run({"access", missing});
+
+			existingResult.VerifyExitCode(0);
+			existingResult.VerifyEvent(std::format("read: {} exists", existing));
+			missingResult.VerifyExitCode(1);
+			missingResult.VerifyEvent(std::format("read: {} missing", missing));
+		}
+
+		// readlink on a regular file fails with EINVAL, which still tells the
+		// program the path exists.
+		// Linux only: there is no readlink on Windows.
+		// [[Fact]]
+		void ReadLink_IsReported() {
+			m_context.WriteFile("readlink-existing.txt");
+			auto existing = m_context.GetFile("readlink-existing.txt");
+			auto missing = m_context.GetFile("readlink-missing.txt");
+
+			auto existingResult = m_context.Run({"readlink", existing});
+			auto missingResult = m_context.Run({"readlink", missing});
+
+			existingResult.VerifyExitCode(1);
+			existingResult.VerifyEvent(std::format("read: {} exists", existing));
+			missingResult.VerifyExitCode(1);
+			missingResult.VerifyEvent(std::format("read: {} missing", missing));
+		}
+
+		// A link that can be read is recorded under its own name.
+		// [[Fact]]
+		void ReadLink_SymbolicLink_IsReported() {
+			m_context.WriteFile("readlink-target.txt");
+			std::filesystem::create_symlink(
+				m_context.GetRoot() / "readlink-target.txt", m_context.GetRoot() / "readlink-link");
+			auto link = m_context.GetFile("readlink-link");
+
+			auto result = m_context.Run({"readlink", link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", link));
+		}
+
+		// Asking about a directory does not depend on what is in it, the trailing
+		// separator records that only its existence matters.
+		// Linux only: the Windows monitor does not tell a directory from a file here.
+		// [[Fact]]
+		void Exists_Directory_IsReportedAsDirectory() {
+			std::filesystem::create_directory(m_context.GetRoot() / "exists-directory");
+			auto directory = m_context.GetFile("exists-directory");
+
+			auto result = m_context.Run({"exists", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+		}
+
+		// A file the operation wrote is an output, asking about it afterwards must
+		// not make it an input as well.
+		// Linux only: the Windows monitor reports the query as a read.
+		// [[Fact]]
+		void Exists_OwnOutput_IsNotAnInput() {
+			auto file = m_context.GetFile("exists-own-output.txt");
+
+			auto result = m_context.Run({"write-exists", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyNoEventContaining(std::format("read: {}", file));
+		}
+
+		// A second name the operation gave a file is its output too.
+		// Linux only: uses link.
+		// [[Fact]]
+		void Exists_OwnHardLink_IsNotAnInput() {
+			m_context.WriteFile("exists-link-source.txt");
+			auto source = m_context.GetFile("exists-link-source.txt");
+			auto link = m_context.GetFile("exists-link-name.txt");
+
+			auto result = m_context.Run({"link-exists", source, link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", link));
+			result.VerifyNoEventContaining(std::format("read: {}", link));
+			result.VerifyEvent(std::format("read: {} exists", source));
+		}
+
+		// The same for a symbolic link the operation made.
+		// [[Fact]]
+		void Exists_OwnSymbolicLink_IsNotAnInput() {
+			m_context.WriteFile("exists-symlink-target.txt");
+			auto target = m_context.GetFile("exists-symlink-target.txt");
+			auto link = m_context.GetFile("exists-symlink-name");
+
+			auto result = m_context.Run({"symlink-exists", target, link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", link));
+			result.VerifyNoEventContaining(std::format("read: {}", link));
+		}
+
+		// A file that was there before the operation wrote it is an output, what the
+		// operation was told about the old file is dropped again.
+		// [[Fact]]
+		void Exists_ThenWrite_IsAnOutput() {
+			m_context.WriteFile("exists-then-write.txt");
+			auto file = m_context.GetFile("exists-then-write.txt");
+
+			auto result = m_context.Run({"exists-write", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyEvent(std::format("delete: {}", file));
+			result.VerifyEvent(std::format("write: {}", file));
+		}
+
+		// What a call that succeeded asked about is an input. When it cannot be told
+		// the operation fails, a silent gap would be a build that is not run again.
+		// [[Fact]]
+		void Exists_UnreadablePath_FailsOperation() {
+			m_context.WriteFile("exists-unreadable.txt");
+			auto file = m_context.GetFile("exists-unreadable.txt");
+
+			auto outcome = std::string("The run ended without an error");
+			try {
+				m_context.Run({"non-dumpable-exists", file});
+			} catch (const std::runtime_error &error) {
+				outcome = error.what();
+			}
+
+			Assert::AreEqual(
+				std::string("Failed to read the path of a system call that succeeded"),
+				outcome,
+				"Verify the operation failed");
+			Platform::VerifyNothingAttached();
+		}
+
+		// Every call that asks about a path is decoded on its own, and the C library
+		// only uses some of them.
+		// [[Fact]]
+		void SystemCall_File_IsReported() {
+			m_context.WriteFile("syscall-file.txt");
+			auto file = m_context.GetFile("syscall-file.txt");
+
+			for (auto call : {"stat", "lstat", "newfstatat", "statx", "faccessat", "faccessat2"}) {
+				auto result = m_context.Run({"syscall", call, file});
+
+				result.VerifyExitCode(0);
+				result.VerifyEvent(std::format("read: {} exists", file));
+			}
+		}
+
+		// stat reads the kind of path from its result, access has to look it up.
+		// [[Fact]]
+		void SystemCall_Directory_IsReportedAsDirectory() {
+			std::filesystem::create_directory(m_context.GetRoot() / "syscall-directory");
+			auto directory = m_context.GetFile("syscall-directory");
+
+			for (auto call : {"stat", "statx", "faccessat", "faccessat2"}) {
+				auto result = m_context.Run({"syscall", call, directory});
+
+				result.VerifyExitCode(0);
+				result.VerifyEvent(std::format("read: {}/ exists", directory));
+			}
+
+			auto result = m_context.Run({"access", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+		}
+
+		// [[Fact]]
+		void SystemCall_LinkCalls_AreReported() {
+			m_context.WriteFile("syscall-link-source.txt");
+			auto source = m_context.GetFile("syscall-link-source.txt");
+			auto hardLink = m_context.GetFile("syscall-hard-link.txt");
+			auto symbolicLink = m_context.GetFile("syscall-symbolic-link");
+
+			auto linkResult = m_context.Run({"syscall", "linkat", source, hardLink});
+			auto symlinkResult = m_context.Run({"syscall", "symlinkat", source, symbolicLink});
+			auto readResult = m_context.Run({"syscall", "readlinkat", symbolicLink});
+
+			linkResult.VerifyExitCode(0);
+			linkResult.VerifyEvent(std::format("write: {}", hardLink));
+			linkResult.VerifyEvent(std::format("read: {} exists", source));
+			symlinkResult.VerifyExitCode(0);
+			symlinkResult.VerifyEvent(std::format("write: {}", symbolicLink));
+			readResult.VerifyExitCode(0);
+			readResult.VerifyEvent(std::format("read: {} exists", symbolicLink));
+		}
+
 		// After exec from a secondary thread the old main thread reports its exit
 		// before the new program takes over its id. The process must still count as
 		// running, so it is ended and reported like any other left behind.
@@ -52,6 +249,40 @@ namespace Monitor::Tests {
 		TestState state = {0, 0};
 		state += RunMonitorTest(className, "BadPointers_AreNotAnError", [&]() {
 			testClass->BadPointers_AreNotAnError();
+		});
+		state += RunMonitorTest(
+			className, "Access_IsReported", [&]() { testClass->Access_IsReported(); });
+		state += RunMonitorTest(
+			className, "ReadLink_IsReported", [&]() { testClass->ReadLink_IsReported(); });
+		state += RunMonitorTest(className, "ReadLink_SymbolicLink_IsReported", [&]() {
+			testClass->ReadLink_SymbolicLink_IsReported();
+		});
+		state += RunMonitorTest(className, "Exists_Directory_IsReportedAsDirectory", [&]() {
+			testClass->Exists_Directory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "Exists_OwnOutput_IsNotAnInput", [&]() {
+			testClass->Exists_OwnOutput_IsNotAnInput();
+		});
+		state += RunMonitorTest(className, "Exists_OwnHardLink_IsNotAnInput", [&]() {
+			testClass->Exists_OwnHardLink_IsNotAnInput();
+		});
+		state += RunMonitorTest(className, "Exists_OwnSymbolicLink_IsNotAnInput", [&]() {
+			testClass->Exists_OwnSymbolicLink_IsNotAnInput();
+		});
+		state += RunMonitorTest(className, "Exists_ThenWrite_IsAnOutput", [&]() {
+			testClass->Exists_ThenWrite_IsAnOutput();
+		});
+		state += RunMonitorTest(className, "Exists_UnreadablePath_FailsOperation", [&]() {
+			testClass->Exists_UnreadablePath_FailsOperation();
+		});
+		state += RunMonitorTest(className, "SystemCall_File_IsReported", [&]() {
+			testClass->SystemCall_File_IsReported();
+		});
+		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory", [&]() {
+			testClass->SystemCall_Directory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
+			testClass->SystemCall_LinkCalls_AreReported();
 		});
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();

@@ -1,6 +1,16 @@
 ﻿#pragma once
 
 namespace Monitor::Linux {
+	/// <summary>
+	/// What a stat, access or readlink call found. A directory is recorded as
+	/// existing, a file by its write time and a dangling link as missing.
+	/// </summary>
+	enum class PathQueryTarget {
+		File,
+		Directory,
+		DanglingLink,
+	};
+
 	class ILinuxSystemMonitor {
 	public:
 		virtual void OnInitialize() = 0;
@@ -41,6 +51,22 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t result) = 0;
 		virtual void OnRmdir(std::string_view pathname, int32_t result) = 0;
+		virtual void OnSymlink(std::string_view linkpath, int32_t result) = 0;
+
+		virtual void OnStat(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) = 0;
+		virtual void OnAccess(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) = 0;
+		virtual void OnReadLink(
+			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target) = 0;
 		virtual void OnUnlink(std::string_view pathname, int32_t result) = 0;
 
 		// ProcessApi
