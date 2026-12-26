@@ -511,8 +511,8 @@ namespace Monitor::Windows {
 					auto handle = OpenProcess(
 						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
 					if (handle != NULL) {
-						// The job can list a process for a moment after it has exited,
-						// that one was not left behind
+						// Skip a process that has already exited: Windows keeps it in
+						// the job's list for a moment afterwards
 						auto processHandle = Opal::System::SmartHandle(handle);
 						if (WaitForSingleObject(handle, 0) == WAIT_TIMEOUT) {
 							remaining.push_back(
