@@ -356,8 +356,8 @@ namespace Monitor::Linux {
 
 		/// <summary>
 		/// Read the path argument of a call that only asks about a path. Returns false
-		/// when there is no path to record: a question about a path is never worth
-		/// failing the build over.
+		/// when there is no path to record, a path that cannot be read is not an error
+		/// here.
 		/// </summary>
 		bool TryReadQueryPath(pid_t pid, int32_t dirfd, long addr, std::string &path) {
 			auto hasPath = false;

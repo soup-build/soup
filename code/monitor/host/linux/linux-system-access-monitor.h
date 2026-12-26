@@ -43,6 +43,10 @@ namespace Monitor::Linux {
 
 		void OnLink(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
+			// The new name is something the operation made
+			bool wasBlocked = false;
+			if (result != -1)
+				TouchFileWrite(newpath, wasBlocked);
 		}
 
 		void OnLinkAt(
@@ -52,6 +56,9 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t flags,
 			int32_t result) override final {
+			bool wasBlocked = false;
+			if (result != -1)
+				TouchFileWrite(newpath, wasBlocked);
 		}
 
 		void OnMkdir(std::string_view path, uint32_t mode, int32_t result) override final {
@@ -257,7 +264,8 @@ namespace Monitor::Linux {
 		/// <summary>
 		/// A call asked about a path without opening it. The operation depends on the
 		/// answer: that the path is missing, that a directory exists or what the
-		/// attributes of a file are.
+		/// attributes of a file are. A missing path is reported, what is done with
+		/// missing paths is up to the tracker.
 		/// The target comes from the traced task. Asking again from here could describe
 		/// another file, this process may have a different root or working directory.
 		/// </summary>
@@ -265,19 +273,19 @@ namespace Monitor::Linux {
 			std::string_view fileName, bool succeeded, int32_t error, PathQueryTarget target) {
 			bool wasBlocked = false;
 
-			// A relative path here is one whose directory is not known
-			if (fileName.starts_with('/') && !IsSpecialFile(fileName)) {
+			if (IsSpecialFile(fileName)) {
+				// Never an input
+			} else if (!succeeded) {
+				// Other failures (permissions, link loops) say nothing about existence
+				if (error == ENOENT || error == ENOTDIR)
+					_monitor->TouchFileRead(Path::Parse(fileName), false, wasBlocked);
+			} else {
+				// Asking about its own output does not make it an input
 				auto name = std::string(TrimTrailingSeparator(fileName));
 				auto key = GetKey(Path::Parse(name));
-				if (!succeeded) {
-					// Other failures (permissions, link loops) say nothing about existence
-					if (error == ENOENT || error == ENOTDIR)
-						_monitor->TouchFileRead(Path::Parse(fileName), false, wasBlocked);
-				} else if (!_written.contains(key)) {
-					// Asking about its own output does not make it an input
+				if (!_written.contains(key)) {
 					if (target == PathQueryTarget::DanglingLink) {
-						// Inputs are checked through the link. Recorded as missing, the
-						// operation runs again when the target of the link is created.
+						// Inputs are checked through the link, where there is nothing
 						_monitor->TouchFileRead(Path::Parse(name), false, wasBlocked);
 					} else {
 						// A trailing separator records that only the existence of the
@@ -362,7 +370,8 @@ namespace Monitor::Linux {
 			// Device and kernel file systems change on use and are never build inputs.
 			// An executable that was removed while running is reported with a suffix.
 			return fileName.starts_with("/proc/") || fileName.starts_with("/dev/") ||
-				fileName.starts_with("/sys/") || fileName.ends_with(" (deleted)");
+				   fileName.starts_with("/sys/") || fileName == "/proc" || fileName == "/dev" ||
+				   fileName == "/sys" || fileName.ends_with(" (deleted)");
 		}
 
 		/// <summary>

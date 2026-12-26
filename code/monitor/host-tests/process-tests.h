@@ -89,7 +89,7 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("read: {} exists", file));
 		}
 
-		// Asking about a missing file is a dependency on its absence.
+		// A missing file is reported too, the answer can change when it is created.
 		// [[Fact]]
 		void Exists_MissingFile_IsReported() {
 			auto file = m_context.GetFile("exists-missing.txt");

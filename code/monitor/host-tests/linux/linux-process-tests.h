@@ -61,6 +61,63 @@ namespace Monitor::Tests {
 			missingResult.VerifyEvent(std::format("read: {} missing", missing));
 		}
 
+		// A link that can be read is recorded under its own name.
+		// [[Fact]]
+		void ReadLink_SymbolicLink_IsReported() {
+			m_context.WriteFile("readlink-target.txt");
+			std::filesystem::create_symlink(
+				m_context.GetRoot() / "readlink-target.txt", m_context.GetRoot() / "readlink-link");
+			auto link = m_context.GetFile("readlink-link");
+
+			auto result = m_context.Run({"readlink", link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", link));
+		}
+
+		// Asking about a directory does not depend on what is in it, the trailing
+		// separator records that only its existence matters.
+		// Linux only: the Windows monitor does not tell a directory from a file here.
+		// [[Fact]]
+		void Exists_Directory_IsReportedAsDirectory() {
+			std::filesystem::create_directory(m_context.GetRoot() / "exists-directory");
+			auto directory = m_context.GetFile("exists-directory");
+
+			auto result = m_context.Run({"exists", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+		}
+
+		// A file the operation wrote is an output, asking about it afterwards must
+		// not make it an input as well.
+		// Linux only: the Windows monitor reports the query as a read.
+		// [[Fact]]
+		void Exists_OwnOutput_IsNotAnInput() {
+			auto file = m_context.GetFile("exists-own-output.txt");
+
+			auto result = m_context.Run({"write-exists", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyNoEventContaining(std::format("read: {}", file));
+		}
+
+		// A second name the operation gave a file is its output too.
+		// Linux only: uses link.
+		// [[Fact]]
+		void Exists_OwnHardLink_IsNotAnInput() {
+			m_context.WriteFile("exists-link-source.txt");
+			auto source = m_context.GetFile("exists-link-source.txt");
+			auto link = m_context.GetFile("exists-link-name.txt");
+
+			auto result = m_context.Run({"link-exists", source, link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", link));
+			result.VerifyNoEventContaining(std::format("read: {}", link));
+		}
+
 		// After exec from a secondary thread the old main thread reports its exit
 		// before the new program takes over its id. The process must still count as
 		// running, so it is ended and reported like any other left behind.
@@ -92,6 +149,18 @@ namespace Monitor::Tests {
 			className, "Access_IsReported", [&]() { testClass->Access_IsReported(); });
 		state += RunMonitorTest(
 			className, "ReadLink_IsReported", [&]() { testClass->ReadLink_IsReported(); });
+		state += RunMonitorTest(className, "ReadLink_SymbolicLink_IsReported", [&]() {
+			testClass->ReadLink_SymbolicLink_IsReported();
+		});
+		state += RunMonitorTest(className, "Exists_Directory_IsReportedAsDirectory", [&]() {
+			testClass->Exists_Directory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "Exists_OwnOutput_IsNotAnInput", [&]() {
+			testClass->Exists_OwnOutput_IsNotAnInput();
+		});
+		state += RunMonitorTest(className, "Exists_OwnHardLink_IsNotAnInput", [&]() {
+			testClass->Exists_OwnHardLink_IsNotAnInput();
+		});
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
 		});
