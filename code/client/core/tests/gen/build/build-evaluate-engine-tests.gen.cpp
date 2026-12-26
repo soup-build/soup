@@ -69,9 +69,16 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"Execute_TwoOperations_UndeclaredDirectoryInputWithoutOutputUnderIt_Fails",
+		"Execute_TwoOperations_UndeclaredDirectoryInputWithDeclaredInputUnderIt_Succeeds",
 		[&testClass]() {
-			testClass->Execute_TwoOperations_UndeclaredDirectoryInputWithoutOutputUnderIt_Fails();
+			testClass
+				->Execute_TwoOperations_UndeclaredDirectoryInputWithDeclaredInputUnderIt_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_UndeclaredDirectoryInputWithoutFileUnderIt_Fails",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_UndeclaredDirectoryInputWithoutFileUnderIt_Fails();
 		});
 
 	return state;

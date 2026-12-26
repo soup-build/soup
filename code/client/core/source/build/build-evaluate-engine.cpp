@@ -409,15 +409,20 @@ namespace Soup::Core {
 			}
 		}
 
-		bool HasDeclaredOutputUnder(const OperationInfo &operationInfo, const Path &directory) {
+		bool HasDeclaredFileUnder(const OperationInfo &operationInfo, const Path &directory) {
 			const auto &prefix = directory.ToString();
+			auto isUnder = [&](FileId fileId) {
+				const auto &file = _fileSystemState.GetFilePath(fileId).ToString();
+				return file.size() > prefix.size() && file.starts_with(prefix);
+			};
 			return std::any_of(
-				operationInfo.DeclaredOutput.begin(),
-				operationInfo.DeclaredOutput.end(),
-				[&](FileId fileId) {
-					const auto &output = _fileSystemState.GetFilePath(fileId).ToString();
-					return output.size() > prefix.size() && output.starts_with(prefix);
-				});
+					   operationInfo.DeclaredInput.begin(),
+					   operationInfo.DeclaredInput.end(),
+					   isUnder) ||
+				   std::any_of(
+					   operationInfo.DeclaredOutput.begin(),
+					   operationInfo.DeclaredOutput.end(),
+					   isUnder);
 		}
 
 		void VerifyObservedState(
@@ -441,11 +446,13 @@ namespace Soup::Core {
 						!matchedInputOperationIds->contains(operationInfo.Id)) {
 						auto filePath = _fileSystemState.GetFilePath(fileId);
 
-						// An operation does not declare the directory it places its output
-						// in, and already runs after the operation that made it
-						auto isOwnOutputDirectory = !filePath.HasFileName() &&
-													HasDeclaredOutputUnder(operationInfo, filePath);
-						if (!isOwnOutputDirectory) {
+						// An operation does not declare the directory of a file it declares.
+						// The file already orders it after the operation that made the
+						// directory.
+						auto isDirectoryOfDeclaredFile =
+							!filePath.HasFileName() &&
+							HasDeclaredFileUnder(operationInfo, filePath);
+						if (!isDirectoryOfDeclaredFile) {
 							auto &existingOperation =
 								evaluateState.Graph.GetOperationInfo(matchedOutputOperationId);
 							auto message = std::format(
