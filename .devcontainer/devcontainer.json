@@ -23,7 +23,7 @@
       "version": "2.6.7"
     },
     "ghcr.io/mwasplund/devcontainers/neovim:0": {
-      "version": "0.12.6",
+      "version": "0.13.0",
       "gitConfig": "https://github.com/mwasplund/config-nvim.git"
     }
   },
