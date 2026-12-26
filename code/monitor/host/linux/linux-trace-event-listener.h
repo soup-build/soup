@@ -177,9 +177,6 @@ namespace Monitor::Linux {
 				case SCMP_SYS(statx): {
 					// newfstatat(dirfd, path, buf, flags)
 					// statx(dirfd, path, flags, mask, buf)
-					// With AT_EMPTY_PATH the path is empty, or NULL on newer kernels, and the
-					// call is about the file descriptor: there is no path to record.
-					// Programs also probe for statx with a NULL path and expect EFAULT.
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
 					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
@@ -358,39 +355,35 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// Read the path argument of a call that only asks about a path (stat, access,
-		/// readlink and their variants). Returns false when there is nothing to record:
-		/// - the pointer is NULL. Programs probe for statx with a NULL path, and newer
-		///   kernels accept NULL together with AT_EMPTY_PATH to ask about the descriptor.
-		/// - the pointer cannot be read or the path does not end within the size that
-		///   is read. What was asked about cannot be told then, and a question about a
-		///   path is never worth failing the build over, whether the call succeeded
-		///   or not.
-		/// - the path is empty: the call is about the file descriptor, or it failed.
-		/// - the path is relative and the directory it is relative to cannot be
-		///   resolved. A relative path would be recorded against the wrong directory.
+		/// Read the path argument of a call that only asks about a path. Returns false
+		/// when there is no path to record: a question about a path is never worth
+		/// failing the build over.
 		/// </summary>
 		bool TryReadQueryPath(pid_t pid, int32_t dirfd, long addr, std::string &path) {
-			if (addr == 0)
-				return false;
+			auto hasPath = false;
 
-			auto value = ReadNullTerminatedStringValue(pid, addr);
-			if (!value.has_value() || value->empty() || value->size() >= MaxStringSize)
-				return false;
+			// NULL is used to probe for statx, and with AT_EMPTY_PATH on newer kernels
+			if (addr != 0) {
+				// Empty means the call is about the file descriptor
+				auto value = ReadNullTerminatedStringValue(pid, addr);
+				if (value.has_value() && !value->empty() && value->size() < MaxStringSize) {
+					// Still relative when the directory is not known
+					path = ResolveDirectoryRelativePath(pid, dirfd, std::move(value.value()));
+					hasPath = path.starts_with('/');
+				}
+			}
 
-			path = ResolveDirectoryRelativePath(pid, dirfd, std::move(value.value()));
-			return path.starts_with('/');
+			return hasPath;
 		}
 
 		/// <summary>
-		/// What a successful stat, lstat, newfstatat or statx call was about, taken from
-		/// the mode that the kernel wrote to the result buffer of the traced task.
+		/// What a successful stat call was about, from the mode the kernel wrote to
+		/// the result buffer of the traced task
 		/// </summary>
 		PathQueryTarget ReadStatTarget(
 			pid_t pid, const std::string &path, long buffer, bool isStatx, bool followSymlinks) {
-			// x86-64: st_mode of struct stat is a 32 bit field at offset 24, stx_mode of
-			// struct statx is a 16 bit field at offset 28. One word at offset 24 holds
-			// either of them.
+			// x86-64: one word at offset 24 holds st_mode of struct stat (32 bits at 24)
+			// or stx_mode of struct statx (16 bits at 28)
 			static_assert(offsetof(struct stat, st_mode) == 24);
 			static_assert(sizeof(((struct stat *)nullptr)->st_mode) == 4);
 			static_assert(offsetof(struct statx, stx_mode) == 28);
@@ -398,83 +391,86 @@ namespace Monitor::Linux {
 			const int ModeWordOffset = 24;
 			const int StatxModeShift = 32;
 
+			mode_t mode = 0;
 			unsigned long word = 0;
 			if (buffer != 0 && TryReadWord(pid, buffer + ModeWordOffset, word)) {
-				auto mode = isStatx ? (mode_t)((word >> StatxModeShift) & 0xffff) :
-									  (mode_t)(word & 0xffffffff);
-				if (S_ISDIR(mode))
-					return PathQueryTarget::Directory;
-				if (S_ISLNK(mode))
-					return FindLinkTarget(pid, path);
-
-				// The type is missing when statx was not asked for it and left it out
-				if ((mode & S_IFMT) != 0)
-					return PathQueryTarget::File;
+				mode = isStatx ? (mode_t)((word >> StatxModeShift) & 0xffff)
+							   : (mode_t)(word & 0xffffffff);
 			}
 
-			return FindPathTarget(pid, path, followSymlinks);
+			auto target = PathQueryTarget::File;
+			if (S_ISDIR(mode)) {
+				target = PathQueryTarget::Directory;
+			} else if (S_ISLNK(mode)) {
+				target = FindLinkTarget(pid, path);
+			} else if ((mode & S_IFMT) == 0) {
+				// No type: the buffer was not readable, or statx was not asked for it
+				target = FindPathTarget(pid, path, followSymlinks);
+			}
+
+			return target;
 		}
 
 		/// <summary>
-		/// What a successful readlink call, or one that failed, was about
+		/// What a readlink call was about
 		/// </summary>
 		PathQueryTarget FindReadLinkTarget(
 			pid_t pid, const std::string &path, const SysCallStatus &registers) {
-			// A path that can be read as a link is a symbolic link, never a directory.
-			// What counts for the build is where it leads.
-			if (registers.Return != -1)
-				return FindLinkTarget(pid, path);
+			auto target = PathQueryTarget::File;
+			if (registers.Return != -1) {
+				// A symbolic link, what counts for the build is where it leads
+				target = FindLinkTarget(pid, path);
+			} else if (registers.Error == EINVAL) {
+				// Exists and is not a symbolic link
+				target = FindPathTarget(pid, path, false);
+			}
 
-			// The path exists and is not a symbolic link
-			if (registers.Error == EINVAL)
-				return FindPathTarget(pid, path, false);
-
-			return PathQueryTarget::File;
+			return target;
 		}
 
 		/// <summary>
-		/// The path of the traced task as it is reached from this process. The traced
-		/// task may have another root directory (chroot, mount namespace).
-		/// A symbolic link with an absolute target is still followed from the root of
-		/// this process, that is a limit of looking in from outside.
+		/// The path of the traced task as reached from this process, the task may have
+		/// another root directory. A symbolic link with an absolute target is still
+		/// followed from the root of this process.
 		/// </summary>
 		static std::string GetTraceePath(pid_t pid, const std::string &path) {
 			return std::format("/proc/{}/root{}", pid, path);
 		}
 
 		/// <summary>
-		/// What an existing path is when no call result tells. Used for access, which
-		/// has no result buffer.
+		/// What an existing path is when no call result tells, as for access
 		/// </summary>
 		PathQueryTarget FindPathTarget(pid_t pid, const std::string &path, bool followSymlinks) {
 			auto traceePath = GetTraceePath(pid, path);
+			auto target = PathQueryTarget::File;
 			struct stat status;
-			if (followSymlinks) {
-				if (stat(traceePath.c_str(), &status) != 0)
-					return PathQueryTarget::File;
-			} else {
-				if (lstat(traceePath.c_str(), &status) != 0)
-					return PathQueryTarget::File;
+			auto isFound = followSymlinks ? stat(traceePath.c_str(), &status) == 0
+										  : lstat(traceePath.c_str(), &status) == 0;
+			if (isFound) {
 				if (S_ISLNK(status.st_mode))
-					return FindLinkTarget(pid, path);
+					target = FindLinkTarget(pid, path);
+				else if (S_ISDIR(status.st_mode))
+					target = PathQueryTarget::Directory;
 			}
 
-			return S_ISDIR(status.st_mode) ? PathQueryTarget::Directory : PathQueryTarget::File;
+			return target;
 		}
 
 		/// <summary>
-		/// What a path that is known to be a symbolic link leads to
+		/// What a symbolic link leads to
 		/// </summary>
 		PathQueryTarget FindLinkTarget(pid_t pid, const std::string &path) {
 			auto traceePath = GetTraceePath(pid, path);
+			auto target = PathQueryTarget::File;
 			struct stat status;
-			if (stat(traceePath.c_str(), &status) != 0) {
-				if (errno == ENOENT || errno == ENOTDIR || errno == ELOOP)
-					return PathQueryTarget::DanglingLink;
-				return PathQueryTarget::File;
+			if (stat(traceePath.c_str(), &status) == 0) {
+				if (S_ISDIR(status.st_mode))
+					target = PathQueryTarget::Directory;
+			} else if (errno == ENOENT || errno == ENOTDIR || errno == ELOOP) {
+				target = PathQueryTarget::DanglingLink;
 			}
 
-			return S_ISDIR(status.st_mode) ? PathQueryTarget::Directory : PathQueryTarget::File;
+			return target;
 		}
 
 		/// <summary>
@@ -484,14 +480,13 @@ namespace Monitor::Linux {
 		bool TryReadWord(pid_t pid, long addr, unsigned long &value) {
 			errno = 0;
 			auto word = ptrace(PTRACE_PEEKDATA, pid, addr, 0);
-			if (word == -1 && errno != 0) {
-				if (errno == ESRCH)
-					throw TraceeGoneException();
-				return false;
-			}
+			auto isRead = word != -1 || errno == 0;
+			if (isRead)
+				value = (unsigned long)word;
+			else if (errno == ESRCH)
+				throw TraceeGoneException();
 
-			value = (unsigned long)word;
-			return true;
+			return isRead;
 		}
 
 		/// <summary>

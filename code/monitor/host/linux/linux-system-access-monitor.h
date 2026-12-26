@@ -7,18 +7,12 @@ namespace Monitor::Linux {
 	private:
 		std::shared_ptr<ISystemAccessMonitor> _monitor;
 
-		// The sets below are keyed on the normalized path without trailing separator, see
-		// GetKey. The tracker normalizes what it is told the same way, "/w/./out" and
-		// "/w/out" are one path to it.
-
-		// The paths that were written by the monitored process
+		// Keyed with GetKey
 		std::unordered_set<std::string> _written;
-
-		// The paths that were opened for read by the monitored process
 		std::unordered_set<std::string> _opened;
 
-		// The paths that are an input only because the monitored process asked about them,
-		// with the name they were recorded under
+		// Paths that are an input only because the process asked about them, with
+		// the name they were recorded under
 		std::unordered_map<std::string, std::string> _queried;
 
 	public:
@@ -200,8 +194,7 @@ namespace Monitor::Linux {
 		void OnReadLink(
 			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target)
 			override final {
-			// Reading a link that is not a symbolic link fails, but tells the caller that
-			// the path exists
+			// EINVAL: not a symbolic link, which still says the path exists
 			bool succeeded = result != -1 || error == EINVAL;
 			TouchPathQuery(pathname, succeeded, error, target);
 		}
@@ -262,55 +255,43 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// A call asked about a path without opening it (stat, access, readlink).
-		/// The operation depends on what it was told: that the path is missing, that a
-		/// directory exists or what the attributes of a file are.
-		/// What the path is was seen by the traced task and is passed in. It is not asked
-		/// for again from here: this process may have another root or working directory
-		/// than the traced task and would describe a different file.
+		/// A call asked about a path without opening it. The operation depends on the
+		/// answer: that the path is missing, that a directory exists or what the
+		/// attributes of a file are.
+		/// The target comes from the traced task. Asking again from here could describe
+		/// another file, this process may have a different root or working directory.
 		/// </summary>
 		void TouchPathQuery(
 			std::string_view fileName, bool succeeded, int32_t error, PathQueryTarget target) {
 			bool wasBlocked = false;
 
-			// Without a root the path is relative to a directory that is not known
-			if (!fileName.starts_with('/') || IsSpecialFile(fileName))
-				return;
+			// A relative path here is one whose directory is not known
+			if (fileName.starts_with('/') && !IsSpecialFile(fileName)) {
+				auto name = std::string(TrimTrailingSeparator(fileName));
+				auto key = GetKey(Path::Parse(name));
+				if (!succeeded) {
+					// Other failures (permissions, link loops) say nothing about existence
+					if (error == ENOENT || error == ENOTDIR)
+						_monitor->TouchFileRead(Path::Parse(fileName), false, wasBlocked);
+				} else if (!_written.contains(key)) {
+					// Asking about its own output does not make it an input
+					if (target == PathQueryTarget::DanglingLink) {
+						// Inputs are checked through the link. Recorded as missing, the
+						// operation runs again when the target of the link is created.
+						_monitor->TouchFileRead(Path::Parse(name), false, wasBlocked);
+					} else {
+						// A trailing separator records that only the existence of the
+						// directory matters, not its entries
+						auto recorded = name;
+						if (target == PathQueryTarget::Directory && recorded != "/")
+							recorded += "/";
 
-			if (!succeeded) {
-				// Only a missing path is something a later build can check for. Other
-				// failures (permissions, symbolic link loops) say nothing about existence.
-				if (error == ENOENT || error == ENOTDIR)
-					_monitor->TouchFileRead(Path::Parse(fileName), false, wasBlocked);
-				return;
+						_monitor->TouchFileRead(Path::Parse(recorded), true, wasBlocked);
+						if (!_opened.contains(key))
+							_queried.insert_or_assign(std::move(key), std::move(recorded));
+					}
+				}
 			}
-
-			// What the process wrote itself is an output, asking about it afterwards does
-			// not make it an input
-			auto name = std::string(TrimTrailingSeparator(fileName));
-			auto key = GetKey(Path::Parse(name));
-			if (_written.contains(key))
-				return;
-
-			if (target == PathQueryTarget::DanglingLink) {
-				// Inputs are checked through the link, where there is nothing. Recorded
-				// as a path that does not exist the operation runs again when the target
-				// of the link is created.
-				_monitor->TouchFileRead(Path::Parse(name), false, wasBlocked);
-				return;
-			}
-
-			auto recorded = name;
-			if (target == PathQueryTarget::Directory) {
-				// Asking about a directory does not read its entries, a trailing
-				// separator records that only its existence matters
-				if (recorded != "/")
-					recorded += "/";
-			}
-
-			_monitor->TouchFileRead(Path::Parse(recorded), true, wasBlocked);
-			if (!_opened.contains(key))
-				_queried.insert_or_assign(std::move(key), std::move(recorded));
 		}
 
 		void TouchFileWrite(std::wstring_view fileName, bool wasBlocked) {
@@ -329,8 +310,8 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// A path the process asked about is now written by it. What it was told about
-		/// its own output from an earlier run is not an input, remove it again.
+		/// The process now writes a path it asked about. What it was told about its
+		/// own output from an earlier run is not an input.
 		/// </summary>
 		void ForgetQuery(const std::string &key) {
 			auto findQuery = _queried.find(key);
@@ -385,9 +366,8 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// The name a path is remembered under: normalized like the tracker does, so
-		/// that different spellings of one path match, and without trailing separator,
-		/// so that a directory matches whether or not it was named with one.
+		/// The name a path is remembered under: normalized, so that "/w/./out" and
+		/// "/w/out" match, and without trailing separator.
 		/// </summary>
 		static std::string GetKey(const Path &path) {
 			return std::string(TrimTrailingSeparator(path.ToString()));

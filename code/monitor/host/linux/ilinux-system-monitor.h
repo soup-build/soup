@@ -2,16 +2,14 @@
 
 namespace Monitor::Linux {
 	/// <summary>
-	/// What a path that a call asked about is, as the traced task saw it.
-	/// A symbolic link is reported as what it points to: inputs are checked through
-	/// links.
+	/// What a path that a call asked about is, as the traced task saw it. A symbolic
+	/// link is reported as what it points to, inputs are checked through links.
 	/// </summary>
 	enum class PathQueryTarget {
-		/// A file, or anything else that is not a directory
+		/// Anything that is not a directory
 		File,
-		/// A directory
 		Directory,
-		/// A symbolic link that does not lead to anything
+		/// A symbolic link that leads nowhere
 		DanglingLink,
 	};
 
@@ -56,11 +54,9 @@ namespace Monitor::Linux {
 			int32_t result) = 0;
 		virtual void OnRmdir(std::string_view pathname, int32_t result) = 0;
 
-		/// Calls that ask about a path without opening it. The path is absolute. The
-		/// result is -1 when the call failed, error is then the errno value.
-		/// followSymlinks is false when the call asked about a symbolic link itself.
-		/// The target says what the path is and only has a meaning when the call told the
-		/// traced task that the path exists.
+		/// Calls that ask about a path without opening it. The path is absolute, result
+		/// is -1 when the call failed and error is then the errno value. The target only
+		/// has a meaning when the call said the path exists.
 		virtual void OnStat(
 			std::string_view pathname,
 			bool followSymlinks,
