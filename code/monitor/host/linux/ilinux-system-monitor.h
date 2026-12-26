@@ -1,6 +1,18 @@
 ﻿#pragma once
 
 namespace Monitor::Linux {
+	/// <summary>
+	/// What a path that a call asked about is, as the traced task saw it. A symbolic
+	/// link is reported as what it points to, inputs are checked through links.
+	/// </summary>
+	enum class PathQueryTarget {
+		/// Anything that is not a directory
+		File,
+		Directory,
+		/// A symbolic link that leads nowhere
+		DanglingLink,
+	};
+
 	class ILinuxSystemMonitor {
 	public:
 		virtual void OnInitialize() = 0;
@@ -41,6 +53,24 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t result) = 0;
 		virtual void OnRmdir(std::string_view pathname, int32_t result) = 0;
+
+		/// Calls that ask about a path without opening it. The path is absolute, result
+		/// is -1 when the call failed and error is then the errno value. The target only
+		/// has a meaning when the call said the path exists.
+		virtual void OnStat(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) = 0;
+		virtual void OnAccess(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) = 0;
+		virtual void OnReadLink(
+			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target) = 0;
 		virtual void OnUnlink(std::string_view pathname, int32_t result) = 0;
 
 		// ProcessApi

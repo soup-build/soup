@@ -37,6 +37,11 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `print <out> <error>` | Writes the first text to stdout and the second to stderr |
 | `flood <count>` | Writes `count` lines of 1024 bytes to stdout and to stderr, more than a pipe holds |
 | `read <file>` | Opens the file for reading, exit code 1 when it does not exist |
+| `exists <path>` | Asks whether the path exists without opening it, exit code 1 when it does not |
+| `write-exists <file>` | Writes the file and then asks whether it exists |
+| `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
+| `access <path>` | Linux. Calls `access`, exit code 1 when it fails |
+| `readlink <path>` | Linux. Calls `readlink`, exit code 1 when it fails |
 | `write <file>` | Writes the file |
 | `delete <file>` | Deletes the file |
 | `wait-forever` | Stays around for a minute, the way a process that was left behind does |

@@ -116,6 +116,33 @@ namespace Monitor::Linux {
 			_monitor2->OnRmdir(pathname, result);
 		}
 
+		void OnStat(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			_monitor1->OnStat(pathname, followSymlinks, result, error, target);
+			_monitor2->OnStat(pathname, followSymlinks, result, error, target);
+		}
+
+		void OnAccess(
+			std::string_view pathname,
+			bool followSymlinks,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			_monitor1->OnAccess(pathname, followSymlinks, result, error, target);
+			_monitor2->OnAccess(pathname, followSymlinks, result, error, target);
+		}
+
+		void OnReadLink(
+			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target)
+			override final {
+			_monitor1->OnReadLink(pathname, result, error, target);
+			_monitor2->OnReadLink(pathname, result, error, target);
+		}
+
 		void OnUnlink(std::string_view pathname, int32_t result) override final {
 			_monitor1->OnUnlink(pathname, result);
 			_monitor2->OnUnlink(pathname, result);

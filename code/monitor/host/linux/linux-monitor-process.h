@@ -325,6 +325,19 @@ namespace Monitor::Linux {
 				SCMP_SYS(mkdir),
 				SCMP_SYS(mkdirat),
 				SCMP_SYS(rmdir),
+
+				// Calls that ask about a path without opening it. fstat is left out, it
+				// takes a file descriptor that was opened through a traced call.
+				SCMP_SYS(stat),
+				SCMP_SYS(lstat),
+				SCMP_SYS(newfstatat),
+				SCMP_SYS(statx),
+				SCMP_SYS(access),
+				SCMP_SYS(faccessat),
+				SCMP_SYS(faccessat2),
+				SCMP_SYS(readlink),
+				SCMP_SYS(readlinkat),
+
 				SCMP_SYS(fork),
 				SCMP_SYS(vfork),
 				SCMP_SYS(clone),

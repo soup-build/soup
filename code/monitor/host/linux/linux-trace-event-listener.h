@@ -26,6 +26,9 @@ namespace Monitor::Linux {
 	/// </summary>
 	class LinuxTraceEventListener {
 	private:
+		// The most that is read of a string of the traced task, a longer one is cut off
+		static constexpr size_t MaxStringSize = 1024;
+
 		// Input
 		std::shared_ptr<ILinuxSystemMonitor> m_monitor;
 
@@ -157,6 +160,85 @@ namespace Monitor::Linux {
 						m_monitor->OnRmdir(pathname, result);
 					break;
 				}
+				case SCMP_SYS(stat):
+				case SCMP_SYS(lstat): {
+					// stat(path, buf)
+					auto path = std::string();
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+						bool followSymlinks = registers.Command == SCMP_SYS(stat);
+						auto target = PathQueryTarget::File;
+						if (result != -1)
+							target = ReadStatTarget(pid, path, args[1], false, followSymlinks);
+						m_monitor->OnStat(path, followSymlinks, result, registers.Error, target);
+					}
+					break;
+				}
+				case SCMP_SYS(newfstatat):
+				case SCMP_SYS(statx): {
+					// newfstatat(dirfd, path, buf, flags)
+					// statx(dirfd, path, flags, mask, buf)
+					auto dirfd = (int32_t)args[0];
+					auto path = std::string();
+					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+						bool isStatx = registers.Command == SCMP_SYS(statx);
+						auto flags = (int32_t)(isStatx ? args[2] : args[3]);
+						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+						auto target = PathQueryTarget::File;
+						if (result != -1) {
+							target = ReadStatTarget(
+								pid, path, isStatx ? args[4] : args[2], isStatx, followSymlinks);
+						}
+						m_monitor->OnStat(path, followSymlinks, result, registers.Error, target);
+					}
+					break;
+				}
+				case SCMP_SYS(access): {
+					// access(path, mode)
+					auto path = std::string();
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+						auto target = PathQueryTarget::File;
+						if (result != -1)
+							target = FindPathTarget(pid, path, true);
+						m_monitor->OnAccess(path, true, result, registers.Error, target);
+					}
+					break;
+				}
+				case SCMP_SYS(faccessat):
+				case SCMP_SYS(faccessat2): {
+					// faccessat(dirfd, path, mode), the system call has no flags
+					// faccessat2(dirfd, path, mode, flags)
+					auto dirfd = (int32_t)args[0];
+					auto path = std::string();
+					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+						auto flags =
+							registers.Command == SCMP_SYS(faccessat2) ? (int32_t)args[3] : 0;
+						bool followSymlinks = (flags & AT_SYMLINK_NOFOLLOW) == 0;
+						auto target = PathQueryTarget::File;
+						if (result != -1)
+							target = FindPathTarget(pid, path, followSymlinks);
+						m_monitor->OnAccess(path, followSymlinks, result, registers.Error, target);
+					}
+					break;
+				}
+				case SCMP_SYS(readlink): {
+					// readlink(path, buf, size), returns the length of the target
+					auto path = std::string();
+					if (TryReadQueryPath(pid, AT_FDCWD, args[0], path)) {
+						m_monitor->OnReadLink(
+							path, result, registers.Error, FindReadLinkTarget(pid, path, registers));
+					}
+					break;
+				}
+				case SCMP_SYS(readlinkat): {
+					// readlinkat(dirfd, path, buf, size)
+					auto dirfd = (int32_t)args[0];
+					auto path = std::string();
+					if (TryReadQueryPath(pid, dirfd, args[1], path)) {
+						m_monitor->OnReadLink(
+							path, result, registers.Error, FindReadLinkTarget(pid, path, registers));
+					}
+					break;
+				}
 				case SCMP_SYS(unlink): {
 					auto pathname = std::string();
 					if (TryReadPath(pid, AT_FDCWD, args[0], registers, pathname))
@@ -273,6 +355,141 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
+		/// Read the path argument of a call that only asks about a path. Returns false
+		/// when there is no path to record, a path that cannot be read is not an error
+		/// here.
+		/// </summary>
+		bool TryReadQueryPath(pid_t pid, int32_t dirfd, long addr, std::string &path) {
+			auto hasPath = false;
+
+			// NULL is used to probe for statx, and with AT_EMPTY_PATH on newer kernels
+			if (addr != 0) {
+				// Empty means the call is about the file descriptor
+				auto value = ReadNullTerminatedStringValue(pid, addr);
+				if (value.has_value() && !value->empty() && value->size() < MaxStringSize) {
+					// Still relative when the directory is not known
+					path = ResolveDirectoryRelativePath(pid, dirfd, std::move(value.value()));
+					hasPath = path.starts_with('/');
+				}
+			}
+
+			return hasPath;
+		}
+
+		/// <summary>
+		/// What a successful stat call was about, from the mode the kernel wrote to
+		/// the result buffer of the traced task
+		/// </summary>
+		PathQueryTarget ReadStatTarget(
+			pid_t pid, const std::string &path, long buffer, bool isStatx, bool followSymlinks) {
+			// x86-64: one word at offset 24 holds st_mode of struct stat (32 bits at 24)
+			// or stx_mode of struct statx (16 bits at 28)
+			static_assert(offsetof(struct stat, st_mode) == 24);
+			static_assert(sizeof(((struct stat *)nullptr)->st_mode) == 4);
+			static_assert(offsetof(struct statx, stx_mode) == 28);
+			static_assert(sizeof(((struct statx *)nullptr)->stx_mode) == 2);
+			const int ModeWordOffset = 24;
+			const int StatxModeShift = 32;
+
+			mode_t mode = 0;
+			unsigned long word = 0;
+			if (buffer != 0 && TryReadWord(pid, buffer + ModeWordOffset, word)) {
+				mode = isStatx ? (mode_t)((word >> StatxModeShift) & 0xffff)
+							   : (mode_t)(word & 0xffffffff);
+			}
+
+			auto target = PathQueryTarget::File;
+			if (S_ISDIR(mode)) {
+				target = PathQueryTarget::Directory;
+			} else if (S_ISLNK(mode)) {
+				target = FindLinkTarget(pid, path);
+			} else if ((mode & S_IFMT) == 0) {
+				// No type: the buffer was not readable, or statx was not asked for it
+				target = FindPathTarget(pid, path, followSymlinks);
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// What a readlink call was about
+		/// </summary>
+		PathQueryTarget FindReadLinkTarget(
+			pid_t pid, const std::string &path, const SysCallStatus &registers) {
+			auto target = PathQueryTarget::File;
+			if (registers.Return != -1) {
+				// A symbolic link, what counts for the build is where it leads
+				target = FindLinkTarget(pid, path);
+			} else if (registers.Error == EINVAL) {
+				// Exists and is not a symbolic link
+				target = FindPathTarget(pid, path, false);
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// The path of the traced task as reached from this process, the task may have
+		/// another root directory. A symbolic link with an absolute target is still
+		/// followed from the root of this process.
+		/// </summary>
+		static std::string GetTraceePath(pid_t pid, const std::string &path) {
+			return std::format("/proc/{}/root{}", pid, path);
+		}
+
+		/// <summary>
+		/// What an existing path is when no call result tells, as for access
+		/// </summary>
+		PathQueryTarget FindPathTarget(pid_t pid, const std::string &path, bool followSymlinks) {
+			auto traceePath = GetTraceePath(pid, path);
+			auto target = PathQueryTarget::File;
+			struct stat status;
+			auto isFound = followSymlinks ? stat(traceePath.c_str(), &status) == 0
+										  : lstat(traceePath.c_str(), &status) == 0;
+			if (isFound) {
+				if (S_ISLNK(status.st_mode))
+					target = FindLinkTarget(pid, path);
+				else if (S_ISDIR(status.st_mode))
+					target = PathQueryTarget::Directory;
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// What a symbolic link leads to
+		/// </summary>
+		PathQueryTarget FindLinkTarget(pid_t pid, const std::string &path) {
+			auto traceePath = GetTraceePath(pid, path);
+			auto target = PathQueryTarget::File;
+			struct stat status;
+			if (stat(traceePath.c_str(), &status) == 0) {
+				if (S_ISDIR(status.st_mode))
+					target = PathQueryTarget::Directory;
+			} else if (errno == ENOENT || errno == ENOTDIR || errno == ELOOP) {
+				target = PathQueryTarget::DanglingLink;
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// Read one word from the memory of the traced task. Returns false when the
+		/// address is not readable.
+		/// </summary>
+		bool TryReadWord(pid_t pid, long addr, unsigned long &value) {
+			errno = 0;
+			auto word = ptrace(PTRACE_PEEKDATA, pid, addr, 0);
+			auto isRead = word != -1 || errno == 0;
+			if (isRead)
+				value = (unsigned long)word;
+			else if (errno == ESRCH)
+				throw TraceeGoneException();
+
+			return isRead;
+		}
+
+		/// <summary>
 		/// Resolve a path that is relative to a directory file descriptor or to the working
 		/// directory of the traced task, which is not always the directory the operation
 		/// was started in. Absolute paths are untouched.
@@ -334,11 +551,11 @@ namespace Monitor::Linux {
 		/// address, or any part of the string before its end, is not readable.
 		/// </summary>
 		std::optional<std::string> ReadNullTerminatedStringValue(pid_t pid, long addr) {
-			auto result = std::string(1024, '\0');
+			auto result = std::string(MaxStringSize, '\0');
 
 			char *laddr = result.data();
 
-			unsigned long len = 1024;
+			unsigned long len = MaxStringSize;
 			unsigned int nread = 0;
 			unsigned int residue = addr & (sizeof(long) - 1);
 			void *const orig_addr = laddr;

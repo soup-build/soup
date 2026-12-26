@@ -9,6 +9,7 @@ module;
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -109,10 +110,38 @@ namespace Monitor::TestTarget {
 		return file.is_open() ? 0 : 1;
 	}
 
+	// Ask whether a path exists without opening it
+	export int Exists(const char *path) {
+		auto error = std::error_code();
+		return std::filesystem::exists(path, error) ? 0 : 1;
+	}
+
+#if defined(__linux__)
+	// Give a file a second name and ask about that name
+	export int LinkThenExists(const char *path, const char *linkPath) {
+		return link(path, linkPath) == 0 ? Exists(linkPath) : 1;
+	}
+
+	export int Access(const char *path) {
+		return access(path, F_OK) == 0 ? 0 : 1;
+	}
+
+	export int ReadLink(const char *path) {
+		char target[4096];
+		return readlink(path, target, sizeof(target)) != -1 ? 0 : 1;
+	}
+#endif
+
 	export int WriteFile(const char *path) {
 		auto file = std::ofstream(path);
 		file << "content" << std::endl;
 		return file.good() ? 0 : 1;
+	}
+
+	// Write a file and then ask about it
+	export int WriteThenExists(const char *path) {
+		auto result = WriteFile(path);
+		return result == 0 ? Exists(path) : result;
 	}
 
 	export int DeleteFile(const char *path) {
