@@ -35,6 +35,11 @@ namespace Monitor::Linux {
 			_monitor2->OnCreat(pathname, result);
 		}
 
+		void OnSymlink(std::string_view linkpath, int32_t result) override final {
+			_monitor1->OnSymlink(linkpath, result);
+			_monitor2->OnSymlink(linkpath, result);
+		}
+
 		void OnLink(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
 			_monitor1->OnLink(oldpath, newpath, result);

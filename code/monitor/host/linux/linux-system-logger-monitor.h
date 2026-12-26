@@ -28,6 +28,10 @@ namespace Monitor::Linux {
 			m_stream << "creat(" << pathname << ") = " << result << std::endl;
 		}
 
+		void OnSymlink(std::string_view linkpath, int32_t result) override final {
+			m_stream << "symlink(" << linkpath << ") = " << result << std::endl;
+		}
+
 		void OnLink(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
 			m_stream << "link(" << oldpath << ", " << newpath << ") = " << result << std::endl;

@@ -17,6 +17,7 @@ module;
 #if defined(__linux__)
 #include <fcntl.h>
 #include <pthread.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -122,6 +123,43 @@ namespace Monitor::TestTarget {
 		return link(path, linkPath) == 0 ? Exists(linkPath) : 1;
 	}
 
+	// Make a symbolic link and ask about it
+	export int SymlinkThenExists(const char *target, const char *linkPath) {
+		return symlink(target, linkPath) == 0 ? Exists(linkPath) : 1;
+	}
+
+	// Make one system call directly, the C library picks different calls for the
+	// same function from one version to the next
+	export int SystemCall(std::string_view call, const char *path, const char *secondPath) {
+		struct stat status;
+		struct statx extendedStatus;
+		char buffer[4096];
+		long result = -1;
+		auto isKnown = true;
+		if (call == "stat")
+			result = syscall(SYS_stat, path, &status);
+		else if (call == "lstat")
+			result = syscall(SYS_lstat, path, &status);
+		else if (call == "newfstatat")
+			result = syscall(SYS_newfstatat, AT_FDCWD, path, &status, AT_SYMLINK_NOFOLLOW);
+		else if (call == "statx")
+			result = syscall(SYS_statx, AT_FDCWD, path, 0, STATX_BASIC_STATS, &extendedStatus);
+		else if (call == "faccessat")
+			result = syscall(SYS_faccessat, AT_FDCWD, path, F_OK);
+		else if (call == "faccessat2")
+			result = syscall(SYS_faccessat2, AT_FDCWD, path, F_OK, 0);
+		else if (call == "readlinkat")
+			result = syscall(SYS_readlinkat, AT_FDCWD, path, buffer, sizeof(buffer));
+		else if (call == "linkat")
+			result = syscall(SYS_linkat, AT_FDCWD, path, AT_FDCWD, secondPath, 0);
+		else if (call == "symlinkat")
+			result = syscall(SYS_symlinkat, path, AT_FDCWD, secondPath);
+		else
+			isKnown = false;
+
+		return !isKnown ? Fail("unknown system call") : result != -1 ? 0 : 1;
+	}
+
 	export int Access(const char *path) {
 		return access(path, F_OK) == 0 ? 0 : 1;
 	}
@@ -136,6 +174,12 @@ namespace Monitor::TestTarget {
 		auto file = std::ofstream(path);
 		file << "content" << std::endl;
 		return file.good() ? 0 : 1;
+	}
+
+	// Ask about a file and then write it
+	export int ExistsThenWrite(const char *path) {
+		Exists(path);
+		return WriteFile(path);
 	}
 
 	// Write a file and then ask about it
@@ -228,6 +272,8 @@ namespace Monitor::TestTarget {
 			syscall(SYS_renameat, AT_FDCWD, bad, AT_FDCWD, bad),
 			syscall(SYS_link, bad, bad),
 			syscall(SYS_linkat, AT_FDCWD, bad, AT_FDCWD, bad, 0),
+			syscall(SYS_symlink, bad, bad),
+			syscall(SYS_symlinkat, bad, AT_FDCWD, bad),
 		};
 		for (auto result : results) {
 			if (result != -1)

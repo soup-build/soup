@@ -34,6 +34,8 @@ int main(int argc, char **argv) {
 		return WriteFile(argument);
 	if (mode == "write-exists")
 		return WriteThenExists(argument);
+	if (mode == "exists-write")
+		return ExistsThenWrite(argument);
 	if (mode == "delete")
 		return DeleteFile(argument);
 	if (mode == "spawn")
@@ -51,6 +53,10 @@ int main(int argc, char **argv) {
 #if defined(__linux__)
 	if (mode == "link-exists")
 		return LinkThenExists(argument, secondArgument);
+	if (mode == "symlink-exists")
+		return SymlinkThenExists(argument, secondArgument);
+	if (mode == "syscall")
+		return SystemCall(argument, secondArgument, argc > 4 ? argv[4] : "");
 	if (mode == "access")
 		return Access(argument);
 	if (mode == "readlink")

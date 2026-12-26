@@ -317,6 +317,8 @@ namespace Monitor::Linux {
 				SCMP_SYS(creat),
 				SCMP_SYS(link),
 				SCMP_SYS(linkat),
+				SCMP_SYS(symlink),
+				SCMP_SYS(symlinkat),
 				SCMP_SYS(rename),
 				SCMP_SYS(renameat),
 				SCMP_SYS(renameat2),

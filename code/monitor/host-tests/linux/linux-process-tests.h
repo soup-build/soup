@@ -116,6 +116,90 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", link));
 			result.VerifyNoEventContaining(std::format("read: {}", link));
+			result.VerifyEvent(std::format("read: {} exists", source));
+		}
+
+		// The same for a symbolic link the operation made.
+		// [[Fact]]
+		void Exists_OwnSymbolicLink_IsNotAnInput() {
+			m_context.WriteFile("exists-symlink-target.txt");
+			auto target = m_context.GetFile("exists-symlink-target.txt");
+			auto link = m_context.GetFile("exists-symlink-name");
+
+			auto result = m_context.Run({"symlink-exists", target, link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", link));
+			result.VerifyNoEventContaining(std::format("read: {}", link));
+		}
+
+		// A file that was there before the operation wrote it is an output, what the
+		// operation was told about the old file is dropped again.
+		// [[Fact]]
+		void Exists_ThenWrite_IsAnOutput() {
+			m_context.WriteFile("exists-then-write.txt");
+			auto file = m_context.GetFile("exists-then-write.txt");
+
+			auto result = m_context.Run({"exists-write", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyEvent(std::format("delete: {}", file));
+			result.VerifyEvent(std::format("write: {}", file));
+		}
+
+		// Every call that asks about a path is decoded on its own, and the C library
+		// only uses some of them.
+		// [[Fact]]
+		void SystemCall_File_IsReported() {
+			m_context.WriteFile("syscall-file.txt");
+			auto file = m_context.GetFile("syscall-file.txt");
+
+			for (auto call : {"stat", "lstat", "newfstatat", "statx", "faccessat", "faccessat2"}) {
+				auto result = m_context.Run({"syscall", call, file});
+
+				result.VerifyExitCode(0);
+				result.VerifyEvent(std::format("read: {} exists", file));
+			}
+		}
+
+		// stat reads the kind of path from its result, access has to look it up.
+		// [[Fact]]
+		void SystemCall_Directory_IsReportedAsDirectory() {
+			std::filesystem::create_directory(m_context.GetRoot() / "syscall-directory");
+			auto directory = m_context.GetFile("syscall-directory");
+
+			for (auto call : {"stat", "statx", "faccessat", "faccessat2"}) {
+				auto result = m_context.Run({"syscall", call, directory});
+
+				result.VerifyExitCode(0);
+				result.VerifyEvent(std::format("read: {}/ exists", directory));
+			}
+
+			auto result = m_context.Run({"access", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+		}
+
+		// [[Fact]]
+		void SystemCall_LinkCalls_AreReported() {
+			m_context.WriteFile("syscall-link-source.txt");
+			auto source = m_context.GetFile("syscall-link-source.txt");
+			auto hardLink = m_context.GetFile("syscall-hard-link.txt");
+			auto symbolicLink = m_context.GetFile("syscall-symbolic-link");
+
+			auto linkResult = m_context.Run({"syscall", "linkat", source, hardLink});
+			auto symlinkResult = m_context.Run({"syscall", "symlinkat", source, symbolicLink});
+			auto readResult = m_context.Run({"syscall", "readlinkat", symbolicLink});
+
+			linkResult.VerifyExitCode(0);
+			linkResult.VerifyEvent(std::format("write: {}", hardLink));
+			linkResult.VerifyEvent(std::format("read: {} exists", source));
+			symlinkResult.VerifyExitCode(0);
+			symlinkResult.VerifyEvent(std::format("write: {}", symbolicLink));
+			readResult.VerifyExitCode(0);
+			readResult.VerifyEvent(std::format("read: {} exists", symbolicLink));
 		}
 
 		// After exec from a secondary thread the old main thread reports its exit
@@ -160,6 +244,21 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "Exists_OwnHardLink_IsNotAnInput", [&]() {
 			testClass->Exists_OwnHardLink_IsNotAnInput();
+		});
+		state += RunMonitorTest(className, "Exists_OwnSymbolicLink_IsNotAnInput", [&]() {
+			testClass->Exists_OwnSymbolicLink_IsNotAnInput();
+		});
+		state += RunMonitorTest(className, "Exists_ThenWrite_IsAnOutput", [&]() {
+			testClass->Exists_ThenWrite_IsAnOutput();
+		});
+		state += RunMonitorTest(className, "SystemCall_File_IsReported", [&]() {
+			testClass->SystemCall_File_IsReported();
+		});
+		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory", [&]() {
+			testClass->SystemCall_Directory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
+			testClass->SystemCall_LinkCalls_AreReported();
 		});
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();

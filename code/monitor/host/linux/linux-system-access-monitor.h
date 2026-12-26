@@ -7,12 +7,15 @@ namespace Monitor::Linux {
 	private:
 		std::shared_ptr<ISystemAccessMonitor> _monitor;
 
-		// Keyed with GetKey
+		// What the operation wrote, so that asking about its own output does not
+		// make it an input
 		std::unordered_set<std::string> _written;
+
+		// What the operation opened, an input that stays one when it is also asked about
 		std::unordered_set<std::string> _opened;
 
-		// Paths that are an input only because the process asked about them, with
-		// the name they were recorded under
+		// What the operation only asked about, with the name it was recorded under.
+		// Removed as an input again when the operation then writes it.
 		std::unordered_map<std::string, std::string> _queried;
 
 	public:
@@ -43,10 +46,8 @@ namespace Monitor::Linux {
 
 		void OnLink(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
-			// The new name is something the operation made
-			bool wasBlocked = false;
 			if (result != -1)
-				TouchFileWrite(newpath, wasBlocked);
+				TouchLink(oldpath, newpath);
 		}
 
 		void OnLinkAt(
@@ -56,9 +57,14 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t flags,
 			int32_t result) override final {
+			if (result != -1)
+				TouchLink(oldpath, newpath);
+		}
+
+		void OnSymlink(std::string_view linkpath, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchFileWrite(newpath, wasBlocked);
+				TouchFileWrite(linkpath, wasBlocked);
 		}
 
 		void OnMkdir(std::string_view path, uint32_t mode, int32_t result) override final {
@@ -262,12 +268,7 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// A call asked about a path without opening it. The operation depends on the
-		/// answer: that the path is missing, that a directory exists or what the
-		/// attributes of a file are. A missing path is reported, what is done with
-		/// missing paths is up to the tracker.
-		/// The target comes from the traced task. Asking again from here could describe
-		/// another file, this process may have a different root or working directory.
+		/// Record a path the operation asked about without opening it as a read
 		/// </summary>
 		void TouchPathQuery(
 			std::string_view fileName, bool succeeded, int32_t error, PathQueryTarget target) {
@@ -283,7 +284,7 @@ namespace Monitor::Linux {
 				// Asking about its own output does not make it an input
 				auto name = std::string(TrimTrailingSeparator(fileName));
 				auto key = GetKey(Path::Parse(name));
-				if (!_written.contains(key)) {
+				if (!_written.contains(key) && !IsAboveRoot(key)) {
 					if (target == PathQueryTarget::DanglingLink) {
 						// Inputs are checked through the link, where there is nothing
 						_monitor->TouchFileRead(Path::Parse(name), false, wasBlocked);
@@ -300,6 +301,25 @@ namespace Monitor::Linux {
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// The new name is an output, and its content is that of the file it was
+		/// linked from
+		/// </summary>
+		void TouchLink(std::string_view oldpath, std::string_view newpath) {
+			bool wasBlocked = false;
+
+			// Empty when the link is made from a file descriptor
+			if (oldpath.starts_with('/'))
+				TouchPathQuery(oldpath, true, 0, PathQueryTarget::File);
+
+			TouchFileWrite(newpath, wasBlocked);
+		}
+
+		// ".." from the root directory is the root directory
+		static bool IsAboveRoot(std::string_view key) {
+			return key == "/.." || key.starts_with("/../");
 		}
 
 		void TouchFileWrite(std::wstring_view fileName, bool wasBlocked) {
