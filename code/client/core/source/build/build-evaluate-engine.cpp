@@ -446,9 +446,8 @@ namespace Soup::Core {
 						!matchedInputOperationIds->contains(operationInfo.Id)) {
 						auto filePath = _fileSystemState.GetFilePath(fileId);
 
-						// An operation does not declare the directory of a file it declares.
-						// The file already orders it after the operation that made the
-						// directory.
+						// An operation does not need to declare the directories under a file.
+						// The file already orders it after the operation that made the directory.
 						auto isDirectoryOfDeclaredFile =
 							!filePath.HasFileName() &&
 							HasDeclaredFileUnder(operationInfo, filePath);
