@@ -4,6 +4,7 @@
 
 module;
 
+#include <algorithm>
 #include <chrono>
 #include <vector>
 
@@ -52,32 +53,20 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Perform a check if a file that was missing when the operation was last
-		/// evaluated has since been created
-		/// </summary>
-		bool IsCreated(FileId missingFile) {
-			auto lastWriteTime = _fileSystemState.GetLastWriteTime(missingFile);
-			if (lastWriteTime.has_value()) {
-				const auto &targetFilePath = _fileSystemState.GetFilePath(missingFile);
-				Log::Info("File Created [{}]", targetFilePath.ToString());
-				return true;
-			} else {
-				return false;
-			}
-		}
-
-		/// <summary>
-		/// Perform a check if any of the files that were missing when the
-		/// operation was last evaluated have since been created
+		/// Check if any file that was missing when the operation last ran now exists
 		/// </summary>
 		bool IsCreated(const std::vector<FileId> &missingFiles) {
-			for (auto &file : missingFiles) {
-				if (IsCreated(file)) {
-					return true;
-				}
+			auto findCreated =
+				std::find_if(missingFiles.begin(), missingFiles.end(), [&](FileId file) {
+					return _fileSystemState.GetLastWriteTime(file).has_value();
+				});
+			auto isCreated = findCreated != missingFiles.end();
+			if (isCreated) {
+				Log::Info(
+					"File Created [{}]", _fileSystemState.GetFilePath(*findCreated).ToString());
 			}
 
-			return false;
+			return isCreated;
 		}
 
 		/// <summary>

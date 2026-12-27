@@ -25,19 +25,13 @@ namespace Soup::Core {
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
-		// Paths that were probed as missing and then created by a write. Tracked
-		// so the dependency on the path being missing can be restored if the
-		// operation deletes it again.
-		std::set<std::string> _inputMissingCreated;
-
 	public:
 		SystemAccessTracker()
 			: _activeProcessCount(0),
 			  _input(),
 			  _inputMissing(),
 			  _output(),
-			  _deleteOnClose(),
-			  _inputMissingCreated() {
+			  _deleteOnClose() {
 		}
 
 		void VerifyResult() {
@@ -49,7 +43,6 @@ namespace Soup::Core {
 			for (auto &file : _deleteOnClose) {
 				auto extractOutputResult = _output.extract(file);
 				auto extractInputResult = _input.extract(file);
-				RestoreInputMissing(file);
 			}
 		}
 
@@ -58,8 +51,7 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// The set of paths that were read while they did not exist and were not
-		/// created by the operation itself
+		/// The paths the operation looked for, did not find and never saw exist
 		/// </summary>
 		std::set<std::string> GetInputMissing() {
 			return _inputMissing;
@@ -88,15 +80,9 @@ namespace Soup::Core {
 #endif
 
 				if (exists) {
-					// The file was found, the operation does not also depend on it
-					// being missing. It was created without a write that was seen,
-					// remember it so the dependency is restored if the operation
-					// deletes it.
-					CreateInputMissing(value);
+					ForgetInputMissing(value);
 					_input.insert(std::move(value));
 				} else if (!ContainsEitherForm(_input, value) && !ContainsEitherForm(_output, value)) {
-					// Only depend on the file being missing when the operation has
-					// not seen it exist and did not create it itself
 					_inputMissing.insert(std::move(value));
 				}
 			}
@@ -113,10 +99,7 @@ namespace Soup::Core {
 				Log::Diag("TouchFileWrite {}", value);
 #endif
 
-				// An operation that probes for a path and then creates it must not
-				// depend on the path being missing
-				CreateInputMissing(value);
-
+				ForgetInputMissing(value);
 				_output.insert(std::move(value));
 			}
 		}
@@ -137,10 +120,6 @@ namespace Soup::Core {
 				// TODO: May want to track if we created the file
 				auto extractOutputResult = _output.extract(value);
 				auto extractInputResult = _input.extract(value);
-
-				// If the operation created this path after finding it missing then
-				// it is missing again, leave the dependency as it was
-				RestoreInputMissing(value);
 			}
 		}
 
@@ -160,14 +139,11 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// A directory create is recorded with a trailing separator while a probe
-		/// for the same path is not. Get the other form of the same path.
+		/// A directory is written with a trailing separator and looked for without one
 		/// </summary>
 		static std::string GetAlternateForm(const std::string &value) {
-			if (!value.empty() && value.back() == '/')
-				return value.substr(0, value.size() - 1);
-			else
-				return value + "/";
+			auto isDirectoryForm = !value.empty() && value.back() == '/';
+			return isDirectoryForm ? value.substr(0, value.size() - 1) : value + "/";
 		}
 
 		static bool ContainsEitherForm(
@@ -175,24 +151,12 @@ namespace Soup::Core {
 			return values.contains(value) || values.contains(GetAlternateForm(value));
 		}
 
-		void CreateInputMissing(const std::string &value) {
-			auto alternate = GetAlternateForm(value);
-			auto extractResult = _inputMissing.extract(value);
-			if (!extractResult.empty())
-				_inputMissingCreated.insert(std::move(extractResult));
-			auto extractAlternateResult = _inputMissing.extract(alternate);
-			if (!extractAlternateResult.empty())
-				_inputMissingCreated.insert(std::move(extractAlternateResult));
-		}
-
-		void RestoreInputMissing(const std::string &value) {
-			auto alternate = GetAlternateForm(value);
-			auto extractResult = _inputMissingCreated.extract(value);
-			if (!extractResult.empty())
-				_inputMissing.insert(std::move(extractResult));
-			auto extractAlternateResult = _inputMissingCreated.extract(alternate);
-			if (!extractAlternateResult.empty())
-				_inputMissing.insert(std::move(extractAlternateResult));
+		/// <summary>
+		/// A path the operation saw exist or created does not depend on being missing
+		/// </summary>
+		void ForgetInputMissing(const std::string &value) {
+			_inputMissing.erase(value);
+			_inputMissing.erase(GetAlternateForm(value));
 		}
 	};
 }

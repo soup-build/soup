@@ -30,8 +30,7 @@ namespace Soup::Core {
 		std::chrono::time_point<std::chrono::file_clock> EvaluateTime;
 		std::vector<FileId> ObservedInput;
 
-		// The set of files that the operation attempted to read and did not exist.
-		// The operation must be evaluated again if any of them are created.
+		// Files the operation looked for and did not find, it runs again when one exists
 		std::vector<FileId> ObservedInputMissing;
 
 		std::vector<FileId> ObservedOutput;

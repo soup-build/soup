@@ -389,10 +389,8 @@ export namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Invalidate the write time for the provided file.
-		/// A directory is known with a trailing separator when it is created and
-		/// without one when it is looked for, the other form of the same path is
-		/// invalidated with it when it is already known.
+		/// Invalidate the write time for the provided file and the other form of its
+		/// path, a directory is written with a trailing separator and looked for without
 		/// </summary>
 		void InvalidateFileWriteTime(FileId fileId) {
 			_writeCache.erase(fileId);
