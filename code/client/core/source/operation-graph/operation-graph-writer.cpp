@@ -26,7 +26,7 @@ namespace Soup::Core {
 	export class OperationGraphWriter {
 	private:
 		// Binary Operation graph file format
-		static constexpr uint32_t FileVersion = 6;
+		static constexpr uint32_t FileVersion = 7;
 
 	public:
 		static void Serialize(
@@ -93,6 +93,13 @@ namespace Soup::Core {
 
 			// Write out the dependency count
 			WriteValue(stream, operation.DependencyCount);
+
+			// Write out the approved processes
+			WriteValue(stream, static_cast<uint32_t>(operation.ApprovedProcesses.size()));
+			for (auto &approvedProcess : operation.ApprovedProcesses) {
+				WriteValue(stream, approvedProcess.Name);
+				WriteValue(stream, approvedProcess.Reason);
+			}
 		}
 
 	private:

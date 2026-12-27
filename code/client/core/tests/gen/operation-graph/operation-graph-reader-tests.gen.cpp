@@ -35,6 +35,9 @@ export TestState RunOperationGraphReaderTests() {
 	});
 	state += Soup::Test::RunTest(
 		className, "Deserialize_Multiple", [&testClass]() { testClass->Deserialize_Multiple(); });
+	state += Soup::Test::RunTest(className, "Deserialize_ApprovedProcesses", [&testClass]() {
+		testClass->Deserialize_ApprovedProcesses();
+	});
 
 	return state;
 }

@@ -26,6 +26,9 @@ export TestState RunBuildTests() {
 		className, "Execute_NoDependencies_HasPreprocessors_UpToDate", [&testClass]() {
 			testClass->Execute_NoDependencies_HasPreprocessors_UpToDate();
 		});
+	state += Soup::Test::RunTest(className, "Execute_Generate_LeftBehind", [&testClass]() {
+		testClass->Execute_Generate_LeftBehind();
+	});
 
 	return state;
 }

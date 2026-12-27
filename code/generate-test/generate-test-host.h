@@ -43,11 +43,31 @@ namespace Soup::Core::Generate {
 		}
 
 		virtual WrenForeignMethodFn TryBindForeignMethod(
-			std::string_view /*moduleName*/,
-			std::string_view /*className*/,
-			bool /*isStatic*/,
-			std::string_view /*signature*/) override final {
+			std::string_view moduleName,
+			std::string_view className,
+			bool isStatic,
+			std::string_view signature) override final {
+			if (moduleName == SoupModuleName && className == SoupClassName && isStatic &&
+				signature == "validateApprovedProcesses_(_,_)") {
+				return ValidateApprovedProcesses;
+			}
+
 			return nullptr;
+		}
+
+		/// <summary>
+		/// The same rules as the real host, so a test finds what would fail in a build
+		/// </summary>
+		static void ValidateApprovedProcesses(WrenVM *vm) {
+			try {
+				ApprovedProcess::Validate(
+					ApprovedProcess::Combine(
+						WrenHelpers::GetSlotStringList(vm, 1, 3),
+						WrenHelpers::GetSlotStringList(vm, 2, 3)));
+				wrenSetSlotNull(vm, 0);
+			} catch (const std::exception &ex) {
+				WrenHelpers::GenerateRuntimeError(vm, ex.what());
+			}
 		}
 
 		static const char *GetSoupTestModuleSource() {
@@ -62,12 +82,25 @@ namespace Soup::Core::Generate {
 			"class SoupTestOperation {\n"
 			"	construct new(title, executable, arguments, workingDirectory, declaredInput, "
 			"declaredOutput) {\n"
+			"		init_(title, executable, arguments, workingDirectory, declaredInput, "
+			"declaredOutput, [])\n"
+			"	}\n"
+			"\n"
+			"	construct new(title, executable, arguments, workingDirectory, declaredInput, "
+			"declaredOutput, approvedProcesses) {\n"
+			"		init_(title, executable, arguments, workingDirectory, declaredInput, "
+			"declaredOutput, approvedProcesses)\n"
+			"	}\n"
+			"\n"
+			"	init_(title, executable, arguments, workingDirectory, declaredInput, "
+			"declaredOutput, approvedProcesses) {\n"
 			"		_title = title\n"
 			"		_executable = executable\n"
 			"		_arguments = arguments\n"
 			"		_workingDirectory = workingDirectory\n"
 			"		_declaredInput = declaredInput\n"
 			"		_declaredOutput = declaredOutput\n"
+			"		_approvedProcesses = approvedProcesses\n"
 			"	}\n"
 			"\n"
 			"	title { _title }\n"
@@ -76,15 +109,68 @@ namespace Soup::Core::Generate {
 			"	workingDirectory { _workingDirectory }\n"
 			"	declaredInput { _declaredInput }\n"
 			"	declaredOutput { _declaredOutput }\n"
+			"	approvedProcesses { _approvedProcesses }\n"
 			"\n"
 			"	==(other) {\n"
 			"		return this.toString == other.toString\n"
 			"	}\n"
 			"\n"
 			"	toString {\n"
+			"		var approved = \"\"\n"
+			"		if (_approvedProcesses.count > 0) {\n"
+			"			var values = _approvedProcesses.map {|value| \"%(value[\"Name\"]): "
+			"%(value[\"Reason\"])\" }\n"
+			"			approved = \", ApprovedProcesses=[%(values.join(\", \"))]\"\n"
+			"		}\n"
 			"		return \"SoupTestOperation { Title=%(_title), Executable=%(_executable), "
 			"Arguments=%(_arguments), WorkingDirectory=%(_workingDirectory), "
-			"DeclaredInput=%(_declaredInput), DeclaredOutput=%(_declaredOutput) }\"\n"
+			"DeclaredInput=%(_declaredInput), DeclaredOutput=%(_declaredOutput)%(approved) }\"\n"
+			"	}\n"
+			"}\n"
+			"\n"
+			"class SoupTestPreprocessorOperation {\n"
+			"	construct new(title, executable, arguments, workingDirectory, declaredInput) {\n"
+			"		init_(title, executable, arguments, workingDirectory, declaredInput, [])\n"
+			"	}\n"
+			"\n"
+			"	construct new(title, executable, arguments, workingDirectory, declaredInput, "
+			"approvedProcesses) {\n"
+			"		init_(title, executable, arguments, workingDirectory, declaredInput, "
+			"approvedProcesses)\n"
+			"	}\n"
+			"\n"
+			"	init_(title, executable, arguments, workingDirectory, declaredInput, "
+			"approvedProcesses) {\n"
+			"		_title = title\n"
+			"		_executable = executable\n"
+			"		_arguments = arguments\n"
+			"		_workingDirectory = workingDirectory\n"
+			"		_declaredInput = declaredInput\n"
+			"		_approvedProcesses = approvedProcesses\n"
+			"	}\n"
+			"\n"
+			"	title { _title }\n"
+			"	executable { _executable }\n"
+			"	arguments { _arguments }\n"
+			"	workingDirectory { _workingDirectory }\n"
+			"	declaredInput { _declaredInput }\n"
+			"	approvedProcesses { _approvedProcesses }\n"
+			"\n"
+			"	==(other) {\n"
+			"		return this.toString == other.toString\n"
+			"	}\n"
+			"\n"
+			"	toString {\n"
+			"		var approved = \"\"\n"
+			"		if (_approvedProcesses.count > 0) {\n"
+			"			var values = _approvedProcesses.map {|value| \"%(value[\"Name\"]): "
+			"%(value[\"Reason\"])\" }\n"
+			"			approved = \", ApprovedProcesses=[%(values.join(\", \"))]\"\n"
+			"		}\n"
+			"		return \"SoupTestPreprocessorOperation { Title=%(_title), "
+			"Executable=%(_executable), "
+			"Arguments=%(_arguments), WorkingDirectory=%(_workingDirectory), "
+			"DeclaredInput=%(_declaredInput)%(approved) }\"\n"
 			"	}\n"
 			"}\n"
 			"\n"
@@ -119,10 +205,17 @@ namespace Soup::Core::Generate {
 			"	}\n"
 			"\n"
 			"	static createOperation(title, executable, arguments, workingDirectory, "
-			"declaredInput, declaredOutput) {\n"
+			"declaredInput, declaredOutput, approvedProcesses) {\n"
 			"		if (__operations is Null) Fiber.abort(\"Operations not initialized.\")\n"
 			"		__operations.add(SoupTestOperation.new(title, executable, arguments, "
-			"workingDirectory, declaredInput, declaredOutput))\n"
+			"workingDirectory, declaredInput, declaredOutput, approvedProcesses))\n"
+			"	}\n"
+			"\n"
+			"	static createPreprocessorOperation(title, executable, arguments, "
+			"workingDirectory, declaredInput, approvedProcesses) {\n"
+			"		if (__operations is Null) Fiber.abort(\"Operations not initialized.\")\n"
+			"		__operations.add(SoupTestPreprocessorOperation.new(title, executable, "
+			"arguments, workingDirectory, declaredInput, approvedProcesses))\n"
 			"	}\n"
 			"\n"
 			"	static info(message) {\n"
@@ -150,6 +243,7 @@ namespace Soup::Core::Generate {
 			"	static evaluate() {}\n"
 			"}\n"
 			"\n"
+			"#!approvedProcesses\n"
 			"class Soup {\n"
 			"	static globalState {\n"
 			"		return SoupTest.globalState\n"
@@ -165,6 +259,12 @@ namespace Soup::Core::Generate {
 			"\n"
 			"	static createOperation(title, executable, arguments, workingDirectory, "
 			"declaredInput, declaredOutput) {\n"
+			"		createOperation(title, executable, arguments, workingDirectory, "
+			"declaredInput, declaredOutput, [])\n"
+			"	}\n"
+			"\n"
+			"	static createOperation(title, executable, arguments, workingDirectory, "
+			"declaredInput, declaredOutput, approvedProcesses) {\n"
 			"		if (!(title is String)) Fiber.abort(\"Title must be a string.\")\n"
 			"		if (!(executable is String)) Fiber.abort(\"Executable must be a string.\")\n"
 			"		if (!(arguments is List)) Fiber.abort(\"Arguments must be a list.\")\n"
@@ -173,8 +273,43 @@ namespace Soup::Core::Generate {
 			"		if (!(declaredInput is List)) Fiber.abort(\"DeclaredInput must be a list.\")\n"
 			"		if (!(declaredOutput is List)) Fiber.abort(\"DeclaredOutput must be a "
 			"list.\")\n"
+			"		checkApprovedProcesses_(approvedProcesses)\n"
 			"		SoupTest.createOperation(title, executable, arguments, workingDirectory, "
-			"declaredInput, declaredOutput)\n"
+			"declaredInput, declaredOutput, approvedProcesses)\n"
+			"	}\n"
+			"\n"
+			"	static createPreprocessorOperation(title, executable, arguments, "
+			"workingDirectory, declaredInput) {\n"
+			"		createPreprocessorOperation(title, executable, arguments, workingDirectory, "
+			"declaredInput, [])\n"
+			"	}\n"
+			"\n"
+			"	static createPreprocessorOperation(title, executable, arguments, "
+			"workingDirectory, declaredInput, approvedProcesses) {\n"
+			"		if (!(title is String)) Fiber.abort(\"Title must be a string.\")\n"
+			"		if (!(executable is String)) Fiber.abort(\"Executable must be a string.\")\n"
+			"		if (!(arguments is List)) Fiber.abort(\"Arguments must be a list.\")\n"
+			"		if (!(workingDirectory is String)) Fiber.abort(\"WorkingDirectory must be a "
+			"string.\")\n"
+			"		if (!(declaredInput is List)) Fiber.abort(\"DeclaredInput must be a list.\")\n"
+			"		checkApprovedProcesses_(approvedProcesses)\n"
+			"		SoupTest.createPreprocessorOperation(title, executable, arguments, "
+			"workingDirectory, declaredInput, approvedProcesses)\n"
+			"	}\n"
+			"\n"
+			"	static checkApprovedProcesses_(approvedProcesses) {\n"
+			"		if (!(approvedProcesses is List)) Fiber.abort(\"ApprovedProcesses must be a "
+			"list.\")\n"
+			"		for (value in approvedProcesses) {\n"
+			"			if (!(value is Map) || value.count != 2 || !(value[\"Name\"] is String) || "
+			"!(value[\"Reason\"] is String)) {\n"
+			"				Fiber.abort(\"ApprovedProcesses must contain tables with only the "
+			"strings "
+			"Name and Reason.\")\n"
+			"			}\n"
+			"		}\n"
+			"		validateApprovedProcesses_(approvedProcesses.map {|value| value[\"Name\"] }"
+			".toList, approvedProcesses.map {|value| value[\"Reason\"] }.toList)\n"
 			"	}\n"
 			"\n"
 			"	static info(message) {\n"
@@ -191,6 +326,8 @@ namespace Soup::Core::Generate {
 			"		if (!(message is String)) Fiber.abort(\"Message must be a string.\")\n"
 			"		SoupTest.error(message)\n"
 			"	}\n"
+			"\n"
+			"	foreign static validateApprovedProcesses_(names, reasons)\n"
 			"}\n";
 	};
 }

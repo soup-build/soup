@@ -5,7 +5,7 @@ Each file records one decision about how Soup works: what was decided, why, and 
 | # | Decision | Status |
 |---|---|---|
 | 1 | [Observed access decides what is out of date](./0001-observed-access-decides-what-is-out-of-date.md) | In effect |
-| 2 | [No build servers or daemons](./0002-no-build-servers-or-daemons.md) | Decided, partly implemented |
+| 2 | [No build servers or daemons](./0002-no-build-servers-or-daemons.md) | In effect |
 | 3 | [Validation is strict](./0003-validation-is-strict.md) | In effect |
 
 A record has four parts: Context, Decision, Consequences and Revisit. Number them in order and do not reuse a number. A decision that is replaced stays, with a link to the one that replaced it.

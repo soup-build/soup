@@ -25,7 +25,7 @@ namespace Soup::Core {
 	export class OperationResultsWriter {
 	private:
 		// Binary Operation results file format
-		static constexpr uint32_t FileVersion = 3;
+		static constexpr uint32_t FileVersion = 5;
 
 		// The time duration that represents how we store the values in the file
 		// using 64 bit integer with resolution of 100 nanoseconds Note: Unix
@@ -95,6 +95,14 @@ namespace Soup::Core {
 			WriteValue(stream, result.ObservedValues.has_value());
 			if (result.ObservedValues.has_value()) {
 				ValueTableWriter::WriteValueTable(stream, result.ObservedValues.value());
+			}
+
+			// Write out the optional names of the processes that were left running
+			WriteValue(stream, result.LeftBehindProcesses.has_value());
+			if (result.LeftBehindProcesses.has_value()) {
+				WriteValue(stream, static_cast<uint32_t>(result.LeftBehindProcesses->size()));
+				for (const std::string_view name : result.LeftBehindProcesses.value())
+					WriteValue(stream, name);
 			}
 		}
 

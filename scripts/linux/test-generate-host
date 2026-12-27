@@ -1,0 +1,17 @@
+#!/bin/bash
+# Build and run the tests of the hosts that run build extensions
+# Stop on first error
+set -e
+
+FLAVOR="${1:-Debug}"
+echo "Test Generate Host: $FLAVOR"
+SCRIPTS_DIR=$(dirname "$0")
+TESTS_DIR=$SCRIPTS_DIR/../../code/generate-host-tests
+
+soup restore $TESTS_DIR/
+soup build $TESTS_DIR/ -flavor $FLAVOR
+
+# Not soup run, it does not pass on the exit code
+TARGET_DIR=$(soup target $TESTS_DIR/ -flavor $FLAVOR)
+echo "$TARGET_DIR/bin/generate-host-tests"
+"$TARGET_DIR/bin/generate-host-tests"

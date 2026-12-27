@@ -235,8 +235,217 @@ namespace Monitor::Tests {
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
-			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			result.VerifyLeftBehind(processIds, m_context.GetTargetName());
 			Platform::VerifyNothingAttached();
+		}
+
+		// The link to the executable is marked when the file is gone. The mark is not a
+		// part of the name.
+		// Linux only: Windows does not delete the file of a running program.
+		// [[Fact]]
+		void LeftBehind_DeletedProgram_IsNamed() {
+			auto name = std::string("deleted-helper");
+			auto result =
+				m_context.Run({"leave-behind-deleted-program", m_context.CopyTarget(name)});
+
+			result.VerifyExitCode(0);
+			result.Verify(!m_context.Exists(name), "Verify the program is deleted");
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			result.VerifyLeftBehind(processIds, name);
+		}
+
+		// A file name that looks like the mark of a deleted file is still the name.
+		// [[Fact]]
+		void LeftBehind_NameEndsLikeDeletedProgram_IsNamed() {
+			auto name = std::string("helper (deleted)");
+			auto result = m_context.Run({"leave-behind-program", m_context.CopyTarget(name)});
+
+			result.VerifyExitCode(0);
+			result.VerifyLeftBehind(TestContext::ParseProcessIds(result.StandardOutput), name);
+		}
+
+		// The main thread has no executable any more when it ended before the others. The
+		// process is found and named by the thread that still runs.
+		// [[Fact]]
+		void LeftBehind_WithoutMainThread_IsEndedAndReported() {
+			auto result = m_context.Run({"leave-behind-without-main-thread"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// A non-dumpable process does not let the monitor see its executable. It must be
+		// in the list without a name and not go missing. Root can see it anyway.
+		// [[Fact]]
+		void LeftBehind_NonDumpable_IsReportedAsUnidentified() {
+			auto result = m_context.Run({"leave-behind-non-dumpable"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			auto name = geteuid() == 0 ? std::optional<std::string>(m_context.GetTargetName())
+									   : std::nullopt;
+			result.VerifyLeftBehind(processIds, name);
+			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// The main process ends while its child still runs the program of its parent. The
+		// child is named after the program it starts, that is what an approval is for.
+		// Linux only: Windows has no fork.
+		// [[Fact]]
+		void LeftBehind_NotStartedYet_IsNamedAfterItsProgram() {
+			auto name = std::string("starting-helper");
+			auto program = m_context.CopyTarget(name);
+			for (auto delay : {"50", "0", "0", "0", "0", "0", "0", "0", "0", "0"}) {
+				auto result = m_context.Run({"leave-behind-starting", program, delay});
+
+				result.VerifyExitCode(0);
+				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+				result.VerifyLeftBehind(processIds, name);
+				TestContext::VerifyNotRunning(processIds);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
+		// A copy that never starts a program cannot be told from one that is about to. It
+		// is reported without a name, the one of its parent could be wrong.
+		// [[Fact]]
+		void LeftBehind_Fork_IsReportedAsUnidentified() {
+			auto result = m_context.Run({"leave-behind-fork"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			result.VerifyLeftBehind(processIds, std::nullopt);
+			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// A child the operation ended itself was not left behind, even when it is not gone
+		// yet when the main process exits. Which one is first depends on timing, so repeat.
+		// [[Fact]]
+		void ChildrenKilledByTheOperation_AreNotReported() {
+			for (auto signal : {SIGTERM, SIGKILL}) {
+				for (int i = 0; i < 100; i++) {
+					auto result =
+						m_context.Run({"kill-child", "wait-forever", std::to_string(signal)});
+
+					result.VerifyExitCode(0);
+					result.VerifyLeftBehind({}, std::nullopt);
+				}
+
+				for (int i = 0; i < 50; i++) {
+					auto result =
+						m_context.Run({"kill-starting-child", std::to_string(signal), "none"});
+
+					result.VerifyExitCode(0);
+					result.VerifyLeftBehind({}, std::nullopt);
+				}
+			}
+
+			Platform::VerifyNothingAttached();
+		}
+
+		// One thread has taken the signal while another one still runs. Which of the two the
+		// monitor sees first depends on timing, so repeat.
+		// [[Fact]]
+		void ChildWithBusyThreadKilled_IsNotReported() {
+			for (int i = 0; i < 50; i++) {
+				auto result =
+					m_context.Run({"kill-child", "wait-busy-thread", std::to_string(SIGTERM)});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+			}
+
+			Platform::VerifyNothingAttached();
+		}
+
+		// The C library blocks every signal while it starts a thread. The signal ends the
+		// process a moment later. With real threads it takes many runs to hit that moment.
+		// [[Fact]]
+		void ChildStartingThreadsKilled_IsNotReported() {
+			for (int i = 0; i < 105; i++) {
+				auto mode = i < 5 ? "wait-all-blocked-briefly" : "wait-starting-threads";
+				auto result = m_context.Run({"kill-child", mode, std::to_string(SIGTERM)});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+			}
+
+			Platform::VerifyNothingAttached();
+		}
+
+		// The main thread blocks the signal, but another thread is about to take it.
+		// [[Fact]]
+		void ChildKilledThroughAnotherThread_IsNotReported() {
+			for (int i = 0; i < 5; i++) {
+				auto result = m_context.Run(
+					{"kill-child", "wait-sigterm-blocked-one-thread", std::to_string(SIGTERM)});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
+		// Before it starts its program a child has the signal handlers of its parent. A
+		// shell ends in its handler then, which is not the same as staying around.
+		// [[Fact]]
+		void ChildrenKilledBeforeTheyStart_WithHandler_AreNotReported() {
+			for (int i = 0; i < 5; i++) {
+				auto result =
+					m_context.Run({"kill-starting-child", std::to_string(SIGTERM), "ends"});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
+		// The same when the child gets over the signal and starts its program after all.
+		// [[Fact]]
+		void LeftBehind_StartsAfterSigterm_IsEndedAndReported() {
+			for (int i = 0; i < 5; i++) {
+				auto result =
+					m_context.Run({"kill-starting-child", std::to_string(SIGTERM), "returns"});
+
+				result.VerifyExitCode(0);
+				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+				result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+				TestContext::VerifyNotRunning(processIds);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
+		// A child that does not end on SIGTERM is still running and has to be reported, also
+		// when it ends by itself a moment later.
+		// [[Fact]]
+		void LeftBehind_SurvivesSigterm_IsEndedAndReported() {
+			for (auto mode : {"wait-sigterm-ignored",
+							  "wait-sigterm-caught",
+							  "wait-sigterm-blocked",
+							  "wait-sigterm-blocked-ends",
+							  "wait-all-blocked"}) {
+				for (int i = 0; i < 5; i++) {
+					auto result = m_context.Run({"kill-child", mode, std::to_string(SIGTERM)});
+
+					result.VerifyExitCode(0);
+					auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+					VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+					result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+					TestContext::VerifyNotRunning(processIds);
+					Platform::VerifyNothingAttached();
+				}
+			}
 		}
 
 	private:
@@ -287,6 +496,50 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
 		});
+		state += RunMonitorTest(className, "LeftBehind_DeletedProgram_IsNamed", [&]() {
+			testClass->LeftBehind_DeletedProgram_IsNamed();
+		});
+		state += RunMonitorTest(className, "LeftBehind_NameEndsLikeDeletedProgram_IsNamed", [&]() {
+			testClass->LeftBehind_NameEndsLikeDeletedProgram_IsNamed();
+		});
+		state +=
+			RunMonitorTest(className, "LeftBehind_WithoutMainThread_IsEndedAndReported", [&]() {
+				testClass->LeftBehind_WithoutMainThread_IsEndedAndReported();
+			});
+		state +=
+			RunMonitorTest(className, "LeftBehind_NonDumpable_IsReportedAsUnidentified", [&]() {
+				testClass->LeftBehind_NonDumpable_IsReportedAsUnidentified();
+			});
+		state +=
+			RunMonitorTest(className, "LeftBehind_NotStartedYet_IsNamedAfterItsProgram", [&]() {
+				testClass->LeftBehind_NotStartedYet_IsNamedAfterItsProgram();
+			});
+		state += RunMonitorTest(className, "LeftBehind_Fork_IsReportedAsUnidentified", [&]() {
+			testClass->LeftBehind_Fork_IsReportedAsUnidentified();
+		});
+		state += RunMonitorTest(className, "ChildrenKilledByTheOperation_AreNotReported", [&]() {
+			testClass->ChildrenKilledByTheOperation_AreNotReported();
+		});
+		state += RunMonitorTest(className, "ChildWithBusyThreadKilled_IsNotReported", [&]() {
+			testClass->ChildWithBusyThreadKilled_IsNotReported();
+		});
+		state += RunMonitorTest(className, "ChildStartingThreadsKilled_IsNotReported", [&]() {
+			testClass->ChildStartingThreadsKilled_IsNotReported();
+		});
+		state += RunMonitorTest(className, "ChildKilledThroughAnotherThread_IsNotReported", [&]() {
+			testClass->ChildKilledThroughAnotherThread_IsNotReported();
+		});
+		state += RunMonitorTest(className, "LeftBehind_SurvivesSigterm_IsEndedAndReported", [&]() {
+			testClass->LeftBehind_SurvivesSigterm_IsEndedAndReported();
+		});
+		state += RunMonitorTest(
+			className, "ChildrenKilledBeforeTheyStart_WithHandler_AreNotReported", [&]() {
+				testClass->ChildrenKilledBeforeTheyStart_WithHandler_AreNotReported();
+			});
+		state +=
+			RunMonitorTest(className, "LeftBehind_StartsAfterSigterm_IsEndedAndReported", [&]() {
+				testClass->LeftBehind_StartsAfterSigterm_IsEndedAndReported();
+			});
 		return state;
 	}
 }

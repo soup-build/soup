@@ -214,7 +214,8 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
-		// Killing a process may cut its work short, so the warning names it.
+		// The caller decides what a left behind process means, so it gets the process and
+		// the monitor logs nothing about it.
 		// [[Fact]]
 		void LeftBehind_OneProcess_IsReported() {
 			auto result = m_context.Run({"leave-behind", "1"});
@@ -222,8 +223,56 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
-			result.VerifyLogContaining("1 process(es) of the operation had not exited");
-			result.VerifyLogContaining(std::format("({})", processIds[0]));
+			result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+			result.VerifyNoLogContaining("WARN:");
+		}
+
+		// The name is of the program that was left behind, not of the one that started it,
+		// and it is complete: Linux keeps only 15 characters of it as the process name.
+		// [[Fact]]
+		void LeftBehind_OtherProgram_IsNamed() {
+			auto name = std::string("helper-with-a-long-name.exe");
+			auto result = m_context.Run({"leave-behind-program", m_context.CopyTarget(name)});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			result.VerifyLeftBehind(processIds, name);
+			TestContext::VerifyNotRunning(processIds);
+		}
+
+		// A process that starts others while it is being ended. The starter writes down
+		// every process it started, so one that the monitor missed is noticed. Which ones
+		// show up late depends on timing.
+		// [[Fact]]
+		void LeftBehind_StillStartingProcesses_AreEndedAndReported() {
+			for (int i = 0; i < 5; i++) {
+				auto name = std::format("started-{}.txt", i);
+				auto result =
+					m_context.Run({"leave-behind-starter", "200", m_context.GetFile(name)});
+
+				result.VerifyExitCode(0);
+				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)1, processIds.size(), "Verify the starter was started");
+				auto startedIds = TestContext::ParseProcessIds(m_context.ReadFile(name));
+				result.Verify(!startedIds.empty(), "Verify the starter has started processes");
+				processIds.insert(processIds.end(), startedIds.begin(), startedIds.end());
+				TestContext::VerifyNotRunning(processIds);
+
+				// The starter can be ended between the start of a process and the write of
+				// its id, for the last one only
+				auto notRecorded = std::vector<long long>();
+				for (auto &process : result.LeftBehind) {
+					if (std::ranges::find(processIds, process.Id) == processIds.end())
+						notRecorded.push_back(process.Id);
+				}
+				result.Verify(notRecorded.size() <= 1, "Verify the processes are recorded");
+				TestContext::VerifyNotRunning(notRecorded);
+				processIds.insert(processIds.end(), notRecorded.begin(), notRecorded.end());
+
+				result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+				Platform::VerifyNothingAttached();
+			}
 		}
 
 		// A process left behind by a child that has itself exited is found too.
@@ -235,7 +284,7 @@ namespace Monitor::Tests {
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
-			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			result.VerifyLeftBehind(processIds, m_context.GetTargetName());
 			Platform::VerifyNothingAttached();
 		}
 
@@ -251,24 +300,29 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
-		// The warning counts every process, none missed and none counted twice.
+		// Every process is in the list, none missed and none twice. The last ones are still
+		// starting when the main process ends, how far they are depends on timing.
 		// [[Fact]]
 		void LeftBehind_ManyProcesses_AreReported() {
-			auto result = m_context.Run({"leave-behind", "100"});
+			for (int i = 0; i < 5; i++) {
+				auto result = m_context.Run({"leave-behind", "100"});
 
-			result.VerifyExitCode(0);
-			result.VerifyLogContaining("100 process(es) of the operation had not exited");
+				result.VerifyExitCode(0);
+				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)100, processIds.size(), "Verify the processes were started");
+				result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+			}
 		}
 
-		// Children that already exited were not left behind and must not be warned
-		// about. Their exit races with the main process, so repeat to catch it.
+		// Children that already exited were not left behind and must not be
+		// reported. Their exit races with the main process, so repeat to catch it.
 		// [[Fact]]
 		void ChildrenThatExitByThemselves_AreNotReported() {
 			for (int i = 0; i < 20; i++) {
 				auto result = m_context.Run({"children-exit-early"});
 
 				result.VerifyExitCode(0);
-				result.VerifyNoLogContaining("had not exited");
+				result.VerifyLeftBehind({}, std::nullopt);
 			}
 
 			Platform::VerifyNothingAttached();
@@ -355,6 +409,13 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "LeftBehind_OneProcess_IsReported", [&]() {
 			testClass->LeftBehind_OneProcess_IsReported();
 		});
+		state += RunMonitorTest(className, "LeftBehind_OtherProgram_IsNamed", [&]() {
+			testClass->LeftBehind_OtherProgram_IsNamed();
+		});
+		state += RunMonitorTest(
+			className, "LeftBehind_StillStartingProcesses_AreEndedAndReported", [&]() {
+				testClass->LeftBehind_StillStartingProcesses_AreEndedAndReported();
+			});
 		state += RunMonitorTest(className, "LeftBehind_Grandchild_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_Grandchild_IsEndedAndReported();
 		});

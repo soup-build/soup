@@ -2,9 +2,11 @@ module;
 
 #include <filesystem>
 #include <iostream>
-#include <sstream>
-#include <unordered_set>
 #include <optional>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 export module PrintResults;
@@ -77,6 +79,14 @@ namespace PrintResults {
 					  << std::endl;
 			std::cout << "\tObservedValues: ";
 			PrintValues(operationResult.ObservedValues);
+			std::cout << "\tLeftBehindProcesses: ";
+			if (operationResult.LeftBehindProcesses) {
+				for (const auto &name : *operationResult.LeftBehindProcesses)
+					std::cout << (name.empty() ? "<unidentified>" : name) << " ";
+				std::cout << std::endl;
+			} else {
+				std::cout << "[not monitored]" << std::endl;
+			}
 		}
 	}
 

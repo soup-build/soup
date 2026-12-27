@@ -53,6 +53,15 @@ namespace Soup::Client {
 		bool PartialMonitor;
 
 		/// <summary>
+		/// Gets or sets a value indicating whether an operation that leaves a process running
+		/// that is not approved only gives a warning. Temporary, until the build extensions
+		/// approve the processes of their tools.
+		/// </summary>
+		// [[Args::Option("warnLeftBehind", Default = false, HelpText = "Only warn about processes
+		// that an operation leaves running.")]]
+		bool WarnLeftBehind;
+
+		/// <summary>
 		/// Gets or sets a value indicating whether to force a build
 		/// </summary>
 		// [[Args::Option("force", Default = false, HelpText = "Force a rebuild.")]]

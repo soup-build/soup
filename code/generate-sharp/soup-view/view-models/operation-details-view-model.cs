@@ -49,6 +49,10 @@ public class OperationDetailsViewModel : ViewModelBase
 		{
 			Children = [.. writeAccessFiles.Select(value => new PropertyValueViewModel(string.Empty, value.ToString()))],
 		});
+		this.Properties.Add(new PropertyValueViewModel("ApprovedProcesses", null)
+		{
+			Children = [.. operation.ApprovedProcesses.Select(value => new PropertyValueViewModel(value.Name, value.Reason))],
+		});
 
 		if (operationResult != null)
 		{
@@ -63,6 +67,10 @@ public class OperationDetailsViewModel : ViewModelBase
 			this.Properties.Add(new PropertyValueViewModel("ObservedOutput", null)
 			{
 				Children = [.. observedOutputFiles.Select(value => new PropertyValueViewModel(string.Empty, value.ToString()))],
+			});
+			this.Properties.Add(new PropertyValueViewModel("LeftBehindProcesses", operationResult.LeftBehindProcesses is null ? "Not monitored" : null)
+			{
+				Children = [.. (operationResult.LeftBehindProcesses ?? []).Select(value => new PropertyValueViewModel(string.Empty, value.Length == 0 ? "<unidentified>" : value))],
 			});
 		}
 	}

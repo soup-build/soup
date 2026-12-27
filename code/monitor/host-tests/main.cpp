@@ -6,6 +6,7 @@
 // what the monitor reports. Usage: monitor-host-tests <path of monitor-test-target>
 
 #if defined(__linux__)
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #elif defined(_WIN32)
@@ -34,6 +35,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -108,6 +110,12 @@ int RunTests(int argc, char **argv) {
 int main(int argc, char **argv) {
 	Monitor::Tests::Platform::DisableErrorDialogs();
 	try {
+#if defined(_WIN32)
+		// A test starts this program again without a console
+		if (argc == 4 && std::string_view(argv[1]) == "hidden-console")
+			return Monitor::Tests::CheckHiddenConsole(argv[2], argv[3]);
+#endif
+
 		return RunTests(argc, argv);
 	} catch (const std::exception &error) {
 		std::cout << "The tests could not run: " << error.what() << std::endl;

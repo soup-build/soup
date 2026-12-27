@@ -6,9 +6,11 @@ module;
 
 #include <functional>
 #include <string>
+#include <vector>
 
 export module Soup.Core.Tests:ExitCodeProcess;
 
+import Monitor.Host;
 import Opal;
 
 using namespace Opal;
@@ -18,7 +20,7 @@ namespace Soup::Core {
 	/// <summary>
 	/// A process that ends with the given exit code once its optional wait returns
 	/// </summary>
-	export class ExitCodeProcess : public IProcess {
+	export class ExitCodeProcess : public Monitor::IMonitorProcess {
 	public:
 		ExitCodeProcess(int exitCode, std::function<void()> waitForExit)
 			: _exitCode(exitCode),
@@ -39,6 +41,9 @@ namespace Soup::Core {
 		}
 		std::string GetStandardError() override final {
 			return std::string();
+		}
+		std::vector<Monitor::LeftBehindProcess> GetLeftBehindProcesses() override final {
+			return {};
 		}
 
 	private:

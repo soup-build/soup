@@ -100,6 +100,68 @@ export TestState RunBuildEvaluateEngineTests() {
 		className, "Evaluate_TwoOperations_OneThread_OperationGraphUnchanged", [&testClass]() {
 			testClass->Evaluate_TwoOperations_OneThread_OperationGraphUnchanged();
 		});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Approved", [&testClass]() {
+		testClass->Execute_LeftBehind_Approved();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_NotApproved", [&testClass]() {
+		testClass->Execute_LeftBehind_NotApproved();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_DifferentCase", [&testClass]() {
+		testClass->Execute_LeftBehind_DifferentCase();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Mixed", [&testClass]() {
+		testClass->Execute_LeftBehind_Mixed();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Unidentified", [&testClass]() {
+		testClass->Execute_LeftBehind_Unidentified();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_WarnOnly", [&testClass]() {
+		testClass->Execute_LeftBehind_WarnOnly();
+	});
+	state +=
+		Soup::Test::RunTest(className, "Execute_LeftBehind_Mixed_NonZeroExitCode", [&testClass]() {
+			testClass->Execute_LeftBehind_Mixed_NonZeroExitCode();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_LeftBehind_Approved_NonZeroExitCode", [&testClass]() {
+			testClass->Execute_LeftBehind_Approved_NonZeroExitCode();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_LeftBehind_NotApproved_UndeclaredInput", [&testClass]() {
+			testClass->Execute_LeftBehind_NotApproved_UndeclaredInput();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_WarnOnly_ThenStrict_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_WarnOnly_ThenStrict_RunsAgain();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_LeftBehind_WarnOnly_ThenStrict_NothingUnapproved_UpToDate",
+		[&testClass]() {
+			testClass->Evaluate_LeftBehind_WarnOnly_ThenStrict_NothingUnapproved_UpToDate();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_LeftBehind_Unidentified_WarnOnly_ThenStrict_RunsAgain",
+		[&testClass]() {
+			testClass->Evaluate_LeftBehind_Unidentified_WarnOnly_ThenStrict_RunsAgain();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_ApprovalRemoved_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_ApprovalRemoved_RunsAgain();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_NotMonitored_ThenStrict_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_NotMonitored_ThenStrict_RunsAgain();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_NotMonitored_ThenWarnOnly_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_NotMonitored_ThenWarnOnly_RunsAgain();
+		});
+	state +=
+		Soup::Test::RunTest(className, "Evaluate_LeftBehind_WriteFile_UpToDate", [&testClass]() {
+			testClass->Evaluate_LeftBehind_WriteFile_UpToDate();
+		});
 
 	return state;
 }

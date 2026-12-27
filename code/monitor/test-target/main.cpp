@@ -8,6 +8,8 @@
 
 #include <cstdlib>
 #include <string>
+#include <string_view>
+#include <vector>
 
 import Monitor.TestTarget;
 
@@ -46,6 +48,12 @@ int main(int argc, char **argv) {
 #if defined(__linux__) || defined(_WIN32)
 	if (mode == "leave-behind")
 		return LeaveBehind(std::atoi(argument));
+	if (mode == "leave-behind-program")
+		return LeaveBehindProgram(argument, {"wait-forever"});
+	if (mode == "leave-behind-starter")
+		return LeaveBehindStarter(std::atoi(argument), secondArgument);
+	if (mode == "keep-starting")
+		return KeepStartingProcesses(std::atoi(argument), secondArgument);
 	if (mode == "children-exit-early")
 		return ChildrenExitEarly();
 #endif
@@ -65,6 +73,34 @@ int main(int argc, char **argv) {
 		return ReadLink(argument);
 	if (mode == "bad-pointers")
 		return BadPointers();
+	if (mode == "leave-behind-deleted-program")
+		return LeaveBehindDeletedProgram(argument);
+	if (mode == "leave-behind-non-dumpable")
+		return LeaveBehindWhenReady("wait-non-dumpable");
+	if (mode == "wait-non-dumpable")
+		return WaitNonDumpable();
+	if (mode == "leave-behind-without-main-thread")
+		return LeaveBehindWhenReady("wait-without-main-thread");
+	if (mode == "wait-starting-threads")
+		return WaitWithStartingThreads();
+	if (mode == "wait-all-blocked")
+		return WaitWithAllSignalsBlocked(0);
+	if (mode == "wait-all-blocked-briefly")
+		return WaitWithAllSignalsBlocked(50);
+	if (mode == "wait-busy-thread")
+		return WaitWithBusyThread();
+	if (mode == "wait-without-main-thread")
+		return WaitWithoutMainThread();
+	if (mode == "leave-behind-fork")
+		return LeaveBehindFork();
+	if (mode == "leave-behind-starting")
+		return LeaveBehindStarting(argument, std::atoi(secondArgument));
+	if (mode.starts_with("wait-sigterm-"))
+		return WaitWithSignal(std::string_view(mode).substr(13));
+	if (mode == "kill-child")
+		return KillChild(argument, std::atoi(secondArgument));
+	if (mode == "kill-starting-child")
+		return KillStartingChild(std::atoi(argument), secondArgument);
 	if (mode == "leave-behind-thread-exec")
 		return LeaveBehindThreadExec();
 #endif

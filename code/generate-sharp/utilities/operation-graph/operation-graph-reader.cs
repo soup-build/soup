@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Path = Opal.Path;
 
 namespace Soup.Build.Utilities;
@@ -14,7 +15,7 @@ namespace Soup.Build.Utilities;
 internal static class OperationGraphReader
 {
 	// Binary Operation Graph file format
-	private static uint FileVersion => 6;
+	private static uint FileVersion => 7;
 
 	public static OperationGraph Deserialize(System.IO.BinaryReader reader)
 	{
@@ -132,6 +133,9 @@ internal static class OperationGraphReader
 		// Read the dependency count
 		var dependencyCount = reader.ReadUInt32();
 
+		// Read the approved processes
+		var approvedProcesses = ReadApprovedProcessList(reader);
+
 		return new OperationInfo(
 			id,
 			title,
@@ -144,14 +148,17 @@ internal static class OperationGraphReader
 			readAccess,
 			writeAccess,
 			children,
-			dependencyCount);
+			dependencyCount,
+			approvedProcesses);
 	}
+
 	private static string ReadString(System.IO.BinaryReader reader)
 	{
 		var size = reader.ReadUInt32();
-		var result = reader.ReadChars((int)size);
+		var result = reader.ReadBytes((int)size);
 
-		return new string(result);
+		// The size is in bytes, not in characters
+		return Encoding.UTF8.GetString(result);
 	}
 
 	private static List<string> ReadStringList(System.IO.BinaryReader reader)
@@ -161,6 +168,20 @@ internal static class OperationGraphReader
 		for (var i = 0; i < size; i++)
 		{
 			result.Add(ReadString(reader));
+		}
+
+		return result;
+	}
+
+	private static List<ApprovedProcess> ReadApprovedProcessList(System.IO.BinaryReader reader)
+	{
+		var size = reader.ReadUInt32();
+		var result = new List<ApprovedProcess>((int)size);
+		for (var i = 0; i < size; i++)
+		{
+			var name = ReadString(reader);
+			var reason = ReadString(reader);
+			result.Add(new ApprovedProcess(name, reason));
 		}
 
 		return result;

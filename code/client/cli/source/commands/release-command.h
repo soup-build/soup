@@ -75,6 +75,7 @@ namespace Soup::Client {
 			arguments.SkipEvaluate = false;
 			arguments.DisableMonitor = false;
 			arguments.PartialMonitor = false;
+			arguments.WarnLeftBehind = _options.WarnLeftBehind;
 			arguments.HostPlatform = hostPlatform;
 
 			// Process well known parameters

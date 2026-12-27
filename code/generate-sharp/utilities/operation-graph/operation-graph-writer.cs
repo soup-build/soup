@@ -4,6 +4,7 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace Soup.Build.Utilities;
 
@@ -13,7 +14,7 @@ namespace Soup.Build.Utilities;
 internal static class OperationGraphWriter
 {
 	// Binary Operation graph file format
-	private static uint FileVersion => 6;
+	private static uint FileVersion => 7;
 
 	internal static readonly char[] FIS = ['F', 'I', 'S', '\0'];
 	internal static readonly char[] BOG = ['B', 'O', 'G', '\0'];
@@ -84,12 +85,22 @@ internal static class OperationGraphWriter
 
 		// Write out the dependency count
 		writer.Write(operation.DependencyCount);
+
+		// Write out the approved processes
+		writer.Write((uint)operation.ApprovedProcesses.Count);
+		foreach (var approvedProcess in operation.ApprovedProcesses)
+		{
+			WriteValue(writer, approvedProcess.Name);
+			WriteValue(writer, approvedProcess.Reason);
+		}
 	}
 
 	private static void WriteValue(BinaryWriter writer, string value)
 	{
-		writer.Write((uint)value.Length);
-		writer.Write(value.ToCharArray());
+		// The size is in bytes, not in characters
+		var bytes = Encoding.UTF8.GetBytes(value);
+		writer.Write((uint)bytes.Length);
+		writer.Write(bytes);
 	}
 
 	private static void WriteValues(BinaryWriter writer, IReadOnlyList<string> values)
@@ -97,7 +108,7 @@ internal static class OperationGraphWriter
 		writer.Write((uint)values.Count);
 		foreach (var value in values)
 		{
-			writer.Write(value);
+			WriteValue(writer, value);
 		}
 	}
 

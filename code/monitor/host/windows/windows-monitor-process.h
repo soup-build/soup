@@ -3,6 +3,7 @@
 // </copyright>
 
 #pragma once
+#include "../imonitor-process.h"
 #include "windows-detour-event-listener.h"
 #include "windows-system-access-monitor.h"
 #include "windows-system-logger-monitor.h"
@@ -28,7 +29,7 @@ namespace Monitor::Windows {
 	/// <summary>
 	/// A windows platform specific monitor process executable
 	/// </summary>
-	class WindowsMonitorProcess : public Opal::System::IProcess {
+	class WindowsMonitorProcess : public IMonitorProcess {
 	private:
 		static std::atomic<int32_t> s_uniqueChildId;
 
@@ -53,6 +54,9 @@ namespace Monitor::Windows {
 
 		std::atomic<bool> m_processRunning;
 		std::atomic<bool> m_workerFailed;
+
+		// The remaining processes were ended, no one needs the pipes any more
+		std::atomic<bool> m_canClosePipes = false;
 		std::exception_ptr m_workerException = nullptr;
 
 		// Holds the process and everything it starts
@@ -75,6 +79,7 @@ namespace Monitor::Windows {
 		std::stringstream m_stdOut;
 		std::stringstream m_stdErr;
 		int m_exitCode;
+		std::vector<LeftBehindProcess> m_leftBehindProcesses;
 
 	public:
 		/// <summary>
@@ -123,7 +128,8 @@ namespace Monitor::Windows {
 			  m_isFinished(false),
 			  m_stdOut(),
 			  m_stdErr(),
-			  m_exitCode(-1) {
+			  m_exitCode(-1),
+			  m_leftBehindProcesses() {
 		}
 
 		/// <summary>
@@ -400,6 +406,8 @@ namespace Monitor::Windows {
 
 			// Anything still running would write files no one records
 			auto isAllEnded = EndRemainingProcesses();
+			m_canClosePipes = true;
+			m_canClosePipes.notify_one();
 
 			// Close the child write handle to ensure we stop reading
 			m_stdOutWriteHandle.Close();
@@ -416,7 +424,10 @@ namespace Monitor::Windows {
 
 			if (!isAllEnded) {
 				throw std::runtime_error(
-					"Processes of the operation could not be ended, the build cannot continue");
+					std::format(
+						"Processes of the operation could not be ended, the build cannot "
+						"continue: {}",
+						ToString(m_leftBehindProcesses)));
 			}
 
 			m_isFinished = true;
@@ -449,6 +460,15 @@ namespace Monitor::Windows {
 			return m_stdErr.str();
 		}
 
+		/// <summary>
+		/// Get the processes the main process left running
+		/// </summary>
+		std::vector<LeftBehindProcess> GetLeftBehindProcesses() override final {
+			if (!m_isFinished)
+				throw std::runtime_error("Process has not finished.");
+			return m_leftBehindProcesses;
+		}
+
 	private:
 		/// <summary>
 		/// Put the still suspended process in a new job. Everything it starts then
@@ -465,16 +485,7 @@ namespace Monitor::Windows {
 				m_jobHandle = Opal::System::SmartHandle(jobHandle);
 
 				// Closing the job kills its processes, so they cannot outlive the monitor
-				JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
-				limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-				if (!SetInformationJobObject(
-						m_jobHandle.Get(),
-						JobObjectExtendedLimitInformation,
-						&limits,
-						sizeof(limits))) {
-					throw std::runtime_error(
-						std::format("SetInformationJobObject failed: {}", GetLastError()));
-				}
+				SetJobLimits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
 
 				if (!AssignProcessToJobObject(m_jobHandle.Get(), m_processHandle.Get())) {
 					throw std::runtime_error(
@@ -490,42 +501,52 @@ namespace Monitor::Windows {
 			}
 		}
 
+		/// <summary>
+		/// Set the limits of the job, they replace the ones it had
+		/// </summary>
+		void SetJobLimits(DWORD limitFlags) {
+			JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+			limits.BasicLimitInformation.LimitFlags = limitFlags;
+
+			// Only used with JOB_OBJECT_LIMIT_ACTIVE_PROCESS. A job that is at or over the
+			// limit keeps its processes and refuses new ones.
+			limits.BasicLimitInformation.ActiveProcessLimit = 1;
+			if (!SetInformationJobObject(
+					m_jobHandle.Get(),
+					JobObjectExtendedLimitInformation,
+					&limits,
+					sizeof(limits))) {
+				throw std::runtime_error(
+					std::format("SetInformationJobObject failed: {}", GetLastError()));
+			}
+		}
+
 		struct RemainingProcess {
 			DWORD Id;
-			std::string Name;
+
+			// Not set when the process could not be identified
+			std::optional<std::string> Name;
 			Opal::System::SmartHandle Handle;
 		};
 
 		/// <summary>
-		/// End whatever the operation left running after its main process exited and
-		/// name it in a warning. Returns false when it could not be ended.
+		/// End whatever the operation left running after its main process exited and keep
+		/// the list for the caller. Returns false when it could not be ended.
 		/// </summary>
 		bool EndRemainingProcesses() {
 			// Must not throw: the caller still has the worker thread to join
 			auto isEnded = true;
 			try {
-				// Names are gone once the processes are
-				auto remaining = std::vector<RemainingProcess>();
-				auto processIds = GetJobProcessIds();
-				for (auto processId : processIds) {
-					auto handle = OpenProcess(
-						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
-					if (handle != NULL) {
-						// Skip a process that has already exited: Windows keeps it in
-						// the job's list for a moment afterwards
-						auto processHandle = Opal::System::SmartHandle(handle);
-						if (WaitForSingleObject(handle, 0) == WAIT_TIMEOUT) {
-							remaining.push_back(
-								RemainingProcess{
-									processId,
-									GetProcessName(handle),
-									std::move(processHandle),
-								});
-						}
-					}
-				}
+				if (!GetJobProcessIds().empty()) {
+					// Nothing can join the job from here on. Every process there is to end is
+					// then in the list before the first one is ended.
+					SetJobLimits(
+						JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS);
 
-				if (!processIds.empty()) {
+					// Names are gone once the processes are
+					auto processIds = GetJobProcessIds();
+					auto remaining = FindRemainingProcesses(processIds);
+
 					// Terminate on every pass: a process that was being created during
 					// the last one can still show up
 					const DWORD GiveUpMilliseconds = 10000;
@@ -536,7 +557,17 @@ namespace Monitor::Windows {
 						if (!TerminateJobObject(m_jobHandle.Get(), KilledExitCode))
 							terminateError = GetLastError();
 
-						if (GetJobProcessIds().empty()) {
+						auto activeProcessIds = GetJobProcessIds();
+						for (auto processId : activeProcessIds) {
+							// Not expected, the job is closed for new processes. It is too
+							// late to identify it, but it must not go missing.
+							if (!Contains(processIds, processId)) {
+								processIds.push_back(processId);
+								remaining.push_back(RemainingProcess{processId, std::nullopt, {}});
+							}
+						}
+
+						if (activeProcessIds.empty()) {
 							isDone = true;
 						} else if (GetTickCount64() - start > GiveUpMilliseconds) {
 							isEnded = false;
@@ -546,27 +577,25 @@ namespace Monitor::Windows {
 						}
 					}
 
-					auto names = std::string();
-					for (auto &process : remaining) {
-						if (!names.empty())
-							names += ", ";
-						names += std::format("{} ({})", process.Name, process.Id);
-					}
-
-					auto count = remaining.size();
 					if (!isEnded) {
 						Log::Warning(
-							"{} process(es) of the operation had not exited when the main "
-							"process ended and could not be ended (error {}): {}",
-							count,
-							terminateError,
-							names);
-					} else if (count > 0) {
-						Log::Warning(
-							"{} process(es) of the operation had not exited when the main "
-							"process ended and were killed: {}",
-							count,
-							names);
+							"Gave up waiting for the remaining processes of an operation to end "
+							"(error {})",
+							terminateError);
+					}
+
+					// The job can be empty a moment before the last process is signaled
+					const DWORD ExitMilliseconds = 1000;
+					auto exitStart = GetTickCount64();
+					for (auto &process : remaining) {
+						auto elapsed = GetTickCount64() - exitStart;
+						auto timeout = elapsed < ExitMilliseconds
+										   ? ExitMilliseconds - static_cast<DWORD>(elapsed)
+										   : 0;
+						if (!HasExitedByItself(process, timeout)) {
+							m_leftBehindProcesses.push_back(
+								LeftBehindProcess{process.Id, std::move(process.Name)});
+						}
 					}
 				}
 			} catch (const std::exception &error) {
@@ -576,6 +605,88 @@ namespace Monitor::Windows {
 			}
 
 			return isEnded;
+		}
+
+		/// <summary>
+		/// Open and name the processes that are still running. A process that has already
+		/// exited is left out: Windows keeps it in the job's list for a moment afterwards.
+		/// </summary>
+		std::vector<RemainingProcess> FindRemainingProcesses(std::vector<DWORD> processIds) {
+			auto result = std::vector<RemainingProcess>();
+			const DWORD GiveUpMilliseconds = 100;
+			auto start = GetTickCount64();
+			while (!processIds.empty()) {
+				auto failed = std::vector<DWORD>();
+				for (auto processId : processIds) {
+					auto handle = OpenProcess(
+						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
+					if (handle != NULL) {
+						auto processHandle = Opal::System::SmartHandle(handle);
+						if (IsInJob(handle) && WaitForSingleObject(handle, 0) != WAIT_OBJECT_0) {
+							result.push_back(
+								RemainingProcess{
+									processId,
+									TryGetProcessName(handle),
+									std::move(processHandle),
+								});
+						}
+					} else if (GetLastError() != ERROR_INVALID_PARAMETER) {
+						// Any other error than that there is no such process
+						failed.push_back(processId);
+					}
+				}
+
+				// A process that cannot be opened may only be on its way out. It is left
+				// behind when it stays in the job.
+				processIds.clear();
+				if (!failed.empty()) {
+					Sleep(1);
+					auto isTimeout = GetTickCount64() - start > GiveUpMilliseconds;
+					auto activeProcessIds = GetJobProcessIds();
+					for (auto processId : failed) {
+						if (Contains(activeProcessIds, processId)) {
+							if (isTimeout)
+								result.push_back(RemainingProcess{processId, std::nullopt, {}});
+							else
+								processIds.push_back(processId);
+						}
+					}
+				}
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// Check that an opened process is the one from the job's list. When that one has
+		/// ended in between, Windows can give its id to a process that has nothing to do
+		/// with the operation. True when it cannot be told.
+		/// </summary>
+		bool IsInJob(HANDLE processHandle) {
+			BOOL isInJob = FALSE;
+			return !IsProcessInJob(processHandle, m_jobHandle.Get(), &isInJob) || isInJob;
+		}
+
+		/// <summary>
+		/// Check if a process ended with an exit code of its own before it was terminated.
+		/// False when it has not ended after the timeout.
+		/// </summary>
+		static bool HasExitedByItself(RemainingProcess &process, DWORD timeoutMilliseconds) {
+			// Nothing is known about a process that could not be opened
+			if (!process.Handle.IsValid())
+				return false;
+
+			DWORD exitCode;
+			if (WaitForSingleObject(process.Handle.Get(), timeoutMilliseconds) != WAIT_OBJECT_0 ||
+				!GetExitCodeProcess(process.Handle.Get(), &exitCode) || exitCode == KilledExitCode)
+				return false;
+
+			Log::Diag("Remaining process {} ended by itself: {:#x}", process.Id, exitCode);
+			return true;
+		}
+
+		static bool Contains(const std::vector<DWORD> &processIds, DWORD processId) {
+			return std::find(processIds.begin(), processIds.end(), processId) != processIds.end();
 		}
 
 		/// <summary>
@@ -622,19 +733,45 @@ namespace Monitor::Windows {
 		}
 
 		/// <summary>
-		/// The executable's file name of a process, for a message
+		/// Get the file name of the executable of a process, in UTF-8 like the names it is
+		/// compared with
 		/// </summary>
-		static std::string GetProcessName(HANDLE processHandle) {
-			auto result = std::string("unknown");
-			auto path = std::string(32768, '\0');
+		static std::optional<std::string> TryGetProcessName(HANDLE processHandle) {
+			auto path = std::wstring(32768, L'\0');
 			auto length = static_cast<DWORD>(path.size());
-			if (QueryFullProcessImageNameA(processHandle, 0, path.data(), &length)) {
-				auto name = std::string_view(path.data(), length);
-				auto separator = name.find_last_of("\\/");
-				if (separator != std::string_view::npos)
-					name = name.substr(separator + 1);
-				result = std::string(name);
-			}
+			if (!QueryFullProcessImageNameW(processHandle, 0, path.data(), &length))
+				return std::nullopt;
+
+			auto name = std::wstring_view(path.data(), length);
+			auto separator = name.find_last_of(L"\\/");
+			if (separator != std::wstring_view::npos)
+				name = name.substr(separator + 1);
+
+			auto nameLength = static_cast<int>(name.size());
+			auto size = WideCharToMultiByte(
+				CP_UTF8,
+				WC_ERR_INVALID_CHARS,
+				name.data(),
+				nameLength,
+				nullptr,
+				0,
+				nullptr,
+				nullptr);
+			if (size <= 0)
+				return std::nullopt;
+
+			auto result = std::string(size, '\0');
+			size = WideCharToMultiByte(
+				CP_UTF8,
+				WC_ERR_INVALID_CHARS,
+				name.data(),
+				nameLength,
+				result.data(),
+				size,
+				nullptr,
+				nullptr);
+			if (size <= 0)
+				return std::nullopt;
 
 			return result;
 		}
@@ -765,6 +902,10 @@ namespace Monitor::Windows {
 				// unrecorded.
 				TerminateProcess(m_processHandle.Get(), 1);
 			}
+
+			// A process that is still starting waits for a pipe and ends with an error when
+			// there is none. It would then look like it had ended by itself.
+			m_canClosePipes.wait(false);
 
 			// Cleanup
 			CleanupConnections();

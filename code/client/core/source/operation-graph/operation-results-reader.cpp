@@ -7,6 +7,9 @@ module;
 #include <array>
 #include <chrono>
 #include <cstring>
+#include <optional>
+#include <set>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -28,7 +31,7 @@ namespace Soup::Core {
 	export class OperationResultsReader {
 	private:
 		// Binary Operation Results file format
-		static constexpr uint32_t FileVersion = 3;
+		static constexpr uint32_t FileVersion = 5;
 
 		// The time duration that represents how we store the values in the file
 		// using 64 bit integer with resolution of 100 nanoseconds Note: Unix
@@ -155,12 +158,23 @@ namespace Soup::Core {
 				observedValues = ValueTableReader::ReadValueTable(data, size, offset);
 			}
 
+			// Read the optional names of the processes that were left running
+			std::optional<std::set<std::string>> leftBehindProcesses = std::nullopt;
+			auto hasLeftBehindProcesses = ReadBoolean(data, size, offset);
+			if (hasLeftBehindProcesses) {
+				leftBehindProcesses.emplace();
+				auto processCount = ReadUInt32(data, size, offset);
+				for (auto i = 0u; i < processCount; i++)
+					leftBehindProcesses->insert(ReadString(data, size, offset));
+			}
+
 			auto result = OperationResult(
 				wasSuccessfulRun,
 				evaluateTimeFile,
 				std::move(observedInput),
 				std::move(observedOutput),
-				std::move(observedValues));
+				std::move(observedValues),
+				std::move(leftBehindProcesses));
 
 			results.AddOrUpdateOperationResult(operationId, std::move(result));
 		}

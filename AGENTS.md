@@ -36,6 +36,8 @@ dotnet test -c Debug code/generate-sharp/generate-sharp.sln                   # 
 
 - **C++ unit tests** are built by `soup build` as a `TestHarness` binary next to the package output. After building `code/client/cli/`, run `out/cpp/local/soup-core/*/*/bin/tests/TestHarness` (211 tests). `soup` has no `test` command.
 - **Process monitor tests** run a test program under the monitor: `./scripts/linux/test-monitor Debug`, or `scripts\windows\test-monitor.cmd Debug` on Windows (see `docs/monitor-tests.md`). Run them after a change under `code/monitor/host/`.
+- **Left behind tests** build a package whose extension leaves a process running with the `soup` of this repo: `python3 scripts/test-left-behind.py Debug`, after building `code/client/cli/` (on Windows also after `test-monitor`).
+- **Generate host tests** run small Wren scripts in the hosts of `soup-generate` and `soup-generate-test`: `./scripts/linux/test-generate-host Debug`, or `scripts\windows\test-generate-host.cmd Debug` on Windows. Run them after a change to the `soup` module in either host.
 - `.github/workflows/main.yml` is the source of truth for what must pass: CLI, `generate-test`, `client/native`, `tools/print`, `generate-sharp/migrate`, the dotnet solution, and every sample except Windows-only ones.
 - Use the `soup-build-test` skill to run any of these by area.
 - Build output goes to `/out/` (gitignored); package cache is `~/.soup/`.
@@ -44,6 +46,7 @@ dotnet test -c Debug code/generate-sharp/generate-sharp.sln                   # 
 
 - **`module file ... built from a different branch than the compiler`**: the devcontainer installs clang from the nightly apt.llvm.org snapshot, so a package upgrade replaces the compiler in place and clang then rejects every `.pcm` an older build wrote. Soup does not rebuild them: the upgraded compiler has the timestamp of its package, which is older than the last build, and Soup only rebuilds for an input that is newer (issue #430). Rebuild with `-force` (`soup build <path> -flavor Debug -force`, ~8 min for the CLI). This also rebuilds cached packages in `~/.soup/out`.
 - **`Missing SDK Nuget`**: `swhere` only registers the Nuget SDK when `~/.nuget/packages` exists. Run `dotnet restore code/generate-sharp/generate-sharp.sln && swhere` once in a new container.
+- An operation that leaves a process running that its build extension did not approve fails the build. `-warnLeftBehind` on `soup build`, `run` and `release` only warns, until the extensions have their approvals.
 - `File ... observed as both input and output` warnings during builds are pre-existing noise.
 - Windows-only samples (`windows-application`, `directx`) cannot build on Linux.
 

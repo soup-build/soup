@@ -7,6 +7,7 @@ module;
 #include <chrono>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -36,13 +37,19 @@ namespace Soup::Core {
 		// Note: Used for preprocessor results
 		std::optional<ValueTable> ObservedValues;
 
+		// The executable names of the processes the operation left running, approved or not.
+		// The name is empty for a process that could not be identified. Not set when the
+		// operation ran without the monitor and nothing is known about them.
+		std::optional<std::set<std::string>> LeftBehindProcesses;
+
 	public:
 		OperationResult()
 			: WasSuccessfulRun(false),
 			  EvaluateTime(std::chrono::time_point<std::chrono::file_clock>::min()),
 			  ObservedInput(),
 			  ObservedOutput(),
-			  ObservedValues(std::nullopt) {
+			  ObservedValues(std::nullopt),
+			  LeftBehindProcesses(std::nullopt) {
 		}
 
 		OperationResult(
@@ -50,18 +57,21 @@ namespace Soup::Core {
 			std::chrono::time_point<std::chrono::file_clock> evaluateTime,
 			std::vector<FileId> &&observedInput,
 			std::vector<FileId> &&observedOutput,
-			std::optional<ValueTable> &&observedValues)
+			std::optional<ValueTable> &&observedValues,
+			std::optional<std::set<std::string>> leftBehindProcesses = std::set<std::string>())
 			: WasSuccessfulRun(wasSuccessfulRun),
 			  EvaluateTime(evaluateTime),
 			  ObservedInput(std::move(observedInput)),
 			  ObservedOutput(std::move(observedOutput)),
-			  ObservedValues(std::move(observedValues)) {
+			  ObservedValues(std::move(observedValues)),
+			  LeftBehindProcesses(std::move(leftBehindProcesses)) {
 		}
 
 		bool operator==(const OperationResult &rhs) const {
 			return WasSuccessfulRun == rhs.WasSuccessfulRun && EvaluateTime == rhs.EvaluateTime &&
 				   ObservedInput == rhs.ObservedInput && ObservedOutput == rhs.ObservedOutput &&
-				   ObservedValues == rhs.ObservedValues;
+				   ObservedValues == rhs.ObservedValues &&
+				   LeftBehindProcesses == rhs.LeftBehindProcesses;
 		}
 	};
 }

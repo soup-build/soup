@@ -54,6 +54,7 @@ namespace Soup::Client {
 				options->SkipEvaluate = IsFlagSet("skipEvaluate", unusedArgs);
 				options->DisableMonitor = IsFlagSet("disableMonitor", unusedArgs);
 				options->PartialMonitor = IsFlagSet("partialMonitor", unusedArgs);
+				options->WarnLeftBehind = IsFlagSet("warnLeftBehind", unusedArgs);
 				options->Force = IsFlagSet("force", unusedArgs);
 
 				auto flavorValue = std::string();
@@ -136,6 +137,7 @@ namespace Soup::Client {
 				}
 
 				options->Verbosity = CheckVerbosity(unusedArgs);
+				options->WarnLeftBehind = IsFlagSet("warnLeftBehind", unusedArgs);
 
 				auto ownerValue = std::string();
 				if (TryGetValueArgument("owner", unusedArgs, ownerValue)) {
@@ -186,6 +188,7 @@ namespace Soup::Client {
 				}
 
 				options->Verbosity = CheckVerbosity(unusedArgs);
+				options->WarnLeftBehind = IsFlagSet("warnLeftBehind", unusedArgs);
 
 				auto flavorValue = std::string();
 				if (TryGetValueArgument("flavor", unusedArgs, flavorValue)) {

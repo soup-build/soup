@@ -22,6 +22,7 @@ module;
 #include <csignal>
 #include <cstring>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <sys/ptrace.h>
 #include <sys/reg.h>
@@ -80,6 +81,7 @@ using namespace Opal;
 #include "scoped-monitor-process-manager-register.h"
 
 #if defined(_WIN32)
+#include "windows/hidden-console.h"
 #include "windows/windows-monitor-process-manager.h"
 #include "windows/windows-system-logger-monitor.h"
 #include "windows/windows-system-monitor-fork.h"
