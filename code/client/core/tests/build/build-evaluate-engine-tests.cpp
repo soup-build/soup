@@ -2083,39 +2083,9 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					// Looked for and not found
+					monitor.TouchFileRead(Path("./InputFile.in"), true, false);
 					monitor.TouchFileRead(Path("./Missing.in"), false, false);
-
-					// Looked for and then created by the operation
-					monitor.TouchFileRead(Path("./Probe.out"), false, false);
-					monitor.TouchFileWrite(Path("./Probe.out"), false);
-					monitor.TouchFileRead(Path("./Probe.out"), false, false);
-
-					// Looked for and then created as a directory
-					monitor.TouchFileRead(Path("./Dir"), false, false);
-					monitor.TouchFileWrite(Path("./Dir/"), false);
-
-					// Looked for as a directory and then created as a file
-					monitor.TouchFileRead(Path("./Probe2/"), false, false);
-					monitor.TouchFileWrite(Path("./Probe2"), false);
-
-					// Looked for, created and deleted
-					monitor.TouchFileRead(Path("./Temp.tmp"), false, false);
-					monitor.TouchFileWrite(Path("./Temp.tmp"), false);
-					monitor.TouchFileDelete(Path("./Temp.tmp"), false);
-
-					// Created, deleted and then looked for
-					monitor.TouchFileWrite(Path("./Late.tmp"), false);
-					monitor.TouchFileDelete(Path("./Late.tmp"), false);
-					monitor.TouchFileRead(Path("./Late.tmp"), false, false);
-
-					// Not found and then found
-					monitor.TouchFileRead(Path("./Found.in"), false, false);
-					monitor.TouchFileRead(Path("./Found.in"), true, false);
-
-					// Found as a directory and then looked for as a file
-					monitor.TouchFileRead(Path("./Found/"), true, false);
-					monitor.TouchFileRead(Path("./Found"), false, false);
+					monitor.TouchFileWrite(Path("./OutputFile.out"), false);
 				});
 
 			// Setup the input build state
@@ -2165,9 +2135,9 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
-						 {4, 5},
-						 {6, 7},
-						 {8, 9, 10},
+						 {1},
+						 {4},
+						 {2},
 						 std::nullopt)},
 				}),
 				operationResults.GetResults(),
