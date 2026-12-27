@@ -353,6 +353,36 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
+		// One thread has taken the signal while another one still runs. Which of the two the
+		// monitor sees first depends on timing, so repeat.
+		// [[Fact]]
+		void ChildWithBusyThreadKilled_IsNotReported() {
+			for (int i = 0; i < 50; i++) {
+				auto result =
+					m_context.Run({"kill-child", "wait-busy-thread", std::to_string(SIGTERM)});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+			}
+
+			Platform::VerifyNothingAttached();
+		}
+
+		// The C library blocks every signal while it starts a thread. The signal ends the
+		// process a moment later. With real threads it takes many runs to hit that moment.
+		// [[Fact]]
+		void ChildStartingThreadsKilled_IsNotReported() {
+			for (int i = 0; i < 105; i++) {
+				auto mode = i < 5 ? "wait-all-blocked-briefly" : "wait-starting-threads";
+				auto result = m_context.Run({"kill-child", mode, std::to_string(SIGTERM)});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+			}
+
+			Platform::VerifyNothingAttached();
+		}
+
 		// The main thread blocks the signal, but another thread is about to take it.
 		// [[Fact]]
 		void ChildKilledThroughAnotherThread_IsNotReported() {
@@ -403,7 +433,8 @@ namespace Monitor::Tests {
 			for (auto mode : {"wait-sigterm-ignored",
 							  "wait-sigterm-caught",
 							  "wait-sigterm-blocked",
-							  "wait-sigterm-blocked-ends"}) {
+							  "wait-sigterm-blocked-ends",
+							  "wait-all-blocked"}) {
 				for (int i = 0; i < 5; i++) {
 					auto result = m_context.Run({"kill-child", mode, std::to_string(SIGTERM)});
 
@@ -488,6 +519,12 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "ChildrenKilledByTheOperation_AreNotReported", [&]() {
 			testClass->ChildrenKilledByTheOperation_AreNotReported();
+		});
+		state += RunMonitorTest(className, "ChildWithBusyThreadKilled_IsNotReported", [&]() {
+			testClass->ChildWithBusyThreadKilled_IsNotReported();
+		});
+		state += RunMonitorTest(className, "ChildStartingThreadsKilled_IsNotReported", [&]() {
+			testClass->ChildStartingThreadsKilled_IsNotReported();
 		});
 		state += RunMonitorTest(className, "ChildKilledThroughAnotherThread_IsNotReported", [&]() {
 			testClass->ChildKilledThroughAnotherThread_IsNotReported();

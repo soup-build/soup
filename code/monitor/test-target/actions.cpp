@@ -21,6 +21,7 @@ module;
 #if defined(__linux__)
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
@@ -461,6 +462,80 @@ namespace Monitor::TestTarget {
 		for (int i = 0; i < 2; i++)
 			WaitForever();
 		return 0;
+	}
+
+	void *WaitInThread(void *) {
+		WaitForever();
+		return nullptr;
+	}
+
+	/// <summary>
+	/// Stay around with threads that may not have run yet when the signal comes
+	/// </summary>
+	export int WaitWithStartingThreads() {
+		close(STDIN_FILENO);
+		for (int i = 0; i < 7; i++) {
+			pthread_t thread;
+			if (pthread_create(&thread, nullptr, WaitInThread, nullptr) != 0)
+				return Fail("pthread_create failed");
+		}
+		return WaitForever();
+	}
+
+	/// <summary>
+	/// Block every signal the way the C library does while it starts a thread, which the
+	/// function of the library does not allow. For the time in milliseconds, or for good.
+	/// </summary>
+	export int WaitWithAllSignalsBlocked(int milliseconds) {
+		auto all = ~0ull;
+		auto former = 0ull;
+		if (syscall(SYS_rt_sigprocmask, SIG_BLOCK, &all, &former, sizeof(all)) != 0)
+			return Fail("rt_sigprocmask failed");
+		close(STDIN_FILENO);
+		if (milliseconds > 0) {
+			usleep(milliseconds * 1000);
+			syscall(SYS_rt_sigprocmask, SIG_SETMASK, &former, nullptr, sizeof(former));
+		}
+		return WaitForever();
+	}
+
+	void *StayBusy(void *started) {
+		pthread_barrier_wait((pthread_barrier_t *)started);
+		auto end = std::chrono::steady_clock::now() + std::chrono::seconds(WaitForeverSeconds);
+		while (std::chrono::steady_clock::now() < end) {
+		}
+		return nullptr;
+	}
+
+	/// <summary>
+	/// Stay around with a second thread that is busy, both on one processor. The main thread
+	/// takes a signal, but it then has to wait for the other one before it can act on it.
+	/// </summary>
+	export int WaitWithBusyThread() {
+		cpu_set_t processors;
+		if (sched_getaffinity(0, sizeof(processors), &processors) != 0)
+			return Fail("sched_getaffinity failed");
+
+		// Another one each time, the monitor can be on any of them and that hides the race
+		auto skip = getpid() % CPU_COUNT(&processors);
+		auto processor = 0;
+		while (!CPU_ISSET(processor, &processors) || skip-- > 0)
+			processor++;
+		CPU_ZERO(&processors);
+		CPU_SET(processor, &processors);
+		if (sched_setaffinity(0, sizeof(processors), &processors) != 0)
+			return Fail("sched_setaffinity failed");
+
+		static pthread_barrier_t started;
+		pthread_barrier_init(&started, nullptr, 2);
+		pthread_t thread;
+		if (pthread_create(&thread, nullptr, StayBusy, &started) != 0)
+			return Fail("pthread_create failed");
+
+		// The signal has to find the main thread asleep
+		pthread_barrier_wait(&started);
+		close(STDIN_FILENO);
+		return WaitForever();
 	}
 
 	/// <summary>

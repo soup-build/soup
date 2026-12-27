@@ -81,6 +81,14 @@ int main(int argc, char **argv) {
 		return WaitNonDumpable();
 	if (mode == "leave-behind-without-main-thread")
 		return LeaveBehindWhenReady("wait-without-main-thread");
+	if (mode == "wait-starting-threads")
+		return WaitWithStartingThreads();
+	if (mode == "wait-all-blocked")
+		return WaitWithAllSignalsBlocked(0);
+	if (mode == "wait-all-blocked-briefly")
+		return WaitWithAllSignalsBlocked(50);
+	if (mode == "wait-busy-thread")
+		return WaitWithBusyThread();
 	if (mode == "wait-without-main-thread")
 		return WaitWithoutMainThread();
 	if (mode == "leave-behind-fork")
