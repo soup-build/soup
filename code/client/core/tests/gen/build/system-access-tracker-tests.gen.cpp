@@ -59,47 +59,9 @@ export TestState RunSystemAccessTrackerTests() {
 	state += Soup::Test::RunTest(className, "TouchFileDelete_OtherFile_IsKept", [&testClass]() {
 		testClass->TouchFileDelete_OtherFile_IsKept();
 	});
-	state += Soup::Test::RunTest(
-		className, "TouchFileDelete_OutputDirectoryInBothForms_IsRemoved", [&testClass]() {
-			testClass->TouchFileDelete_OutputDirectoryInBothForms_IsRemoved();
-		});
-	state += Soup::Test::RunTest(
-		className, "TouchFileWrite_DeletedInBothFormsThenWritten_IsOutputFile", [&testClass]() {
-			testClass->TouchFileWrite_DeletedInBothFormsThenWritten_IsOutputFile();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"TouchFileRead_ExistsWithAndWithoutSeparator_IsInputInBothForms",
-		[&testClass]() {
-			testClass->TouchFileRead_ExistsWithAndWithoutSeparator_IsInputInBothForms();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"TouchFileRead_ExistsWithoutAndWithSeparator_IsInputInBothForms",
-		[&testClass]() {
-			testClass->TouchFileRead_ExistsWithoutAndWithSeparator_IsInputInBothForms();
-		});
 	state += Soup::Test::RunTest(className, "TouchFileRead_ExistsTwice_IsOneInput", [&testClass]() {
 		testClass->TouchFileRead_ExistsTwice_IsOneInput();
 	});
-	state += Soup::Test::RunTest(
-		className, "TouchFileWrite_WithAndWithoutSeparator_IsOutputInBothForms", [&testClass]() {
-			testClass->TouchFileWrite_WithAndWithoutSeparator_IsOutputInBothForms();
-		});
-	state += Soup::Test::RunTest(
-		className, "TouchFileWrite_WithoutAndWithSeparator_IsOutputInBothForms", [&testClass]() {
-			testClass->TouchFileWrite_WithoutAndWithSeparator_IsOutputInBothForms();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"TouchFileWrite_ReadWithoutThenWrittenWithSeparator_KeepsBothForms",
-		[&testClass]() {
-			testClass->TouchFileWrite_ReadWithoutThenWrittenWithSeparator_KeepsBothForms();
-		});
-	state += Soup::Test::RunTest(
-		className, "TouchFileDelete_InputDirectoryInBothForms_IsRemoved", [&testClass]() {
-			testClass->TouchFileDelete_InputDirectoryInBothForms_IsRemoved();
-		});
 	state += Soup::Test::RunTest(
 		className, "TouchFileDelete_OutputDirectoryWithoutSeparator_IsRemoved", [&testClass]() {
 			testClass->TouchFileDelete_OutputDirectoryWithoutSeparator_IsRemoved();
@@ -133,5 +95,33 @@ export TestState RunSystemAccessTrackerTests() {
 	state += Soup::Test::RunTest(
 		className, "SearchPath_IsWarning", [&testClass]() { testClass->SearchPath_IsWarning(); });
 
+	state += Soup::Test::RunTest(
+		className, "TouchDirectoryOpen_IsInputAndOpenedDirectory", [&testClass]() {
+			testClass->TouchDirectoryOpen_IsInputAndOpenedDirectory();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchFileRead_ExistsDirectory_IsNotOpenedDirectory", [&testClass]() {
+			testClass->TouchFileRead_ExistsDirectory_IsNotOpenedDirectory();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryOpen_AlsoRead_IsOneInput", [&testClass]() {
+			testClass->TouchDirectoryOpen_AlsoRead_IsOneInput();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryOpen_Blocked_IsNotRecorded", [&testClass]() {
+			testClass->TouchDirectoryOpen_Blocked_IsNotRecorded();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchFileDelete_OpenedDirectory_IsRemoved", [&testClass]() {
+			testClass->TouchFileDelete_OpenedDirectory_IsRemoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchFileDelete_OpenedDirectoryAsFile_IsRemoved", [&testClass]() {
+			testClass->TouchFileDelete_OpenedDirectoryAsFile_IsRemoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "VerifyResult_DeleteOnCloseOpenedDirectory_IsRemoved", [&testClass]() {
+			testClass->VerifyResult_DeleteOnCloseOpenedDirectory_IsRemoved();
+		});
 	return state;
 }

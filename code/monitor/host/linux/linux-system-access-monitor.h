@@ -80,63 +80,33 @@ namespace Monitor::Linux {
 				TouchDirectoryWrite(path, wasBlocked);
 		}
 
-		void OnOpen(std::string_view path, int32_t oflag, int32_t result) override final {
-			bool isWriteOnly = (oflag & O_ACCMODE) == O_WRONLY;
-			bool isReadWrite = (oflag & O_ACCMODE) == O_RDWR;
-			bool isReadOnly = (oflag & O_ACCMODE) == O_RDONLY;
-			bool wasBlocked = false;
-			bool exists = result != -1;
-
-			// TODO: Warn about RW
-
-			// Treat a RW that does not exist as a read only for now
-			if (exists && (isWriteOnly || isReadWrite)) {
-				TouchFileWrite(path, wasBlocked);
-			}
-
-			if (isReadWrite || isReadOnly) {
-				TouchFileRead(path, exists, wasBlocked);
-			}
+		void OnOpen(
+			std::string_view path,
+			int32_t oflag,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			TouchOpen(path, oflag, result, error, target);
 		}
 
-		void OnOpenAt(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			bool isWriteOnly = (flags & O_ACCMODE) == O_WRONLY;
-			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
-			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
-			bool wasBlocked = false;
-			bool exists = result != -1;
-
-			// TODO: Warn about RW
-
-			// Treat a RW that does not exist as a read only for now
-			if (exists && (isWriteOnly || isReadWrite)) {
-				TouchFileWrite(pathname, wasBlocked);
-			}
-
-			if (isReadWrite || isReadOnly) {
-				TouchFileRead(pathname, exists, wasBlocked);
-			}
+		void OnOpenAt(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			TouchOpen(pathname, flags, result, error, target);
 		}
 
-		void OnOpenAt2(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			bool isWriteOnly = (flags & O_ACCMODE) == O_WRONLY;
-			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
-			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
-			bool wasBlocked = false;
-			bool exists = result != -1;
-
-			// TODO: Warn about RW
-
-			// Treat a RW that does not exist as a read only for now
-			if (exists && (isWriteOnly || isReadWrite)) {
-				TouchFileWrite(pathname, wasBlocked);
-			}
-
-			if (isReadWrite || isReadOnly) {
-				TouchFileRead(pathname, exists, wasBlocked);
-			}
+		void OnOpenAt2(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			TouchOpen(pathname, flags, result, error, target);
 		}
 
 		void OnRemove(std::string_view pathname, int32_t result) override final {
@@ -146,12 +116,12 @@ namespace Monitor::Linux {
 		}
 
 		void OnRename(
-			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
-			bool wasBlocked = false;
-			if (result != -1) {
-				TouchFileDelete(oldpath, wasBlocked);
-				TouchFileWrite(newpath, wasBlocked);
-			}
+			std::string_view oldpath,
+			std::string_view newpath,
+			int32_t result,
+			PathQueryTarget target) override final {
+			if (result != -1)
+				TouchRename(oldpath, newpath, target);
 		}
 
 		void OnRenameAt(
@@ -159,12 +129,10 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) override final {
-			bool wasBlocked = false;
-			if (result != -1) {
-				TouchFileDelete(oldpath, wasBlocked);
-				TouchFileWrite(newpath, wasBlocked);
-			}
+			int32_t result,
+			PathQueryTarget target) override final {
+			if (result != -1)
+				TouchRename(oldpath, newpath, target);
 		}
 
 		void OnRenameAt2(
@@ -172,18 +140,16 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) override final {
-			bool wasBlocked = false;
-			if (result != -1) {
-				TouchFileDelete(oldpath, wasBlocked);
-				TouchFileWrite(newpath, wasBlocked);
-			}
+			int32_t result,
+			PathQueryTarget target) override final {
+			if (result != -1)
+				TouchRename(oldpath, newpath, target);
 		}
 
 		void OnRmdir(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchFileDelete(pathname, wasBlocked);
+				TouchDirectoryDelete(pathname, wasBlocked);
 		}
 
 		void OnStat(
@@ -256,14 +222,78 @@ namespace Monitor::Linux {
 		void TouchFileRead(std::string_view fileName, bool exists, bool wasBlocked) {
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
-				auto path = Path::Parse(fileName);
 				if (exists) {
+					auto path = ToFilePath(fileName);
 					auto key = GetKey(path);
 					_queried.erase(key);
 					_opened.insert(std::move(key));
+					_monitor->TouchFileRead(std::move(path), true, wasBlocked);
+				} else {
+					// Nothing is there to be a file or a directory, keep what was asked for
+					_monitor->TouchFileRead(Path::Parse(fileName), false, wasBlocked);
 				}
+			}
+		}
 
-				_monitor->TouchFileRead(std::move(path), exists, wasBlocked);
+		/// <summary>
+		/// Record what an open call did
+		/// </summary>
+		void TouchOpen(
+			std::string_view fileName,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) {
+			bool isWriteOnly = (flags & O_ACCMODE) == O_WRONLY;
+			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
+			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
+			bool isUnnamed = (flags & O_TMPFILE) == O_TMPFILE;
+			bool wasBlocked = false;
+
+			if (result == -1) {
+				// Other failures (permissions, a file that is in the way) say nothing
+				// about existence
+				if ((isReadWrite || isReadOnly) && (error == ENOENT || error == ENOTDIR))
+					TouchFileRead(fileName, false, wasBlocked);
+			} else if (isUnnamed) {
+				// The path is the directory of a file that never gets a name
+			} else if (target == PathQueryTarget::Directory) {
+				TouchDirectoryOpen(fileName, wasBlocked);
+			} else {
+				// TODO: Warn about RW
+				if (isWriteOnly || isReadWrite)
+					TouchFileWrite(fileName, wasBlocked);
+
+				if (isReadWrite || isReadOnly)
+					TouchFileRead(fileName, true, wasBlocked);
+			}
+		}
+
+		/// <summary>
+		/// The entries of an opened directory are an input, not only that it exists
+		/// </summary>
+		void TouchDirectoryOpen(std::string_view directory, bool wasBlocked) {
+			if (!IsSpecialFile(directory)) {
+				auto path = ToDirectoryPath(directory);
+				auto key = GetKey(path);
+				_queried.erase(key);
+				_opened.insert(std::move(key));
+				_monitor->TouchDirectoryOpen(std::move(path), wasBlocked);
+			}
+		}
+
+		/// <summary>
+		/// The old name is gone and the new name is an output
+		/// </summary>
+		void TouchRename(
+			std::string_view oldpath, std::string_view newpath, PathQueryTarget target) {
+			bool wasBlocked = false;
+			if (target == PathQueryTarget::Directory) {
+				TouchDirectoryDelete(oldpath, wasBlocked);
+				TouchDirectoryWrite(newpath, wasBlocked);
+			} else {
+				TouchFileDelete(oldpath, wasBlocked);
+				TouchFileWrite(newpath, wasBlocked);
 			}
 		}
 
@@ -289,15 +319,11 @@ namespace Monitor::Linux {
 						// Inputs are checked through the link, where there is nothing
 						_monitor->TouchFileRead(Path::Parse(name), false, wasBlocked);
 					} else {
-						// A trailing separator records that only the existence of the
-						// directory matters, not its entries
-						auto recorded = name;
-						if (target == PathQueryTarget::Directory && recorded != "/")
-							recorded += "/";
-
-						_monitor->TouchFileRead(Path::Parse(recorded), true, wasBlocked);
+						auto recorded = target == PathQueryTarget::Directory ? ToDirectoryPath(name)
+																			 : ToFilePath(name);
 						if (!_opened.contains(key))
-							_queried.insert_or_assign(std::move(key), std::move(recorded));
+							_queried.insert_or_assign(std::move(key), recorded.ToString());
+						_monitor->TouchFileRead(std::move(recorded), true, wasBlocked);
 					}
 				}
 			}
@@ -329,7 +355,7 @@ namespace Monitor::Linux {
 		void TouchFileWrite(std::string_view fileName, bool wasBlocked) {
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
-				auto path = Path::Parse(fileName);
+				auto path = ToFilePath(fileName);
 				auto key = GetKey(path);
 				ForgetQuery(key);
 				_written.insert(std::move(key));
@@ -351,13 +377,11 @@ namespace Monitor::Linux {
 
 		void TouchDirectoryWrite(std::string_view directory, bool wasBlocked) {
 			if (!IsSpecialFile(directory)) {
-				auto trimmed = std::string(TrimTrailingSeparator(directory));
-				auto key = GetKey(Path::Parse(trimmed));
+				auto path = ToDirectoryPath(directory);
+				auto key = GetKey(path);
 				ForgetQuery(key);
 				_written.insert(std::move(key));
-				if (trimmed != "/")
-					trimmed += "/";
-				_monitor->TouchFileWrite(Path::Parse(trimmed), wasBlocked);
+				_monitor->TouchFileWrite(std::move(path), wasBlocked);
 			}
 		}
 
@@ -366,15 +390,23 @@ namespace Monitor::Linux {
 		}
 
 		void TouchFileDelete(std::string_view fileName, bool wasBlocked) {
-			auto trimmed = std::string(TrimTrailingSeparator(fileName));
-			auto path = Path::Parse(trimmed);
+			TouchDelete(ToFilePath(fileName), wasBlocked);
+		}
+
+		void TouchDirectoryDelete(std::string_view directory, bool wasBlocked) {
+			TouchDelete(ToDirectoryPath(directory), wasBlocked);
+		}
+
+		/// <summary>
+		/// Whatever was recorded under the name is gone, a link to a directory is
+		/// recorded as a directory and removed as a file
+		/// </summary>
+		void TouchDelete(Path path, bool wasBlocked) {
 			auto key = GetKey(path);
 			_written.erase(key);
 			_opened.erase(key);
 			_queried.erase(key);
 			_monitor->TouchFileDelete(std::move(path), wasBlocked);
-			if (trimmed != "/")
-				_monitor->TouchFileDelete(Path::Parse(trimmed + "/"), wasBlocked);
 		}
 
 		void TouchFileDeleteOnClose(std::wstring_view fileName) {
@@ -400,6 +432,23 @@ namespace Monitor::Linux {
 		/// </summary>
 		static std::string GetKey(const Path &path) {
 			return std::string(TrimTrailingSeparator(path.ToString()));
+		}
+
+		/// <summary>
+		/// A file is reported without trailing separator
+		/// </summary>
+		static Path ToFilePath(std::string_view fileName) {
+			return Path::Parse(TrimTrailingSeparator(fileName));
+		}
+
+		/// <summary>
+		/// A directory is reported with a trailing separator
+		/// </summary>
+		static Path ToDirectoryPath(std::string_view directory) {
+			auto value = std::string(TrimTrailingSeparator(directory));
+			if (value != "/")
+				value += "/";
+			return Path::Parse(value);
 		}
 
 		/// <summary>

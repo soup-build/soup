@@ -101,5 +101,22 @@ export TestState RunBuildEvaluateEngineTests() {
 			testClass->Evaluate_TwoOperations_OneThread_OperationGraphUnchanged();
 		});
 
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_ObservedOpenedDirectory", [&testClass]() {
+			testClass->Execute_OneOperation_ObservedOpenedDirectory();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_OneOperation_Incremental_OpenedDirectory_NotAltered_UpToDate",
+		[&testClass]() {
+			testClass->Evaluate_OneOperation_Incremental_OpenedDirectory_NotAltered_UpToDate();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_OneOperation_Incremental_OpenedDirectory_Altered_OutOfDate",
+		[&testClass]() {
+			testClass->Evaluate_OneOperation_Incremental_OpenedDirectory_Altered_OutOfDate();
+		});
+
 	return state;
 }

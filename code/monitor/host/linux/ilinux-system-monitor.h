@@ -2,8 +2,8 @@
 
 namespace Monitor::Linux {
 	/// <summary>
-	/// What a stat, access or readlink call found. A directory is recorded as
-	/// existing, a file by its write time and a dangling link as missing.
+	/// What a call found at a path. A directory is recorded with a trailing separator,
+	/// a file without one and a dangling link as missing.
 	/// </summary>
 	enum class PathQueryTarget {
 		File,
@@ -30,26 +30,46 @@ namespace Monitor::Linux {
 		virtual void OnMkdir(std::string_view path, uint32_t mode, int32_t result) = 0;
 		virtual void OnMkdirAt(
 			int32_t dirfd, std::string_view path, uint32_t mode, int32_t result) = 0;
-		virtual void OnOpen(std::string_view path, int32_t oflag, int32_t result) = 0;
+		virtual void OnOpen(
+			std::string_view path,
+			int32_t oflag,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) = 0;
 		virtual void OnOpenAt(
-			int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result) = 0;
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) = 0;
 		virtual void OnOpenAt2(
-			int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result) = 0;
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) = 0;
 		virtual void OnRemove(std::string_view pathname, int32_t result) = 0;
 		virtual void OnRename(
-			std::string_view oldpath, std::string_view newpath, int32_t result) = 0;
+			std::string_view oldpath,
+			std::string_view newpath,
+			int32_t result,
+			PathQueryTarget target) = 0;
 		virtual void OnRenameAt(
 			int32_t oldfd,
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) = 0;
+			int32_t result,
+			PathQueryTarget target) = 0;
 		virtual void OnRenameAt2(
 			int32_t oldfd,
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) = 0;
+			int32_t result,
+			PathQueryTarget target) = 0;
 		virtual void OnRmdir(std::string_view pathname, int32_t result) = 0;
 		virtual void OnSymlink(std::string_view linkpath, int32_t result) = 0;
 

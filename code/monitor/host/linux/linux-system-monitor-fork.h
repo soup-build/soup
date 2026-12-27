@@ -68,21 +68,36 @@ namespace Monitor::Linux {
 			_monitor2->OnMkdirAt(dirfd, path, mode, result);
 		}
 
-		void OnOpen(std::string_view path, int32_t oflag, int32_t result) override final {
-			_monitor1->OnOpen(path, oflag, result);
-			_monitor2->OnOpen(path, oflag, result);
+		void OnOpen(
+			std::string_view path,
+			int32_t oflag,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			_monitor1->OnOpen(path, oflag, result, error, target);
+			_monitor2->OnOpen(path, oflag, result, error, target);
 		}
 
-		void OnOpenAt(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			_monitor1->OnOpenAt(dirfd, pathname, flags, result);
-			_monitor2->OnOpenAt(dirfd, pathname, flags, result);
+		void OnOpenAt(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			_monitor1->OnOpenAt(dirfd, pathname, flags, result, error, target);
+			_monitor2->OnOpenAt(dirfd, pathname, flags, result, error, target);
 		}
 
-		void OnOpenAt2(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			_monitor1->OnOpenAt2(dirfd, pathname, flags, result);
-			_monitor2->OnOpenAt2(dirfd, pathname, flags, result);
+		void OnOpenAt2(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
+			_monitor1->OnOpenAt2(dirfd, pathname, flags, result, error, target);
+			_monitor2->OnOpenAt2(dirfd, pathname, flags, result, error, target);
 		}
 
 		void OnRemove(std::string_view pathname, int32_t result) override final {
@@ -91,9 +106,12 @@ namespace Monitor::Linux {
 		}
 
 		void OnRename(
-			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
-			_monitor1->OnRename(oldpath, newpath, result);
-			_monitor2->OnRename(oldpath, newpath, result);
+			std::string_view oldpath,
+			std::string_view newpath,
+			int32_t result,
+			PathQueryTarget target) override final {
+			_monitor1->OnRename(oldpath, newpath, result, target);
+			_monitor2->OnRename(oldpath, newpath, result, target);
 		}
 
 		void OnRenameAt(
@@ -101,9 +119,10 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) override final {
-			_monitor1->OnRenameAt(oldfd, oldpath, newfd, newpath, result);
-			_monitor2->OnRenameAt(oldfd, oldpath, newfd, newpath, result);
+			int32_t result,
+			PathQueryTarget target) override final {
+			_monitor1->OnRenameAt(oldfd, oldpath, newfd, newpath, result, target);
+			_monitor2->OnRenameAt(oldfd, oldpath, newfd, newpath, result, target);
 		}
 
 		void OnRenameAt2(
@@ -111,9 +130,10 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) override final {
-			_monitor1->OnRenameAt2(oldfd, oldpath, newfd, newpath, result);
-			_monitor2->OnRenameAt2(oldfd, oldpath, newfd, newpath, result);
+			int32_t result,
+			PathQueryTarget target) override final {
+			_monitor1->OnRenameAt2(oldfd, oldpath, newfd, newpath, result, target);
+			_monitor2->OnRenameAt2(oldfd, oldpath, newfd, newpath, result, target);
 		}
 
 		void OnRmdir(std::string_view pathname, int32_t result) override final {

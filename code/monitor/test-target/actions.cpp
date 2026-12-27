@@ -16,6 +16,7 @@ module;
 
 #if defined(__linux__)
 #include <fcntl.h>
+#include <linux/openat2.h>
 #include <pthread.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
@@ -162,6 +163,32 @@ namespace Monitor::TestTarget {
 			result = syscall(SYS_linkat, AT_FDCWD, path, AT_FDCWD, secondPath, 0);
 		else if (call == "symlinkat")
 			result = syscall(SYS_symlinkat, path, AT_FDCWD, secondPath);
+		else if (call == "open")
+			result = syscall(SYS_open, path, O_RDONLY);
+		else if (call == "openat")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY);
+		else if (call == "openat2") {
+			struct open_how how = {};
+			how.flags = O_RDONLY;
+			result = syscall(SYS_openat2, AT_FDCWD, path, &how, sizeof(how));
+		} else if (call == "openat-read-write")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_RDWR);
+		else if (call == "openat-unnamed")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_TMPFILE | O_RDWR, 0600);
+		else if (call == "rename")
+			result = syscall(SYS_rename, path, secondPath);
+		else if (call == "renameat")
+			result = syscall(SYS_renameat, AT_FDCWD, path, AT_FDCWD, secondPath);
+		else if (call == "renameat2")
+			result = syscall(SYS_renameat2, AT_FDCWD, path, AT_FDCWD, secondPath, 0);
+		else if (call == "rmdir")
+			result = syscall(SYS_rmdir, path);
+		else if (call == "unlink")
+			result = syscall(SYS_unlink, path);
+		else if (call == "unlinkat")
+			result = syscall(SYS_unlinkat, AT_FDCWD, path, 0);
+		else if (call == "unlinkat-directory")
+			result = syscall(SYS_unlinkat, AT_FDCWD, path, AT_REMOVEDIR);
 		else
 			isKnown = false;
 

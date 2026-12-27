@@ -58,18 +58,33 @@ namespace Monitor::Linux {
 					 << std::endl;
 		}
 
-		void OnOpen(std::string_view path, int32_t oflag, int32_t result) override final {
+		void OnOpen(
+			std::string_view path,
+			int32_t oflag,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
 			m_stream << "open(" << path << ", " << oflag << ") = " << result << std::endl;
 		}
 
-		void OnOpenAt(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
+		void OnOpenAt(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
 			m_stream << "openat(" << dirfd << ", " << pathname << ", " << flags << ") = " << result
 					 << std::endl;
 		}
 
-		void OnOpenAt2(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
+		void OnOpenAt2(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget target) override final {
 			m_stream << "openat2(" << dirfd << ", " << pathname << ", " << flags << ") = " << result
 					 << std::endl;
 		}
@@ -79,7 +94,10 @@ namespace Monitor::Linux {
 		}
 
 		void OnRename(
-			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
+			std::string_view oldpath,
+			std::string_view newpath,
+			int32_t result,
+			PathQueryTarget target) override final {
 			m_stream << "rename(" << oldpath << ", " << newpath << ") = " << result << std::endl;
 		}
 
@@ -88,7 +106,8 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) override final {
+			int32_t result,
+			PathQueryTarget target) override final {
 			m_stream << "renameat(" << oldfd << ", " << oldpath << ", " << newfd << ", " << newpath
 					 << ") = " << result << std::endl;
 		}
@@ -98,7 +117,8 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
-			int32_t result) override final {
+			int32_t result,
+			PathQueryTarget target) override final {
 			m_stream << "renameat2(" << oldfd << ", " << oldpath << ", " << newfd << ", " << newpath
 					 << ") = " << result << std::endl;
 		}

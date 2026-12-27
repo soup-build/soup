@@ -111,8 +111,10 @@ namespace Monitor::Linux {
 					// open(path, flags, mode)
 					auto path = std::string();
 					auto oflag = (int32_t)args[1];
-					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path))
-						m_monitor->OnOpen(path, oflag, result);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path)) {
+						m_monitor->OnOpen(
+							path, oflag, result, registers.Error, FindOpenedTarget(pid, result));
+					}
 					break;
 				}
 				case SCMP_SYS(openat): {
@@ -120,8 +122,15 @@ namespace Monitor::Linux {
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
 					auto oflag = (int32_t)args[2];
-					if (TryReadPath(pid, dirfd, args[1], registers, path))
-						m_monitor->OnOpenAt(dirfd, path, oflag, result);
+					if (TryReadPath(pid, dirfd, args[1], registers, path)) {
+						m_monitor->OnOpenAt(
+							dirfd,
+							path,
+							oflag,
+							result,
+							registers.Error,
+							FindOpenedTarget(pid, result));
+					}
 					break;
 				}
 				case SCMP_SYS(openat2): {
@@ -130,8 +139,15 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					int32_t oflag = 0;
 					if (TryReadPath(pid, dirfd, args[1], registers, path) &&
-						TryReadOpenHowFlags(pid, args[2], registers, oflag))
-						m_monitor->OnOpenAt2(dirfd, path, oflag, result);
+						TryReadOpenHowFlags(pid, args[2], registers, oflag)) {
+						m_monitor->OnOpenAt2(
+							dirfd,
+							path,
+							oflag,
+							result,
+							registers.Error,
+							FindOpenedTarget(pid, result));
+					}
 					break;
 				}
 				case SCMP_SYS(rename): {
@@ -139,8 +155,10 @@ namespace Monitor::Linux {
 					auto oldpath = std::string();
 					auto newpath = std::string();
 					if (TryReadPath(pid, AT_FDCWD, args[0], registers, oldpath) &&
-						TryReadPath(pid, AT_FDCWD, args[1], registers, newpath))
-						m_monitor->OnRename(oldpath, newpath, result);
+						TryReadPath(pid, AT_FDCWD, args[1], registers, newpath)) {
+						m_monitor->OnRename(
+							oldpath, newpath, result, FindRenamedTarget(pid, newpath, result));
+					}
 					break;
 				}
 				case SCMP_SYS(renameat): {
@@ -150,8 +168,15 @@ namespace Monitor::Linux {
 					auto newfd = (int32_t)args[2];
 					auto newpath = std::string();
 					if (TryReadPath(pid, oldfd, args[1], registers, oldpath) &&
-						TryReadPath(pid, newfd, args[3], registers, newpath))
-						m_monitor->OnRenameAt(oldfd, oldpath, newfd, newpath, result);
+						TryReadPath(pid, newfd, args[3], registers, newpath)) {
+						m_monitor->OnRenameAt(
+							oldfd,
+							oldpath,
+							newfd,
+							newpath,
+							result,
+							FindRenamedTarget(pid, newpath, result));
+					}
 					break;
 				}
 				case SCMP_SYS(renameat2): {
@@ -161,8 +186,15 @@ namespace Monitor::Linux {
 					auto newfd = (int32_t)args[2];
 					auto newpath = std::string();
 					if (TryReadPath(pid, oldfd, args[1], registers, oldpath) &&
-						TryReadPath(pid, newfd, args[3], registers, newpath))
-						m_monitor->OnRenameAt2(oldfd, oldpath, newfd, newpath, result);
+						TryReadPath(pid, newfd, args[3], registers, newpath)) {
+						m_monitor->OnRenameAt2(
+							oldfd,
+							oldpath,
+							newfd,
+							newpath,
+							result,
+							FindRenamedTarget(pid, newpath, result));
+					}
 					break;
 				}
 				case SCMP_SYS(rmdir): {
@@ -483,6 +515,37 @@ namespace Monitor::Linux {
 				if (S_ISLNK(status.st_mode))
 					target = FindLinkTarget(pid, path);
 				else if (S_ISDIR(status.st_mode))
+					target = PathQueryTarget::Directory;
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// What a successful open call opened, asked of the file descriptor so that the
+		/// answer is about the opened file even when the path was replaced since
+		/// </summary>
+		PathQueryTarget FindOpenedTarget(pid_t pid, int32_t fileDescriptor) {
+			auto target = PathQueryTarget::File;
+			if (fileDescriptor >= 0) {
+				auto descriptorPath = std::format("/proc/{}/fd/{}", pid, fileDescriptor);
+				struct stat status;
+				if (stat(descriptorPath.c_str(), &status) == 0 && S_ISDIR(status.st_mode))
+					target = PathQueryTarget::Directory;
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// What a successful rename call moved. A symbolic link is moved itself.
+		/// </summary>
+		PathQueryTarget FindRenamedTarget(pid_t pid, const std::string &newpath, int32_t result) {
+			auto target = PathQueryTarget::File;
+			if (result != -1) {
+				auto traceePath = GetTraceePath(pid, newpath);
+				struct stat status;
+				if (lstat(traceePath.c_str(), &status) == 0 && S_ISDIR(status.st_mode))
 					target = PathQueryTarget::Directory;
 			}
 
