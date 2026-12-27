@@ -353,6 +353,21 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
+		// One thread has taken the signal while another one still runs. Which of the two the
+		// monitor sees first depends on timing, so repeat.
+		// [[Fact]]
+		void ChildWithBusyThreadKilled_IsNotReported() {
+			for (int i = 0; i < 50; i++) {
+				auto result =
+					m_context.Run({"kill-child", "wait-busy-thread", std::to_string(SIGTERM)});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+			}
+
+			Platform::VerifyNothingAttached();
+		}
+
 		// The main thread blocks the signal, but another thread is about to take it.
 		// [[Fact]]
 		void ChildKilledThroughAnotherThread_IsNotReported() {
@@ -488,6 +503,9 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "ChildrenKilledByTheOperation_AreNotReported", [&]() {
 			testClass->ChildrenKilledByTheOperation_AreNotReported();
+		});
+		state += RunMonitorTest(className, "ChildWithBusyThreadKilled_IsNotReported", [&]() {
+			testClass->ChildWithBusyThreadKilled_IsNotReported();
 		});
 		state += RunMonitorTest(className, "ChildKilledThroughAnotherThread_IsNotReported", [&]() {
 			testClass->ChildKilledThroughAnotherThread_IsNotReported();

@@ -516,8 +516,11 @@ namespace Monitor::Linux {
 			// thread.
 			bool HasExecuted;
 
-			// The task is known to the settle phase
+			// The task was sent the SIGSTOP of the settle phase
 			bool IsSettling;
+
+			// The settle phase has stopped the task for good
+			bool IsHeld;
 		};
 
 		ProcessTraceState &InitializeProcess(
@@ -528,6 +531,7 @@ namespace Monitor::Linux {
 					true,
 					false,
 					true,
+					false,
 					false,
 					false,
 				});
@@ -572,8 +576,8 @@ namespace Monitor::Linux {
 			}
 
 			/// <summary>
-			/// Check for a signal that this task has yet to take and that ends the process
-			/// when it does. One it blocks can still be taken by another thread.
+			/// Check for a signal that this task can take next and that ends the process when it
+			/// does. One that it blocks is up to the other threads.
 			/// </summary>
 			bool HasFatalSignal() const {
 				auto fatal = PendingSignals & ~BlockedSignals & ~IgnoredSignals & ~CaughtSignals;
@@ -583,19 +587,6 @@ namespace Monitor::Linux {
 				return fatal != 0;
 			}
 		};
-
-		/// <summary>
-		/// A process that was still traced when the main process was gone
-		/// </summary>
-		struct RemainingProcess {
-			// It has seen the SIGSTOP
-			bool HasStopped;
-
-			// It is stopped, and in the list with the name of its program
-			bool IsSettled;
-		};
-
-		using RemainingProcessMap = std::map<pid_t, RemainingProcess>;
 
 		/// <summary>
 		/// Add the new task of a fork or clone before its first stop is seen. The main
@@ -620,23 +611,34 @@ namespace Monitor::Linux {
 		/// The main process can exit while a signal it sent to a child is still on its way,
 		/// and while a child it forked still runs the program of its parent. So the tasks are
 		/// traced for a little longer, with everything they do still recorded:
-		/// - Every process is sent a SIGSTOP. It never takes effect, the monitor sees it first
-		///   and drops it. A process that gets that far without a fatal signal waiting for it
-		///   was left running. One the operation killed ends instead.
-		/// - A process that has not called exec since its fork goes on until it does.
-		/// A process is stopped for good as soon as both are done, before the new program has
-		/// run any code. One that ends by itself first was traced to its end and is not left
-		/// behind. Only one that never calls exec takes the whole time, it is reported without
-		/// a name: nothing tells it from one that is about to.
+		/// - Every thread is sent a SIGSTOP. It never takes effect, the monitor sees it first
+		///   and holds the thread there. A thread that has taken a signal that ends the process
+		///   does not get that far, and it ends the held ones with it. So a process was left
+		///   running when all of its threads are held, one of them says nothing.
+		/// - A process that has not called exec since its fork goes on until it does. It is held
+		///   there, before the new program has run any code.
+		/// One that ends by itself first was traced to its end and is not left behind. Only one
+		/// that never calls exec takes the whole time, it is reported without a name: nothing
+		/// tells it from one that is about to.
 		/// </summary>
 		void SettleRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
-			auto remaining = RemainingProcessMap();
 			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 			while (true) {
-				TrackRemainingProcesses(activeProcesses, remaining);
-				auto isSettled = std::all_of(remaining.begin(), remaining.end(), [](auto &value) {
-					return value.second.IsSettled;
-				});
+				auto isSettled = true;
+				for (auto &task : activeProcesses) {
+					if (!task.IsRunning || task.ProcessId == m_processId)
+						continue;
+
+					// One that has not started yet has a SIGSTOP waiting already, that one
+					// serves as well
+					if (!task.IsSettling) {
+						task.IsSettling = true;
+						syscall(SYS_tkill, task.ProcessId, SIGSTOP);
+					}
+
+					isSettled = isSettled && IsStillHeld(task);
+				}
+
 				if (isSettled || std::chrono::steady_clock::now() > deadline)
 					break;
 
@@ -655,75 +657,49 @@ namespace Monitor::Linux {
 					continue;
 				}
 
-				if (WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP &&
-					HasProcess(activeProcesses, taskId) &&
-					FindProcess(activeProcesses, taskId).HasStarted) {
-					if (!TrySettle(activeProcesses, taskId, remaining))
-						ContinueTask(taskId, {PTRACE_CONT, 0});
-					continue;
-				}
-
 				auto action = HandleTraceStatus(activeProcesses, taskId, status);
-				if (!action.has_value()) {
-					remaining.erase(taskId);
+				if (!action.has_value())
+					continue;
+
+				// After an exec there is only the thread that called it
+				auto isStop = WSTOPSIG(status) == SIGSTOP;
+				auto isExec = WSTOPSIG(status) == SIGTRAP &&
+							  ((unsigned int)status >> 16) == PTRACE_EVENT_EXEC;
+				if ((isStop || isExec) && CanHold(activeProcesses, taskId)) {
+					FindProcess(activeProcesses, taskId).IsHeld = true;
 				} else {
-					// After an exec the SIGSTOP can still be on its way, it then stops the
-					// new program before its first instruction
-					auto isExec = WSTOPSIG(status) == SIGTRAP &&
-								  ((unsigned int)status >> 16) == PTRACE_EVENT_EXEC;
-					if (!isExec || !remaining[taskId].HasStopped ||
-						!TrySettle(activeProcesses, taskId, remaining))
-						ContinueTask(taskId, action.value());
+					if (isStop)
+						action->Signal = 0;
+					ContinueTask(taskId, action.value());
 				}
 			}
 
-			AddUnsettledProcesses(activeProcesses);
+			AddRemainingProcesses(activeProcesses);
 		}
 
 		/// <summary>
-		/// Send the SIGSTOP to each process that is not known yet
+		/// Check if a stopped task has nothing left to do that decides about its process
 		/// </summary>
-		void TrackRemainingProcesses(
-			std::vector<ProcessTraceState> &activeProcesses, RemainingProcessMap &remaining) {
-			for (auto &process : activeProcesses) {
-				if (process.IsSettling || process.ProcessId == m_processId)
-					continue;
-
-				process.IsSettling = true;
-				auto status = TryReadTaskStatus(process.ProcessId);
-				auto processId = status.has_value() ? status->ProcessId : process.ProcessId;
-				if (remaining.try_emplace(processId, RemainingProcess{false, false}).second)
-					kill(processId, SIGSTOP);
-			}
-		}
-
-		/// <summary>
-		/// Add the process of a task that has seen the SIGSTOP to the list when everything is
-		/// known about it. Returns true then, the task must not be continued.
-		/// </summary>
-		bool TrySettle(
-			const std::vector<ProcessTraceState> &activeProcesses,
-			pid_t taskId,
-			RemainingProcessMap &remaining) {
+		static bool CanHold(const std::vector<ProcessTraceState> &activeProcesses, pid_t taskId) {
 			auto status = TryReadTaskStatus(taskId);
-			if (!status.has_value())
-				return false;
-
-			auto &process = remaining[status->ProcessId];
-			process.HasStopped = true;
-			if (HasFatalSignal(activeProcesses, status->ProcessId) ||
-				!HasExecuted(activeProcesses, status->ProcessId))
-				return false;
-
-			process.IsSettled = true;
-			m_leftBehind[status->ProcessId] = TryGetExecutableName(taskId);
-			return true;
+			return status.has_value() && !status->HasFatalSignal() &&
+				   HasExecuted(activeProcesses, status->ProcessId);
 		}
 
 		/// <summary>
-		/// Add the processes that still run when the time is over
+		/// Check if a held task is still where it was stopped. When another thread ends the
+		/// process it is on its way out, or already waits in its exit stop.
 		/// </summary>
-		void AddUnsettledProcesses(const std::vector<ProcessTraceState> &activeProcesses) {
+		static bool IsStillHeld(const ProcessTraceState &task) {
+			siginfo_t info;
+			return task.IsHeld && ptrace(PTRACE_GETSIGINFO, task.ProcessId, 0, &info) == 0 &&
+				   info.si_code != (SIGTRAP | (PTRACE_EVENT_EXIT << 8));
+		}
+
+		/// <summary>
+		/// Add the processes that are held, and those that still run when the time is over
+		/// </summary>
+		void AddRemainingProcesses(const std::vector<ProcessTraceState> &activeProcesses) {
 			for (auto &task : activeProcesses) {
 				// A task that reported its exit is on its way out already
 				if (!task.IsRunning || task.ProcessId == m_processId)
@@ -742,22 +718,6 @@ namespace Monitor::Linux {
 				if (!name.has_value() && HasExecuted(activeProcesses, processId))
 					name = TryGetExecutableName(task.ProcessId);
 			}
-		}
-
-		/// <summary>
-		/// Check if any thread of a process is about to end it. A signal sent to the process
-		/// is taken by a thread that does not block it, one sent to a thread only by that one.
-		/// </summary>
-		static bool HasFatalSignal(
-			const std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
-			return std::any_of(
-				activeProcesses.begin(),
-				activeProcesses.end(),
-				[processId](const ProcessTraceState &value) {
-					auto status = TryReadTaskStatus(value.ProcessId);
-					return status.has_value() && status->ProcessId == processId &&
-						   !status->HasExited() && status->HasFatalSignal();
-				});
 		}
 
 		static bool HasExecuted(
