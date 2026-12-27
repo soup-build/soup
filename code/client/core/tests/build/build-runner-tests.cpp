@@ -22,6 +22,7 @@ module;
 export module Soup.Core.Tests:BuildRunnerTests;
 
 import :MockEvaluateEngine;
+import :ScriptedEvaluateEngine;
 import :TestHelpers;
 
 import Monitor.Host;
@@ -40,42 +41,6 @@ using namespace std::chrono_literals;
 namespace Soup::Core::Build::UnitTests {
 	export class BuildRunnerTests {
 	private:
-		/// <summary>
-		/// An evaluate engine that records the results it was handed and runs the step
-		/// the test gave for each call, generate first and the package second
-		/// </summary>
-		class ScriptedEvaluateEngine : public IEvaluateEngine {
-		public:
-			std::vector<std::string> Requests;
-			std::vector<std::function<bool(OperationGraph &, OperationResults &)>> Steps;
-
-			bool Evaluate(
-				OperationGraph &operationGraph,
-				OperationResults &operationResults,
-				const Path & /*temporaryDirectory*/,
-				const std::vector<Path> & /*globalAllowedReadAccess*/,
-				const std::vector<Path> & /*globalAllowedWriteAccess*/,
-				std::optional<std::function<ValueTable(std::string_view)>> /*processStdOut*/)
-				override {
-				std::stringstream message;
-				message << "Evaluate: Operations [";
-				for (auto &[operationId, operation] : operationGraph.GetOperations())
-					message << " " << operationId;
-				message << " ] Successful Results [";
-				for (auto &[operationId, result] : operationResults.GetResults()) {
-					if (result.WasSuccessfulRun)
-						message << " " << operationId;
-				}
-				message << " ]";
-				Requests.push_back(message.str());
-
-				auto index = Requests.size() - 1;
-				if (index >= Steps.size())
-					throw std::runtime_error("Unexpected evaluate request");
-				return Steps[index](operationGraph, operationResults);
-			}
-		};
-
 		struct ResultsScenario {
 			std::vector<std::string> Logs;
 			std::vector<std::string> EvaluateRequests;
