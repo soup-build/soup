@@ -33,9 +33,8 @@ using namespace Opal;
 namespace Soup::Core {
 	/// <summary>
 	/// Immutable operation state information used during evaluation
-	/// Note: The operation is held as a rebindable reference. Assigning the state of
-	/// the next operation must point at that operation, it must never copy its info
-	/// over the operation in the graph that was evaluated before it.
+	/// The operation is a rebindable reference so assigning the next state does not
+	/// copy over the operation in the graph
 	/// </summary>
 	export struct CurrentOperationState {
 		std::reference_wrapper<OperationInfo> Info;
@@ -163,9 +162,8 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// An operation that was run did not succeed. A result kept from an earlier
-		/// successful run no longer describes the state of its outputs and must not
-		/// let a later build skip the operation.
+		/// Mark the previous result as failed before the operation runs again so a
+		/// failed run cannot be skipped by a later build
 		/// </summary>
 		void InvalidateOperationResult(OperationId operationId) {
 			std::unique_lock lock(_mutex);

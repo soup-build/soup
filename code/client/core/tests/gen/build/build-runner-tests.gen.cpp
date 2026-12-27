@@ -52,14 +52,6 @@ export TestState RunBuildRunnerTests() {
 			testClass->Execute_EvaluateFails_PartialResultsSaved();
 		});
 	state += Soup::Test::RunTest(
-		className, "Execute_EvaluateFails_PartialSaveFails_KeepsBuildError", [&testClass]() {
-			testClass->Execute_EvaluateFails_PartialSaveFails_KeepsBuildError();
-		});
-	state += Soup::Test::RunTest(
-		className, "Execute_EvaluateFails_PartialResultsSaved_ResultsFileKept", [&testClass]() {
-			testClass->Execute_EvaluateFails_PartialResultsSaved_ResultsFileKept();
-		});
-	state += Soup::Test::RunTest(
 		className, "Execute_Phase2PreviousResults_OlderThanGraph_Discarded", [&testClass]() {
 			testClass->Execute_Phase2PreviousResults_OlderThanGraph_Discarded();
 		});

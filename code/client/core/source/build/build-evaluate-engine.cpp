@@ -212,28 +212,24 @@ namespace Soup::Core {
 
 				auto operationResult = OperationResult();
 
-				try {
-					// Check for special in-process write operations
-					if (operationInfo.Command.Executable == Path("./writefile.exe")) {
-						ExecuteWriteFileOperation(operationInfo, operationResult);
-					} else {
-						ExecuteOperation(
-							evaluateState.TemporaryDirectory,
-							evaluateState.GlobalAllowedReadAccess,
-							evaluateState.GlobalAllowedWriteAccess,
-							evaluateState.ProcessStdOut,
-							operationInfo,
-							operationResult);
-					}
+				// An earlier successful result must not survive a run that fails
+				evaluateState.InvalidateOperationResult(operationInfo.Id);
 
-					// Ensure there are no new dependencies
-					VerifyObservedState(evaluateState, operationInfo, operationResult);
-				} catch (...) {
-					// The operation was run and did not succeed. An earlier successful
-					// result must not make the next build report it as up to date
-					evaluateState.InvalidateOperationResult(operationInfo.Id);
-					throw;
+				// Check for special in-process write operations
+				if (operationInfo.Command.Executable == Path("./writefile.exe")) {
+					ExecuteWriteFileOperation(operationInfo, operationResult);
+				} else {
+					ExecuteOperation(
+						evaluateState.TemporaryDirectory,
+						evaluateState.GlobalAllowedReadAccess,
+						evaluateState.GlobalAllowedWriteAccess,
+						evaluateState.ProcessStdOut,
+						operationInfo,
+						operationResult);
 				}
+
+				// Ensure there are no new dependencies
+				VerifyObservedState(evaluateState, operationInfo, operationResult);
 
 				evaluateState.UpdateOperationResult(
 					operationInfo.Id, std::move(operationResult));
@@ -412,8 +408,8 @@ namespace Soup::Core {
 				// that have changed
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
 			} else {
-				// Abandon the remaining operations, the caller drops the previous
-				// successful result of this operation
+				// Abandon the remaining operations, the previous result was
+				// invalidated before the run
 				Log::Error("Operation exited with non-success code: {}", exitCode);
 				throw BuildFailedException();
 			}

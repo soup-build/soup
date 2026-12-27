@@ -785,59 +785,19 @@ namespace Soup::Core::Build {
 
 				return ranEvaluate;
 			} catch (...) {
-				// Keep the results of the operations that did finish. A failure to
-				// save them must not replace the error that stopped the build
 				Log::Info("Saving partial build state");
-				try {
-					OperationResultsManager::SaveState(
-						resultsFile, operationResults, _fileSystemState);
-					_fileSystemState.InvalidateFileWriteTimes(
-						{_fileSystemState.ToFileId(resultsFile)});
-				} catch (const std::exception &saveError) {
-					Log::Error("Failed to save partial build state: {}", saveError.what());
-					DiscardResultsFile(resultsFile);
-				} catch (...) {
-					Log::Error("Failed to save partial build state");
-					DiscardResultsFile(resultsFile);
-				}
-
+				OperationResultsManager::SaveState(resultsFile, operationResults, _fileSystemState);
+				_fileSystemState.InvalidateFileWriteTimes({_fileSystemState.ToFileId(resultsFile)});
 				throw;
 			}
 		}
 
 		/// <summary>
-		/// The results in memory could not be saved. The file on disk may still hold the
-		/// results of an earlier build that say a failed operation was successful, and
-		/// the next build would then skip it. Remove the file so the next build runs
-		/// every operation. Best effort, nothing is thrown from here.
-		/// </summary>
-		void DiscardResultsFile(const Path &resultsFile) noexcept {
-			try {
-				// Note: The file system has no call to delete a file, a non recursive
-				// delete of a directory removes a single file as well
-				Log::Error("Removing the previous results: {}", resultsFile.ToString());
-				System::IFileSystem::Current().DeleteDirectory(resultsFile, false);
-				_fileSystemState.InvalidateFileWriteTimes(
-					{_fileSystemState.ToFileId(resultsFile)});
-			} catch (const std::exception &deleteError) {
-				try {
-					Log::Error(
-						"Failed to remove the previous results, a clean build may be "
-						"required: {}",
-						deleteError.what());
-				} catch (...) {
-				}
-			} catch (...) {
-			}
-		}
-
+		/// Results are keyed by the operation ids of the graph they were saved with and
 		/// must match that graph. For now we use timestamps to help catch errors but this
 		/// should use hashed ids stored in the result file.
-		/// Returns true when the results were saved before the graph was written, they
-		/// belong to an earlier graph and cannot be used.
-		/// Note: Results with the same time as the graph are kept. A build writes the
-		/// results right after it loads a new graph and a file system with coarse
-		/// timestamps gives both the same time.
+		/// Results with the same time as the graph are kept, a build saves them right
+		/// after it loads a new graph and coarse timestamps give both the same time.
 		/// </summary>
 		bool AreResultsOlderThanGraph(const Path &resultsFile, const Path &graphFile) {
 			std::chrono::time_point<std::chrono::file_clock> resultsTime;

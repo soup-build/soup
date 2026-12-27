@@ -393,8 +393,6 @@ namespace Soup::Core::Build::UnitTests {
 			"WARN: 1>Previous results do not match operation graph, discarding phase2 results";
 		const std::string _saveResultsRequest =
 			"OpenWriteBinary: C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor";
-		const std::string _deleteResultsRequest =
-			"DeleteDirectory: C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor";
 
 	public:
 		// [[Fact]]
@@ -553,80 +551,6 @@ namespace Soup::Core::Build::UnitTests {
 				OperationResults({{1, newResult}}),
 				scenario.SavedResults.value(),
 				"Verify saved results match expected.");
-		}
-
-		// [[Fact]]
-		void Execute_EvaluateFails_PartialSaveFails_KeepsBuildError() {
-			// The result refers to a file that is not known, it cannot be saved
-			auto scenario = RunResultsScenario(
-				std::nullopt,
-				ToFileTime(sys_days{January / 9 / 2024} + 12h),
-				[](MockFileSystem &, FileSystemState &) { return false; },
-				[](OperationGraph &, OperationResults &results) -> bool {
-					results.AddOrUpdateOperationResult(
-						1,
-						OperationResult(
-							true,
-							ToFileTime(sys_days{January / 9 / 2024} + 14h),
-							{
-								999,
-							},
-							{},
-							std::nullopt));
-					throw BuildFailedException();
-				});
-
-			// The failure of the build is what the caller sees
-			Assert::IsTrue(scenario.BuildFailed, "Verify build failed with the build error.");
-			Assert::IsTrue(
-				Contains(
-					scenario.Logs,
-					"ERRO: 1>Failed to save partial build state: The provided file id does not "
-					"exist in the files set."),
-				"Verify the failed save is reported as an error.");
-
-			// What is on disk cannot be trusted to say the failed operations must run
-			// again: the file is removed, after the save was tried, so that the next
-			// build runs everything
-			auto findSave = std::find(
-				scenario.FileSystemRequests.begin(),
-				scenario.FileSystemRequests.end(),
-				_saveResultsRequest);
-			auto findDelete = std::find(
-				scenario.FileSystemRequests.begin(),
-				scenario.FileSystemRequests.end(),
-				_deleteResultsRequest);
-			Assert::IsTrue(
-				findSave != scenario.FileSystemRequests.end(), "Verify the save was tried.");
-			Assert::IsTrue(
-				findDelete != scenario.FileSystemRequests.end(),
-				"Verify the results file is removed.");
-			Assert::IsTrue(findSave < findDelete, "Verify the file is removed after the save.");
-			Assert::IsTrue(
-				Contains(
-					scenario.Logs,
-					"ERRO: 1>Removing the previous results: "
-					"C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor"),
-				"Verify the removal is reported.");
-		}
-
-		// [[Fact]]
-		void Execute_EvaluateFails_PartialResultsSaved_ResultsFileKept() {
-			// A partial save that works must not remove what it just wrote
-			auto scenario = RunResultsScenario(
-				ToFileTime(sys_days{January / 9 / 2024} + 13h),
-				ToFileTime(sys_days{January / 9 / 2024} + 12h),
-				[](MockFileSystem &, FileSystemState &) { return false; },
-				[](OperationGraph &, OperationResults &) -> bool { throw BuildFailedException(); });
-
-			Assert::IsTrue(scenario.BuildFailed, "Verify build failed.");
-			Assert::IsTrue(
-				Contains(scenario.FileSystemRequests, _saveResultsRequest),
-				"Verify the partial results are written.");
-			Assert::IsFalse(
-				Contains(scenario.FileSystemRequests, _deleteResultsRequest),
-				"Verify the results file is not removed.");
-			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
 		}
 
 		// [[Fact]]
