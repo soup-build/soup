@@ -29,11 +29,7 @@ namespace Soup::Core {
 		bool WasSuccessfulRun;
 		std::chrono::time_point<std::chrono::file_clock> EvaluateTime;
 		std::vector<FileId> ObservedInput;
-
-		// The set of files that the operation attempted to read and did not exist.
-		// The operation must be evaluated again if any of them are created.
 		std::vector<FileId> ObservedInputMissing;
-
 		std::vector<FileId> ObservedOutput;
 
 		// Implementation dependent set of values that allows an operation to
