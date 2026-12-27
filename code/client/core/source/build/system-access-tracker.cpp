@@ -20,7 +20,7 @@ namespace Soup::Core {
 	export class SystemAccessTracker : public Monitor::ISystemAccessMonitor {
 	private:
 		int _activeProcessCount;
-		// The monitor reports a directory with a trailing separator and a file without
+		// Paths are kept as reported, the monitor decides if one ends in a separator
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
 		// Directories whose entries are an input, each one is also in the input
