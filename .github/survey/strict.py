@@ -204,12 +204,13 @@ def git(*arguments):
 
 
 def merge_dynamic_headers():
-    """In this checkout only. The published soup|c 0.9.3 has this branch, main does not"""
-    subprocess.run(["git", "-C", str(WORK / "soup-c"), "merge", "--no-commit", "--no-ff",
-                    os.environ["DYNAMIC_HEADERS_COMMIT"]])
-    # Both changed the version, nothing else conflicts
-    git("checkout", "--ours", "code/extension/recipe.sml")
-    git("add", "code/extension/recipe.sml")
+    """In this checkout only. The published soup|c 0.9.3 has this branch, main does not. The
+    pull request and the branch only both change the version, so taking the other files of the
+    branch is the merge."""
+    git("checkout", os.environ["DYNAMIC_HEADERS_COMMIT"], "--",
+        "code/extension/tasks/expand-source-task.wren",
+        "code/extension/tasks/recipe-build-task.wren",
+        "code/extension-tests/tasks/recipe-build-task-unit-tests.wren")
     git("status", "--short")
 
 
@@ -262,7 +263,7 @@ elif area == "released-c-cause":
     merge_dynamic_headers()
     for s in libraries:
         build(f"soup-c merged, released soup {s}", ROOT / "samples" / s, "Debug", runs=True,
-              approved=None, has_not=[crash, APPROVED, NOT_APPROVED])
+              approved=None, has=["Expand Public Header Sets"], has_not=[crash, APPROVED, NOT_APPROVED])
 elif area == "c-merged":
     use_branch_extensions()
     merge_dynamic_headers()

@@ -70,8 +70,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The other areas ran in run 52120090235
-        area: [ c-merged, released-c-cause, parallel ]
+        # The other areas ran in runs 52120090235 and 52126416589
+        area: [ c-merged, released-c-cause ]
     name: Strict ${{matrix.area}}
     runs-on: windows-2025
     timeout-minutes: 60
