@@ -725,6 +725,16 @@ namespace Monitor::TestTarget {
 	/// </summary>
 	export int LeaveBehindStarter(int count, const char *path) {
 		auto result = LeaveBehindProgram(GetSelf(), {"keep-starting", std::to_string(count), path});
+
+		// On a busy machine it can take a while before the first one is there
+		auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+		auto firstId = std::string();
+		while (result == 0 && !std::getline(std::ifstream(path), firstId)) {
+			if (std::chrono::steady_clock::now() > giveUp)
+				return Fail("The starter has not started a process");
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		return result;
 	}
