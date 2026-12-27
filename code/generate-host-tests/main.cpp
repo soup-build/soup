@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <wren/wren.hpp>
@@ -72,6 +73,49 @@ namespace Soup::Core::Generate::UnitTests {
 				"import \"soup\" for Soup\n" + SupportsApprovedProcesses +
 				"if (!Approvals.isSupported) Fiber.abort(\"Not supported\")\n");
 		}
+
+		// Both calls reject the same approvals, a test of an extension finds what would
+		// fail in a build. The check comes before anything is created.
+		// [[Fact]]
+		void ApprovedProcesses_InvalidIsRejected() {
+			for (auto approved : {"\"helper.exe\"",
+								  "[\"helper.exe\"]",
+								  "[{ \"Name\": \"helper.exe\" }]",
+								  "[{ \"Name\": \"\", \"Reason\": \"Test\" }]",
+								  "[{ \"Name\": \"bin/helper.exe\", \"Reason\": \"Test\" }]",
+								  "[{ \"Name\": \"helper.exe\", \"Reason\": \" \" }]"}) {
+				VerifyRejected(
+					std::format(
+						"Soup.createOperation(\"T\", \"C:/tool.exe\", [], \"C:/root/\", [], [], "
+						"{})",
+						approved));
+				VerifyRejected(
+					std::format(
+						"Soup.createPreprocessorOperation(\"T\", \"C:/tool.exe\", [], "
+						"\"C:/root/\", "
+						"[], {})",
+						approved));
+			}
+		}
+
+	private:
+		static void VerifyRejected(const std::string &call) {
+			auto fileSystemState = FileSystemState();
+			auto state = GenerateState(ValueTable(), fileSystemState, {}, {});
+			auto host = ScriptHost<THost>();
+			auto script = std::string("import \"soup\" for Soup\n");
+			if constexpr (std::is_same_v<THost, GenerateHost>)
+				host.SetState(state);
+			else
+				script += "import \"soup-test\" for SoupTest\nSoupTest.initialize()\n";
+
+			// The call has to reach the check, a call that does not exist fails as well
+			script += "var error = Fiber.new { " + call +
+					  " }.try()\n"
+					  "if (error == null || !(error.contains(\"pproved\"))) "
+					  "Fiber.abort(\"Not rejected: %(error)\")\n";
+			host.Run(script);
+		}
 	};
 
 	class GenerateHostTests {
@@ -107,6 +151,42 @@ namespace Soup::Core::Generate::UnitTests {
 				"Verify the approved processes");
 		}
 	};
+
+	class GenerateTestHostTests {
+	public:
+		// Both kinds of operation are recorded in the order they are created, and a test
+		// can tell them apart.
+		// [[Fact]]
+		void Operations_AreRecorded() {
+			auto host = ScriptHost<GenerateTestHost>();
+			host.Run(R"wren(
+				import "soup" for Soup
+				import "soup-test" for SoupTest, SoupTestOperation, SoupTestPreprocessorOperation
+
+				SoupTest.initialize()
+				var approved = [{ "Name": "helper.exe", "Reason": "Test" }]
+				Soup.createPreprocessorOperation("Scan", "tool", ["a"], "C:/root/", ["in"])
+				Soup.createPreprocessorOperation("Scan", "tool", ["a"], "C:/root/", ["in"], approved)
+				Soup.createOperation("Build", "tool", ["a"], "C:/root/", ["in"], ["out"])
+				Soup.createOperation("Build", "tool", ["a"], "C:/root/", ["in"], ["out"], approved)
+
+				var expected = [
+					SoupTestPreprocessorOperation.new("Scan", "tool", ["a"], "C:/root/", ["in"]),
+					SoupTestPreprocessorOperation.new("Scan", "tool", ["a"], "C:/root/", ["in"], approved),
+					SoupTestOperation.new("Build", "tool", ["a"], "C:/root/", ["in"], ["out"]),
+					SoupTestOperation.new("Build", "tool", ["a"], "C:/root/", ["in"], ["out"], approved),
+				]
+				if (SoupTest.operations.count != 4) Fiber.abort("Wrong count")
+				for (i in 0...4) {
+					for (j in 0...4) {
+						var isEqual = SoupTest.operations[i] == expected[j]
+						if (isEqual != (i == j)) Fiber.abort("Wrong operation %(i) %(j)")
+		}
+				}
+			)wren");
+}
+}
+;
 }
 
 using namespace Soup::Core::Generate;
@@ -117,6 +197,9 @@ template <typename THost> TestState RunSharedHostTests(const std::string &classN
 	TestState state = {0, 0};
 	state += RunTest(className, "ApprovedProcesses_AttributeIsFound", [&]() {
 		tests.ApprovedProcesses_AttributeIsFound();
+	});
+	state += RunTest(className, "ApprovedProcesses_InvalidIsRejected", [&]() {
+		tests.ApprovedProcesses_InvalidIsRejected();
 	});
 	return state;
 }
@@ -131,6 +214,15 @@ TestState RunGenerateHostTests() {
 	return state;
 }
 
+TestState RunGenerateTestHostTests() {
+	auto className = "GenerateTestHostTests";
+	auto tests = GenerateTestHostTests();
+	TestState state = {0, 0};
+	state +=
+		RunTest(className, "Operations_AreRecorded", [&]() { tests.Operations_AreRecorded(); });
+	return state;
+}
+
 int main() {
 	std::cout << "Running Tests..." << std::endl;
 
@@ -141,6 +233,7 @@ int main() {
 	state += RunSharedHostTests<GenerateHost>("SharedHostTests<GenerateHost>");
 	state += RunSharedHostTests<GenerateTestHost>("SharedHostTests<GenerateTestHost>");
 	state += RunGenerateHostTests();
+	state += RunGenerateTestHostTests();
 
 	std::cout << state.PassCount << " PASSED." << std::endl;
 	std::cout << state.FailCount << " FAILED." << std::endl;

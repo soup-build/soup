@@ -59,4 +59,4 @@ class Approvals {
 }
 ```
 
-`Soup.attributes` is `null` when the class has no attributes. The attribute has no group, so its values are under the key `null`. The host that runs the tests of an extension, `soup-generate-test`, has the attribute too.
+`Soup.attributes` is `null` when the class has no attributes. The attribute has no group, so its values are under the key `null`. The host that runs the tests of an extension, `soup-generate-test`, has the attribute too. It records the operations of both calls in `SoupTest.operations`, as a `SoupTestOperation` or a `SoupTestPreprocessorOperation`.
