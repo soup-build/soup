@@ -49,6 +49,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `write <file>` | Writes the file |
 | `delete <file>` | Deletes the file |
 | `wait-forever` | Stays around for a minute, the way a process that was left behind does |
+| `mark-wait-forever <path>` | The same, and makes a file with the path and its process id as the name |
 | `spawn <mode> <argument>` | Runs itself with the mode in a child process and returns its exit code |
 | `bad-pointers` | Linux. Calls every traced file system call with a pointer that cannot be read |
 | `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |

@@ -242,8 +242,8 @@ namespace Monitor::Tests {
 		}
 
 		// A process that starts others while it is being ended. The starter writes down
-		// every process it started, so one that the monitor missed is noticed. Which ones
-		// show up late depends on timing.
+		// every process it started and each of those leaves a file when it runs, so one
+		// that the monitor missed is noticed. Which ones show up late depends on timing.
 		// [[Fact]]
 		void LeftBehind_StillStartingProcesses_AreEndedAndReported() {
 			for (int i = 0; i < 5; i++) {
@@ -252,25 +252,48 @@ namespace Monitor::Tests {
 					m_context.Run({"leave-behind-starter", "200", m_context.GetFile(name)});
 
 				result.VerifyExitCode(0);
-				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
-				VerifyEqual((size_t)1, processIds.size(), "Verify the starter was started");
+				auto expected = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)1, expected.size(), "Verify the starter was started");
 				auto startedIds = TestContext::ParseProcessIds(m_context.ReadFile(name));
 				result.Verify(!startedIds.empty(), "Verify the starter has started processes");
-				processIds.insert(processIds.end(), startedIds.begin(), startedIds.end());
-				TestContext::VerifyNotRunning(processIds);
+				TestContext::VerifyNotRunning(expected);
+				TestContext::VerifyNotRunning(startedIds);
+
+				auto isReported = [&](long long processId) {
+					return std::ranges::any_of(
+						result.LeftBehind, [&](auto &process) { return process.Id == processId; });
+				};
+
+				// Windows lets the starter believe that it started a process that the
+				// closed job has refused. Such a process has not run and is not reported.
+				// Every one from there on is refused, so none is missing in between.
+				auto isClosed = false;
+				for (auto processId : startedIds) {
+#if defined(_WIN32)
+					isClosed = isClosed || !isReported(processId);
+#endif
+					auto hasRun = m_context.Exists(std::format("{}-ran-{}", name, processId));
+					if (isClosed && !hasRun) {
+						result.Verify(
+							!isReported(processId),
+							std::format("Verify {} is reported like the ones after it", processId));
+					} else {
+						expected.push_back(processId);
+					}
+				}
 
 				// The starter can be ended between the start of a process and the write of
 				// its id, for the last one only
 				auto notRecorded = std::vector<long long>();
 				for (auto &process : result.LeftBehind) {
-					if (std::ranges::find(processIds, process.Id) == processIds.end())
+					if (std::ranges::find(expected, process.Id) == expected.end())
 						notRecorded.push_back(process.Id);
 				}
 				result.Verify(notRecorded.size() <= 1, "Verify the processes are recorded");
 				TestContext::VerifyNotRunning(notRecorded);
-				processIds.insert(processIds.end(), notRecorded.begin(), notRecorded.end());
+				expected.insert(expected.end(), notRecorded.begin(), notRecorded.end());
 
-				result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+				result.VerifyLeftBehind(expected, m_context.GetTargetName());
 				Platform::VerifyNothingAttached();
 			}
 		}

@@ -109,7 +109,20 @@ namespace Monitor::Tests {
 
 			std::sort(actual.begin(), actual.end());
 			std::sort(processIds.begin(), processIds.end());
-			Verify(actual == processIds, "Verify the processes that were left behind");
+			if (actual != processIds) {
+				auto toString = [](const std::vector<long long> &values) {
+					auto text = std::string();
+					for (auto value : values)
+						text += std::format(" {}", value);
+					return text;
+				};
+				Assert::Fail(
+					std::format(
+						"Verify the processes that were left behind Expected<{}> Actual<{}>\n{}",
+						toString(processIds),
+						toString(actual),
+						Describe()));
+			}
 		}
 
 		/// <summary>
