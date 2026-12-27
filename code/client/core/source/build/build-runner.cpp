@@ -321,7 +321,7 @@ namespace Soup::Core::Build {
 				if (OperationResultsManager::TryLoadState(
 						evaluatePhase1ResultsFile, evaluatePhase1Results, _fileSystemState)) {
 					Log::Info("Phase1 previous results found");
-					if (AreResultsUpToDate(evaluatePhase1ResultsFile, generatePhase1ResultFile)) {
+					if (AreResultsOutdated(evaluatePhase1ResultsFile, generatePhase1ResultFile)) {
 						Log::Warning("Previous results do not match operation graph, discarding phase1 results");
 						evaluatePhase1Results = OperationResults();
 					}
@@ -347,10 +347,10 @@ namespace Soup::Core::Build {
 								evaluatePhase2Results,
 								_fileSystemState)) {
 							Log::Info("Phase2 previous results found");
-							if (AreResultsUpToDate(
+							if (AreResultsOutdated(
 									evaluatePhase2ResultsFile, generatePhase2ResultFile)) {
 								Log::Warning(
-									"Previous Previous results do not match operation graph, discarding phase2 results");
+									"Previous results do not match operation graph, discarding phase2 results");
 								evaluatePhase2Results = OperationResults();
 							}
 						} else {
@@ -805,10 +805,12 @@ namespace Soup::Core::Build {
 
 		/// <summary>
 		/// Results are keyed by the operation ids of the graph they were saved with and
-		/// must match that graph. For now we use timestamps to help catch erros but this
+		/// must match that graph. For now we use timestamps to help catch errors but this
 		/// should use hashed ids stored in the result file.
+		/// Results with the same time as the graph are kept, a build saves them right
+		/// after it loads a new graph and coarse timestamps give both the same time.
 		/// </summary>
-		bool AreResultsUpToDate(const Path &resultsFile, const Path &graphFile) {
+		bool AreResultsOutdated(const Path &resultsFile, const Path &graphFile) {
 			std::chrono::time_point<std::chrono::file_clock> resultsTime;
 			std::chrono::time_point<std::chrono::file_clock> graphTime;
 			return System::IFileSystem::Current().TryGetLastWriteTime(resultsFile, resultsTime) &&
