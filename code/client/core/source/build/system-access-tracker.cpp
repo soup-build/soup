@@ -25,13 +25,18 @@ namespace Soup::Core {
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
+		// Paths that were reported with a trailing separator. The same directory is
+		// reported with and without one, so every set holds the path without it.
+		std::set<std::string> _directories;
+
 	public:
 		SystemAccessTracker()
 			: _activeProcessCount(0),
 			  _input(),
 			  _inputMissing(),
 			  _output(),
-			  _deleteOnClose() {
+			  _deleteOnClose(),
+			  _directories() {
 		}
 
 		void VerifyResult() {
@@ -47,18 +52,18 @@ namespace Soup::Core {
 		}
 
 		std::set<std::string> GetInput() {
-			return _input;
+			return ToReportedForm(_input);
 		}
 
 		/// <summary>
 		/// The paths the operation looked for, did not find and never saw exist
 		/// </summary>
 		std::set<std::string> GetInputMissing() {
-			return _inputMissing;
+			return ToReportedForm(_inputMissing);
 		}
 
 		std::set<std::string> GetOutput() {
-			return _output;
+			return ToReportedForm(_output);
 		}
 
 		virtual void OnCreateProcess(
@@ -73,16 +78,17 @@ namespace Soup::Core {
 			if (wasBlocked) {
 				Log::Warning("FileReadBlocked: {}", filePath.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = Normalize(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileRead {} {}", FormatUtils::FormatBool(exists), value);
 #endif
 
 				if (exists) {
-					ForgetInputMissing(value);
+					// A path the operation saw exist does not depend on being missing
+					_inputMissing.erase(value);
 					_input.insert(std::move(value));
-				} else if (!ContainsEitherForm(_input, value) && !ContainsEitherForm(_output, value)) {
+				} else if (!_input.contains(value) && !_output.contains(value)) {
 					_inputMissing.insert(std::move(value));
 				}
 			}
@@ -93,13 +99,14 @@ namespace Soup::Core {
 				// TODO: Warning
 				Log::Info("FileWriteBlocked: {}", filePath.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = Normalize(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileWrite {}", value);
 #endif
 
-				ForgetInputMissing(value);
+				// A path the operation created does not depend on being missing
+				_inputMissing.erase(value);
 				_output.insert(std::move(value));
 			}
 		}
@@ -109,7 +116,7 @@ namespace Soup::Core {
 				// TODO: Warning
 				Log::Info("FileDeleteBlocked: {}", filePath.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = Normalize(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileDelete {}", value);
@@ -124,7 +131,7 @@ namespace Soup::Core {
 		}
 
 		virtual void TouchFileDeleteOnClose(Path filePath) override final {
-			auto value = filePath.ToString();
+			auto value = Normalize(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 			Log::Diag("TouchFileDeleteOnClose {}", value);
@@ -139,24 +146,31 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// A directory is written with a trailing separator and looked for without one
+		/// Remove the trailing separator of a directory and remember that it had one
 		/// </summary>
-		static std::string GetAlternateForm(const std::string &value) {
-			auto isDirectoryForm = !value.empty() && value.back() == '/';
-			return isDirectoryForm ? value.substr(0, value.size() - 1) : value + "/";
-		}
+		std::string Normalize(const Path &filePath) {
+			auto value = filePath.ToString();
+			// A root keeps its separator
+			auto isDirectory =
+				value.size() > 1 && value.ends_with('/') && value[value.size() - 2] != ':';
+			if (isDirectory) {
+				value.pop_back();
+				_directories.insert(value);
+			}
 
-		static bool ContainsEitherForm(
-			const std::set<std::string> &values, const std::string &value) {
-			return values.contains(value) || values.contains(GetAlternateForm(value));
+			return value;
 		}
 
 		/// <summary>
-		/// A path the operation saw exist or created does not depend on being missing
+		/// Give the known directories their trailing separator back
 		/// </summary>
-		void ForgetInputMissing(const std::string &value) {
-			_inputMissing.erase(value);
-			_inputMissing.erase(GetAlternateForm(value));
+		std::set<std::string> ToReportedForm(const std::set<std::string> &values) const {
+			auto result = std::set<std::string>();
+			for (auto &value : values) {
+				result.insert(_directories.contains(value) ? value + "/" : value);
+			}
+
+			return result;
 		}
 	};
 }

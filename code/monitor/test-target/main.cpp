@@ -51,6 +51,8 @@ int main(int argc, char **argv) {
 #endif
 
 #if defined(__linux__)
+	if (mode == "shell")
+		return RunShell(argument);
 	if (mode == "link-exists")
 		return LinkThenExists(argument, secondArgument);
 	if (mode == "non-dumpable-exists")

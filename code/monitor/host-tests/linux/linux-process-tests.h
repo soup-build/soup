@@ -75,6 +75,20 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("read: {} exists", link));
 		}
 
+		// A real tool looks for a directory before it creates it. The missing path is
+		// reported without a trailing separator and the new directory with one, so
+		// whoever compares them has to treat both as the same path.
+		// [[Fact]]
+		void CreateDirectory_RealTool_ReportsBothForms() {
+			auto directory = m_context.GetFile("made-by-mkdir");
+
+			auto result = m_context.Run({"shell", "mkdir -p " + directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} missing", directory));
+			result.VerifyEvent(std::format("write: {}/", directory));
+		}
+
 		// Asking about a directory does not depend on what is in it, the trailing
 		// separator records that only its existence matters.
 		// Linux only: the Windows monitor does not tell a directory from a file here.
@@ -256,6 +270,9 @@ namespace Monitor::Tests {
 			className, "ReadLink_IsReported", [&]() { testClass->ReadLink_IsReported(); });
 		state += RunMonitorTest(className, "ReadLink_SymbolicLink_IsReported", [&]() {
 			testClass->ReadLink_SymbolicLink_IsReported();
+		});
+		state += RunMonitorTest(className, "CreateDirectory_RealTool_ReportsBothForms", [&]() {
+			testClass->CreateDirectory_RealTool_ReportsBothForms();
 		});
 		state += RunMonitorTest(className, "Exists_Directory_IsReportedAsDirectory", [&]() {
 			testClass->Exists_Directory_IsReportedAsDirectory();
