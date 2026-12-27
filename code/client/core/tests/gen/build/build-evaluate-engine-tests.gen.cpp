@@ -80,6 +80,21 @@ export TestState RunBuildEvaluateEngineTests() {
 		[&testClass]() {
 			testClass->Execute_TwoOperations_UndeclaredDirectoryInputWithoutFileUnderIt_Fails();
 		});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Approved", [&testClass]() {
+		testClass->Execute_LeftBehind_Approved();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_NotApproved", [&testClass]() {
+		testClass->Execute_LeftBehind_NotApproved();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_DifferentCase", [&testClass]() {
+		testClass->Execute_LeftBehind_DifferentCase();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Mixed", [&testClass]() {
+		testClass->Execute_LeftBehind_Mixed();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Unidentified", [&testClass]() {
+		testClass->Execute_LeftBehind_Unidentified();
+	});
 
 	return state;
 }

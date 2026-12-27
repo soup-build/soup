@@ -3,6 +3,7 @@
 // </copyright>
 
 #pragma once
+#include "imonitor-process.h"
 #include "isystem-access-monitor.h"
 
 namespace Monitor {
@@ -32,7 +33,7 @@ namespace Monitor {
 		/// <summary>
 		/// Creates a process for the provided executable path
 		/// </summary>
-		virtual std::shared_ptr<Opal::System::IProcess> CreateMonitorProcess(
+		virtual std::shared_ptr<IMonitorProcess> CreateMonitorProcess(
 			const Path &executable,
 			std::vector<std::string> arguments,
 			const Path &workingDirectory,

@@ -31,6 +31,14 @@ export TestState RunBuildRunnerTests() {
 		className, "Execute_PackageLock_OverrideBuildDependency", [&testClass]() {
 			testClass->Execute_PackageLock_OverrideBuildDependency();
 		});
+	state += Soup::Test::RunTest(
+		className, "Execute_PreviousGraphOtherVersion_DiscardsGenerateResults", [&testClass]() {
+			testClass->Execute_PreviousGraphOtherVersion_DiscardsGenerateResults();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_PreviousGraph_KeepsGenerateResults", [&testClass]() {
+			testClass->Execute_PreviousGraph_KeepsGenerateResults();
+		});
 
 	return state;
 }

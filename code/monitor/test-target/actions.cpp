@@ -7,12 +7,15 @@
 
 module;
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
+#include <utility>
 
 #if defined(__linux__)
 #include <fcntl.h>
@@ -300,7 +303,7 @@ namespace Monitor::TestTarget {
 	/// <summary>
 	/// Start processes that are still running when this one ends, and print their ids
 	/// </summary>
-	export int LeaveBehind(int count) {
+	export int LeaveBehind(int count, bool isDumpable = true) {
 		for (int i = 0; i < count; i++) {
 			int ready[2];
 			if (pipe(ready) != 0)
@@ -310,6 +313,8 @@ namespace Monitor::TestTarget {
 				return Fail("fork failed");
 			if (child == 0) {
 				DetachFromOutput();
+				if (!isDumpable)
+					prctl(PR_SET_DUMPABLE, 0);
 				close(ready[0]);
 				close(ready[1]);
 				sleep(WaitForeverSeconds);
@@ -324,6 +329,92 @@ namespace Monitor::TestTarget {
 			std::cout << child << std::endl;
 		}
 
+		return 0;
+	}
+
+	/// <summary>
+	/// Start another program that is still running when this one ends, and print its id
+	/// </summary>
+	export int LeaveBehindProgram(const char *program, const char *mode) {
+		int ready[2];
+		if (pipe(ready) != 0)
+			return Fail("pipe failed");
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			close(ready[0]);
+			fcntl(ready[1], F_SETFD, FD_CLOEXEC);
+			execl(program, program, mode, (char *)nullptr);
+			_exit(126);
+		}
+
+		// The write end closes when the program has replaced the child
+		close(ready[1]);
+		char byte;
+		(void)!read(ready[0], &byte, 1);
+		close(ready[0]);
+		std::cout << child << std::endl;
+		return 0;
+	}
+
+	/// <summary>
+	/// Leave a program behind whose file is deleted while it runs
+	/// </summary>
+	export int LeaveBehindDeletedProgram(const char *program) {
+		auto result = LeaveBehindProgram(program, "wait-forever");
+		return result == 0 && unlink(program) != 0 ? Fail("unlink failed") : result;
+	}
+
+	/// <summary>
+	/// Start processes one after the other
+	/// </summary>
+	export int KeepStartingProcesses(int count) {
+		for (int i = 0; i < count; i++) {
+			if (fork() == 0) {
+				sleep(WaitForeverSeconds);
+				_exit(0);
+			}
+		}
+
+		return WaitForever();
+	}
+
+	void *WaitWithoutMainThread(void *argument) {
+		auto arguments = (std::pair<pthread_t, int> *)argument;
+		pthread_join(arguments->first, nullptr);
+		close(arguments->second);
+		sleep(WaitForeverSeconds);
+		_exit(0);
+	}
+
+	/// <summary>
+	/// Leave a process behind whose main thread has ended while another one still runs
+	/// </summary>
+	export int LeaveBehindWithoutMainThread() {
+		int ready[2];
+		if (pipe(ready) != 0)
+			return Fail("pipe failed");
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			close(ready[0]);
+			static auto arguments = std::pair<pthread_t, int>(pthread_self(), ready[1]);
+			pthread_t thread;
+			if (pthread_create(&thread, nullptr, WaitWithoutMainThread, &arguments) != 0)
+				_exit(126);
+			pthread_exit(nullptr);
+		}
+
+		// The other thread closes the write end when the main thread has ended
+		close(ready[1]);
+		char byte;
+		(void)!read(ready[0], &byte, 1);
+		close(ready[0]);
+		std::cout << child << std::endl;
 		return 0;
 	}
 
@@ -389,40 +480,56 @@ namespace Monitor::TestTarget {
 	}
 #elif defined(_WIN32)
 	/// <summary>
-	/// Start processes that are still running when this one ends, and print their ids
+	/// Start another program that is still running when this one ends, and print its id
 	/// </summary>
-	export int LeaveBehind(int count) {
+	export int LeaveBehindProgram(const std::string &program, const std::string &mode) {
 		// Not the working directory of the operation: a directory cannot be removed
 		// while it is the working directory of a process
 		char systemDirectory[MAX_PATH];
 		if (GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
 			return Fail("GetSystemDirectory failed");
 
-		for (int i = 0; i < count; i++) {
-			auto command = "\"" + GetSelf() + "\" wait-forever";
-			STARTUPINFOA startup = {};
-			startup.cb = sizeof(startup);
-			PROCESS_INFORMATION process = {};
+		auto command = "\"" + program + "\" " + mode;
+		STARTUPINFOA startup = {};
+		startup.cb = sizeof(startup);
+		PROCESS_INFORMATION process = {};
 
-			// No handle is inherited: a process that holds the output pipes is waited for
-			if (!CreateProcessA(
-					nullptr,
-					command.data(),
-					nullptr,
-					nullptr,
-					FALSE,
-					DETACHED_PROCESS,
-					nullptr,
-					systemDirectory,
-					&startup,
-					&process))
-				return Fail("CreateProcess failed");
-			std::cout << process.dwProcessId << std::endl;
-			CloseHandle(process.hThread);
-			CloseHandle(process.hProcess);
-		}
-
+		// No handle is inherited: a process that holds the output pipes is waited for
+		if (!CreateProcessA(
+				nullptr,
+				command.data(),
+				nullptr,
+				nullptr,
+				FALSE,
+				DETACHED_PROCESS,
+				nullptr,
+				systemDirectory,
+				&startup,
+				&process))
+			return Fail("CreateProcess failed");
+		std::cout << process.dwProcessId << std::endl;
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
 		return 0;
+	}
+
+	/// <summary>
+	/// Start processes that are still running when this one ends, and print their ids
+	/// </summary>
+	export int LeaveBehind(int count) {
+		auto result = 0;
+		for (int i = 0; i < count && result == 0; i++)
+			result = LeaveBehindProgram(GetSelf(), "wait-forever");
+		return result;
+	}
+
+	/// <summary>
+	/// Start processes one after the other
+	/// </summary>
+	export int KeepStartingProcesses(int count) {
+		// Stops when no more can be started
+		LeaveBehind(count);
+		return WaitForever();
 	}
 
 	/// <summary>
@@ -458,6 +565,19 @@ namespace Monitor::TestTarget {
 		if (waitResult == WAIT_FAILED)
 			return Fail("WaitForMultipleObjects failed");
 		return 0;
+	}
+#endif
+
+#if defined(__linux__) || defined(_WIN32)
+	/// <summary>
+	/// Leave a process behind that is still starting others when this one ends
+	/// </summary>
+	export int LeaveBehindStarter(int count) {
+		auto mode = "keep-starting-" + std::to_string(count);
+		auto self = GetSelf();
+		auto result = LeaveBehindProgram(self.c_str(), mode.c_str());
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		return result;
 	}
 #endif
 }

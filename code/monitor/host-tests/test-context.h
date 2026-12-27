@@ -35,6 +35,7 @@ namespace Monitor::Tests {
 		std::string StandardError;
 		std::vector<std::string> Events;
 		std::vector<std::string> Log;
+		std::vector<LeftBehindProcess> LeftBehind;
 
 		bool HasEvent(std::string_view value) const {
 			return std::find(Events.begin(), Events.end(), value) != Events.end();
@@ -95,6 +96,23 @@ namespace Monitor::Tests {
 		}
 
 		/// <summary>
+		/// Check that these processes were left behind and no other, and that every one
+		/// has the name. No name when the monitor cannot know it.
+		/// </summary>
+		void VerifyLeftBehind(
+			std::vector<long long> processIds, std::optional<std::string> name) const {
+			auto actual = std::vector<long long>();
+			for (auto &process : LeftBehind) {
+				actual.push_back(process.Id);
+				Verify(process.ExecutableName == name, "Verify name of " + process.ToString());
+			}
+
+			std::sort(actual.begin(), actual.end());
+			std::sort(processIds.begin(), processIds.end());
+			Verify(actual == processIds, "Verify the processes that were left behind");
+		}
+
+		/// <summary>
 		/// The whole result for the message of a failed check. The output of the build
 		/// machine is often all there is to find out why a test failed.
 		/// </summary>
@@ -104,6 +122,10 @@ namespace Monitor::Tests {
 			result << "  stdout: <" << Shorten(StandardOutput) << ">\n";
 			result << "  stderr: <" << Shorten(StandardError) << ">\n";
 			AppendLines(result, "events", Events);
+			auto leftBehind = std::vector<std::string>();
+			for (auto &process : LeftBehind)
+				leftBehind.push_back(process.ToString());
+			AppendLines(result, "left behind", leftBehind);
 			// Warnings and errors first, the access trace would push them out
 			auto important = std::vector<std::string>();
 			std::copy_if(
@@ -162,6 +184,22 @@ namespace Monitor::Tests {
 
 		const std::string &GetTarget() const {
 			return m_target;
+		}
+
+		/// <summary>
+		/// The file name of the test program
+		/// </summary>
+		std::string GetTargetName() const {
+			return std::filesystem::path(m_target).filename().string();
+		}
+
+		/// <summary>
+		/// Copy the test program to the test directory under another name
+		/// </summary>
+		std::string CopyTarget(std::string_view name) const {
+			std::filesystem::copy_file(
+				m_target, m_root / name, std::filesystem::copy_options::overwrite_existing);
+			return GetFile(name);
 		}
 
 		/// <summary>
@@ -241,6 +279,7 @@ namespace Monitor::Tests {
 				process->GetStandardError(),
 				monitor->GetEvents(),
 				log->GetMessages(),
+				process->GetLeftBehindProcesses(),
 			};
 		}
 

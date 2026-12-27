@@ -46,6 +46,23 @@ namespace PrintGraph {
 		return builder.str();
 	}
 
+	std::string ToString(const std::vector<Soup::Core::ApprovedProcess> &valueList) {
+		auto builder = std::stringstream();
+		builder << "[";
+		bool isFirst = true;
+		for (auto &value : valueList) {
+			if (!isFirst) {
+				builder << ", ";
+			}
+
+			builder << value.Name << ": " << value.Reason;
+			isFirst = false;
+		}
+
+		builder << "]";
+		return builder.str();
+	}
+
 	void PrintFiles(const Soup::Core::FileSystemState &fileSystemState) {
 		for (const auto &[key, value] : fileSystemState.GetFiles()) {
 			std::cout << "File: " << key << " " << value.ToString() << std::endl;
@@ -70,6 +87,8 @@ namespace PrintGraph {
 			std::cout << "  WriteAccess: " << ToString(operationInfo.WriteAccess) << std::endl;
 			std::cout << "  Children: " << ToString(operationInfo.Children) << std::endl;
 			std::cout << "  DependencyCount: " << operationInfo.DependencyCount << std::endl;
+			std::cout << "  ApprovedProcesses: " << ToString(operationInfo.ApprovedProcesses)
+					  << std::endl;
 		}
 	}
 

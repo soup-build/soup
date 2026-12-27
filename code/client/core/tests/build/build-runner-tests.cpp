@@ -6,10 +6,13 @@ module;
 
 #include <chrono>
 #include <format>
+#include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -34,6 +37,26 @@ using namespace std::chrono;
 using namespace std::chrono_literals;
 
 namespace Soup::Core::Build::UnitTests {
+	/// <summary>
+	/// Counts the previous results of the first evaluate, which is the generate, and ends
+	/// the build
+	/// </summary>
+	class FirstEvaluateEngine : public IEvaluateEngine {
+	public:
+		std::optional<size_t> PreviousResultCount;
+
+		bool Evaluate(
+			OperationGraph & /*operationGraph*/,
+			OperationResults &operationResults,
+			const Path & /*temporaryDirectory*/,
+			const std::vector<Path> & /*globalAllowedReadAccess*/,
+			const std::vector<Path> & /*globalAllowedWriteAccess*/,
+			std::optional<std::function<ValueTable(std::string_view)>> /*processStdOut*/) override {
+			PreviousResultCount = operationResults.GetResults().size();
+			throw std::runtime_error("End of test");
+		}
+	};
+
 	export class BuildRunnerTests {
 	public:
 		// [[Fact]]
@@ -295,6 +318,20 @@ namespace Soup::Core::Build::UnitTests {
 					}),
 				myPackageGenerateResults,
 				"Verify generate results content match expected.");
+		}
+
+		// The file format changed since the last build. The previous results say that the
+		// generate is up to date, but its graph cannot be used, so it has to run again.
+		// [[Fact]]
+		void Execute_PreviousGraphOtherVersion_DiscardsGenerateResults() {
+			VerifyPreviousGenerateResults(std::string("BGR\0\x01\0\0\0", 8), 0);
+		}
+
+		// [[Fact]]
+		void Execute_PreviousGraph_KeepsGenerateResults() {
+			auto content = std::stringstream();
+			GenerateResultWriter::Serialize(GenerateResult(), {}, FileSystemState(), content);
+			VerifyPreviousGenerateResults(content.str(), 1);
 		}
 
 		// [[Fact]]
@@ -2439,6 +2476,96 @@ namespace Soup::Core::Build::UnitTests {
 		static std::chrono::time_point<std::chrono::file_clock> GetEpochTime() {
 			return std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::time_point<std::chrono::system_clock>());
+		}
+
+		void VerifyPreviousGenerateResults(std::string previousGraph, size_t expectedCount) {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto processManager = std::make_shared<MockProcessManager>();
+			auto scopedProcessManager = ScopedProcessManagerRegister(processManager);
+
+			auto packageRoot = Path("C:/WorkingDirectory/my-package/");
+			auto targetDirectory = packageRoot + Path("./out/HASH1/");
+			auto fileSystemState = FileSystemState(
+				0,
+				std::unordered_map<FileId, Path>({}),
+				TestHelpers::BuildDirectoryLookup(
+					{
+						packageRoot + Path("./recipe.sml"),
+					}),
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({}));
+
+			// The state of the previous build
+			fileSystem->CreateMockDirectory(
+				targetDirectory, std::make_shared<MockDirectory>(std::vector<Path>({})));
+			fileSystem->CreateMockFile(
+				targetDirectory + Path("./.soup/generate-phase1.bgr"),
+				std::make_shared<MockFile>(std::stringstream(std::move(previousGraph))));
+			auto previousResults = std::stringstream();
+			OperationResultsWriter::Serialize(
+				OperationResults(
+					{
+						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+					}),
+				{},
+				fileSystemState,
+				previousResults);
+			fileSystem->CreateMockFile(
+				targetDirectory + Path("./.soup/generate-phase1.bor"),
+				std::make_shared<MockFile>(std::move(previousResults)));
+
+			auto arguments = RecipeBuildArguments();
+			arguments.Parallelization = 1;
+			arguments.HostPlatform = "FakePlatform";
+			arguments.WorkingDirectory = packageRoot;
+			auto recipePath = packageRoot + Path("./recipe.sml");
+			auto recipeCache = RecipeCache(
+				{
+					{recipePath.ToString(),
+					 Recipe(RecipeTable(
+						 {
+							 {"Name", "my-package"},
+							 {"Language", "C++|1"},
+						 }))},
+				});
+			auto packageProvider = PackageProvider(
+				1,
+				PackageGraphLookupMap(
+					{
+						{1, PackageGraph(1, 1, ValueTable())},
+					}),
+				PackageLookupMap(
+					{
+						{1,
+						 PackageInfo(
+							 1,
+							 PackageName(std::nullopt, "my-package"),
+							 std::nullopt,
+							 packageRoot,
+							 &recipeCache.GetRecipe(recipePath),
+							 PackageChildrenMap())},
+					}),
+				PackageTargetDirectories({{1, {{1, targetDirectory}}}}));
+			auto evaluateEngine = FirstEvaluateEngine();
+			auto uut = BuildRunner(
+				arguments,
+				Path("C:/Users/Me/.soup/"),
+				{},
+				recipeCache,
+				packageProvider,
+				evaluateEngine,
+				fileSystemState);
+
+			auto exception = Assert::Throws<std::runtime_error>([&uut]() { uut.Execute(); });
+
+			Assert::AreEqual("End of test", exception.what(), "Verify Exception message");
+			Assert::IsTrue(
+				evaluateEngine.PreviousResultCount == expectedCount,
+				"Verify previous generate results match expected.");
 		}
 	};
 }

@@ -4,6 +4,7 @@
 
 #pragma once
 #include "../imonitor-process-manager.h"
+#include "mock-monitor-process.h"
 
 namespace Monitor {
 	/// <summary>
@@ -16,6 +17,7 @@ namespace Monitor {
 		std::vector<std::string> _requests;
 		std::map<std::string, std::string> _executeResults;
 		std::map<std::string, std::function<void(ISystemAccessMonitor &)>> _executeMonitors;
+		std::map<std::string, std::vector<LeftBehindProcess>> _leftBehindProcesses;
 
 	public:
 		/// <summary>
@@ -43,6 +45,14 @@ namespace Monitor {
 		}
 
 		/// <summary>
+		/// Set the processes that a command leaves running
+		/// </summary>
+		void RegisterLeftBehindProcesses(
+			std::string command, std::vector<LeftBehindProcess> processes) {
+			_leftBehindProcesses.emplace(std::move(command), std::move(processes));
+		}
+
+		/// <summary>
 		/// Get the load requests
 		/// </summary>
 		const std::vector<std::string> &GetRequests() const {
@@ -52,7 +62,7 @@ namespace Monitor {
 		/// <summary>
 		/// Creates a process for the provided executable path
 		/// </summary>
-		std::shared_ptr<Opal::System::IProcess> CreateMonitorProcess(
+		std::shared_ptr<IMonitorProcess> CreateMonitorProcess(
 			const Path &executable,
 			std::vector<std::string> arguments,
 			const Path &workingDirectory,
@@ -83,14 +93,19 @@ namespace Monitor {
 			}
 
 			// Check if there is a registered output
+			auto output = std::string();
 			auto findOutput = _executeResults.find(message.str());
-			if (findOutput != _executeResults.end()) {
-				return std::make_shared<Opal::System::MockProcess>(
-					id, _requests, 0, findOutput->second, std::string());
-			} else {
-				return std::make_shared<Opal::System::MockProcess>(
-					id, _requests, 0, std::string(), std::string());
-			}
+			if (findOutput != _executeResults.end())
+				output = findOutput->second;
+
+			// Check if there are registered left behind processes
+			auto leftBehindProcesses = std::vector<LeftBehindProcess>();
+			auto findLeftBehind = _leftBehindProcesses.find(message.str());
+			if (findLeftBehind != _leftBehindProcesses.end())
+				leftBehindProcesses = findLeftBehind->second;
+
+			return std::make_shared<MockMonitorProcess>(
+				id, _requests, 0, std::move(output), std::string(), std::move(leftBehindProcesses));
 		}
 	};
 }

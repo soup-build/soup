@@ -14,6 +14,7 @@ module;
 export module Soup.Core:OperationGraphReader;
 
 import Opal;
+import :ApprovedProcess;
 import :CommandInfo;
 import :FileSystemState;
 import :OperationGraph;
@@ -28,7 +29,7 @@ namespace Soup::Core {
 	export class OperationGraphReader {
 	private:
 		// Binary Operation Graph file format
-		static constexpr uint32_t FileVersion = 6;
+		static constexpr uint32_t FileVersion = 7;
 
 	public:
 		static OperationGraph Deserialize(std::istream &stream, FileSystemState &fileSystemState) {
@@ -91,6 +92,9 @@ namespace Soup::Core {
 			// Read the dependency count
 			auto dependencyCount = ReadUInt32(data, size, offset);
 
+			// Read the approved processes
+			auto approvedProcesses = ReadApprovedProcessList(data, size, offset);
+
 			return OperationInfo(
 				id,
 				std::move(title),
@@ -100,7 +104,8 @@ namespace Soup::Core {
 				std::move(readAccess),
 				std::move(writeAccess),
 				std::move(children),
-				dependencyCount);
+				dependencyCount,
+				std::move(approvedProcesses));
 		}
 
 	private:
@@ -190,6 +195,18 @@ namespace Soup::Core {
 			auto result = std::vector<std::string>(listSize);
 			for (auto i = 0u; i < listSize; i++) {
 				result[i] = ReadString(data, size, offset);
+			}
+
+			return result;
+		}
+
+		static std::vector<ApprovedProcess> ReadApprovedProcessList(
+			char *data, size_t size, size_t &offset) {
+			auto listSize = ReadUInt32(data, size, offset);
+			auto result = std::vector<ApprovedProcess>(listSize);
+			for (auto i = 0u; i < listSize; i++) {
+				result[i].Name = ReadString(data, size, offset);
+				result[i].Reason = ReadString(data, size, offset);
 			}
 
 			return result;

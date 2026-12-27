@@ -14,7 +14,7 @@ namespace Soup.Build.Utilities;
 internal static class GenerateResultReader
 {
 	// Binary Generate Result file format
-	private static uint FileVersion => 1;
+	private static uint FileVersion => 2;
 
 	public static GenerateResult Deserialize(System.IO.BinaryReader reader)
 	{

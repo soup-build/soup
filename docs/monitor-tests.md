@@ -14,7 +14,7 @@ They are integration tests: a real process is started and traced, nothing is moc
 scripts\windows\test-monitor.cmd Debug
 ```
 
-The script builds the two packages below and runs the tests. On Windows it also builds the x64 and x86 client dlls and copies them next to the test executable, the monitor loads them from the folder of the running executable. The pull request build runs the script on both platforms. It prints the name of each test as it starts, the tests that fail and the number that passed and failed, and exits with a non-zero code when one fails. A failed check prints the whole result of the program: exit code, output, the reported accesses and the log. On Linux a run takes less than a second after the build.
+The script builds the two packages below and runs the tests. On Windows it also builds the x64 and x86 client dlls and copies them next to the test executable, the monitor loads them from the folder of the running executable. The pull request build runs the script on both platforms. It prints the name of each test as it starts, the tests that fail and the number that passed and failed, and exits with a non-zero code when one fails. A failed check prints the whole result of the program: exit code, output, the reported accesses, the processes that were left behind and the log. On Linux a run takes less than a second after the build.
 
 ## Layout
 
@@ -22,7 +22,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 |---|---|
 | `code/monitor/test-target/` | `monitor-test-target`, the program that is run under the monitor. Its first argument selects one small behaviour. `main.cpp` only picks the behaviour, the behaviours are in the module in `actions.cpp`. |
 | `code/monitor/host-tests/` | `monitor-host-tests`, the test executable. It takes the path of the test program as its argument. |
-| `code/monitor/host-tests/test-context.h` | Runs the test program under the monitor and returns the exit code, the output, the reported accesses and the log. |
+| `code/monitor/host-tests/test-context.h` | Runs the test program under the monitor and returns the exit code, the output, the reported accesses, the log and the processes that were left behind. |
 | `code/monitor/host-tests/recording-monitor.h` | An `ISystemAccessMonitor` that keeps every reported access as a line of text, for example `read: /path exists` or `write: /path`. |
 | `code/monitor/host-tests/process-tests.h` | Tests that only use `IMonitorProcessManager` and `ISystemAccessMonitor`, the interfaces every platform implements. |
 | `code/monitor/host-tests/platform.h` | The questions the tests ask the operating system: is a process running, is anything still attached to the monitor. |
@@ -52,6 +52,11 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `spawn <mode> <argument>` | Runs itself with the mode in a child process and returns its exit code |
 | `bad-pointers` | Linux. Calls every traced file system call with a pointer that cannot be read |
 | `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |
+| `leave-behind-program <file>` | Leaves another program behind, a copy of the test program with its own name |
+| `leave-behind-starter <count>` | Leaves a process behind that is still starting up to `count` others |
+| `leave-behind-deleted-program <file>` | Linux. Leaves another program behind and deletes its file |
+| `leave-behind-non-dumpable` | Linux. Leaves a process behind whose executable the monitor cannot see |
+| `leave-behind-without-main-thread` | Linux. Leaves a process behind whose main thread has ended |
 | `leave-behind-thread-exec` | Linux. Leaves a process behind that was started by exec from a secondary thread |
 | `children-exit-early` | Starts children that have ended by themselves when it ends |
 
@@ -80,4 +85,5 @@ A test for a fix should fail without the fix. Check that by reverting the fix lo
 
 - A failure between the start of the child process and the start of tracing, and a process that cannot be ended within the time limit. Both need a way to make the monitor fail on purpose.
 - The race in which a process that had ended by itself is described before its exit was seen. It cannot be forced from outside the monitor.
+- A left behind process that cannot be identified on Windows. It needs a process that the monitor is not allowed to open.
 - What only the Windows monitor does: a 32 bit child of a 64 bit process, `CopyFile` and `MoveFile`, delete on close, `SearchPath` and access checks.

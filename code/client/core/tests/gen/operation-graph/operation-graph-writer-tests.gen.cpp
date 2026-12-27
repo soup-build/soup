@@ -22,6 +22,9 @@ export TestState RunOperationGraphWriterTests() {
 	});
 	state += Soup::Test::RunTest(
 		className, "Serialize_Multiple", [&testClass]() { testClass->Serialize_Multiple(); });
+	state += Soup::Test::RunTest(className, "Serialize_ApprovedProcesses", [&testClass]() {
+		testClass->Serialize_ApprovedProcesses();
+	});
 
 	return state;
 }

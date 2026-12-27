@@ -16,6 +16,8 @@ export import :LocalUserConfigExtensionsTests;
 export import :LocalUserConfigTests;
 
 // operation-graph
+export import :ApprovedProcessTests;
+export import :GenerateResultTests;
 export import :OperationGraphTests;
 export import :OperationGraphManagerTests;
 export import :OperationGraphReaderTests;
@@ -56,6 +58,8 @@ export import :RunLocalUserConfigExtensionsTests;
 export import :RunLocalUserConfigTests;
 
 // operation-graph
+export import :RunApprovedProcessTests;
+export import :RunGenerateResultTests;
 export import :RunOperationGraphTests;
 export import :RunOperationGraphManagerTests;
 export import :RunOperationGraphReaderTests;

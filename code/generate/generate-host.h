@@ -197,9 +197,9 @@ namespace Soup::Core::Generate {
 						return SoupLoadActiveState;
 					else if (signature == "loadSharedState_()")
 						return SoupLoadSharedState;
-					else if (signature == "createOperation_(_,_,_,_,_,_)")
+					else if (signature == "createOperation_(_,_,_,_,_,_,_,_)")
 						return SoupCreateOperation;
-					else if (signature == "createPreprocessorOperation_(_,_,_,_,_)")
+					else if (signature == "createPreprocessorOperation_(_,_,_,_,_,_,_)")
 						return SoupCreatePreprocessorOperation;
 					else if (signature == "info_(_)")
 						return SoupLogInfo;
@@ -269,6 +269,18 @@ namespace Soup::Core::Generate {
 			}
 		}
 
+		/// <summary>
+		/// Read the approved processes, passed as a list of names and a list of reasons
+		/// </summary>
+		std::vector<ApprovedProcess> GetSlotApprovedProcesses(
+			int namesSlot, int reasonsSlot, int valueSlot) {
+			auto result = ApprovedProcess::Combine(
+				WrenHelpers::GetSlotStringList(_vm, namesSlot, valueSlot),
+				WrenHelpers::GetSlotStringList(_vm, reasonsSlot, valueSlot));
+			ApprovedProcess::Validate(result);
+			return result;
+		}
+
 		void SoupCreateOperation() {
 			try {
 				Log::Diag("SoupCreateOperation");
@@ -294,7 +306,7 @@ namespace Soup::Core::Generate {
 					throw std::runtime_error(
 						"SoupCreateOperation parameter 3 must be of type list");
 				}
-				auto arguments = WrenHelpers::GetSlotStringList(_vm, 3, 7);
+				auto arguments = WrenHelpers::GetSlotStringList(_vm, 3, 9);
 
 				auto parameter4 = wrenGetSlotType(_vm, 4);
 				if (parameter4 != WREN_TYPE_STRING) {
@@ -308,14 +320,16 @@ namespace Soup::Core::Generate {
 					throw std::runtime_error(
 						"SoupCreateOperation parameter 5 must be of type list");
 				}
-				auto declaredInput = WrenHelpers::GetSlotStringList(_vm, 5, 7);
+				auto declaredInput = WrenHelpers::GetSlotStringList(_vm, 5, 9);
 
 				auto parameter6 = wrenGetSlotType(_vm, 6);
 				if (parameter6 != WREN_TYPE_LIST) {
 					throw std::runtime_error(
 						"SoupCreateOperation parameter 6 must be of type list");
 				}
-				auto declaredOutput = WrenHelpers::GetSlotStringList(_vm, 6, 7);
+				auto declaredOutput = WrenHelpers::GetSlotStringList(_vm, 6, 9);
+
+				auto approvedProcesses = GetSlotApprovedProcesses(7, 8, 9);
 
 				_state->CreateOperation(
 					std::move(title),
@@ -323,7 +337,8 @@ namespace Soup::Core::Generate {
 					std::move(arguments),
 					std::move(workingDirectory),
 					std::move(declaredInput),
-					std::move(declaredOutput));
+					std::move(declaredOutput),
+					std::move(approvedProcesses));
 
 				// No return value
 				wrenEnsureSlots(_vm, 1);
@@ -358,7 +373,7 @@ namespace Soup::Core::Generate {
 					throw std::runtime_error(
 						"SoupCreatePreprocessorOperation parameter 3 must be of type list");
 				}
-				auto arguments = WrenHelpers::GetSlotStringList(_vm, 3, 7);
+				auto arguments = WrenHelpers::GetSlotStringList(_vm, 3, 8);
 
 				auto parameter4 = wrenGetSlotType(_vm, 4);
 				if (parameter4 != WREN_TYPE_STRING) {
@@ -372,14 +387,17 @@ namespace Soup::Core::Generate {
 					throw std::runtime_error(
 						"SoupCreatePreprocessorOperation parameter 5 must be of type list");
 				}
-				auto declaredInput = WrenHelpers::GetSlotStringList(_vm, 5, 7);
+				auto declaredInput = WrenHelpers::GetSlotStringList(_vm, 5, 8);
+
+				auto approvedProcesses = GetSlotApprovedProcesses(6, 7, 8);
 
 				_state->CreatePreprocessorOperation(
 					std::move(title),
 					std::move(executable),
 					std::move(arguments),
 					std::move(workingDirectory),
-					std::move(declaredInput));
+					std::move(declaredInput),
+					std::move(approvedProcesses));
 
 				// No return value
 				wrenEnsureSlots(_vm, 1);
@@ -476,6 +494,12 @@ namespace Soup::Core::Generate {
 			"\n"
 			"	static createOperation(title, executable, arguments, workingDirectory, "
 			"		declaredInput, declaredOutput) {\n"
+			"		createOperation(title, executable, arguments, workingDirectory, "
+			"			declaredInput, declaredOutput, [])\n"
+			"	}\n"
+			"\n"
+			"	static createOperation(title, executable, arguments, workingDirectory, "
+			"		declaredInput, declaredOutput, approvedProcesses) {\n"
 			"		if (!(title is String)) Fiber.abort(\"Title must be a string.\")\n"
 			"		if (!(executable is String)) Fiber.abort(\"Executable must be a string.\")\n"
 			"		if (!(arguments is List)) Fiber.abort(\"Arguments must be a list.\")\n"
@@ -484,20 +508,44 @@ namespace Soup::Core::Generate {
 			"		if (!(declaredInput is List)) Fiber.abort(\"DeclaredInput must be a list.\")\n"
 			"		if (!(declaredOutput is List))"
 			"			Fiber.abort(\"DeclaredOutput must be a list.\")\n"
+			"		checkApprovedProcesses_(approvedProcesses)\n"
 			"		createOperation_(title, executable, arguments, workingDirectory, "
-			"			declaredInput, declaredOutput)\n"
+			"			declaredInput, declaredOutput, "
+			"			approvedProcesses.map {|value| value[\"Name\"] }.toList, "
+			"			approvedProcesses.map {|value| value[\"Reason\"] }.toList)\n"
 			"	}\n"
 			"\n"
 			"	static createPreprocessorOperation(title, executable, arguments, workingDirectory, "
 			"		declaredInput) {\n"
+			"		createPreprocessorOperation(title, executable, arguments, workingDirectory, "
+			"			declaredInput, [])\n"
+			"	}\n"
+			"\n"
+			"	static createPreprocessorOperation(title, executable, arguments, workingDirectory, "
+			"		declaredInput, approvedProcesses) {\n"
 			"		if (!(title is String)) Fiber.abort(\"Title must be a string.\")\n"
 			"		if (!(executable is String)) Fiber.abort(\"Executable must be a string.\")\n"
 			"		if (!(arguments is List)) Fiber.abort(\"Arguments must be a list.\")\n"
 			"		if (!(workingDirectory is String))"
 			"			Fiber.abort(\"WorkingDirectory must be a string.\")\n"
 			"		if (!(declaredInput is List)) Fiber.abort(\"DeclaredInput must be a list.\")\n"
+			"		checkApprovedProcesses_(approvedProcesses)\n"
 			"		createPreprocessorOperation_(title, executable, arguments, workingDirectory, "
-			"			declaredInput)\n"
+			"			declaredInput, "
+			"			approvedProcesses.map {|value| value[\"Name\"] }.toList, "
+			"			approvedProcesses.map {|value| value[\"Reason\"] }.toList)\n"
+			"	}\n"
+			"\n"
+			"	static checkApprovedProcesses_(approvedProcesses) {\n"
+			"		if (!(approvedProcesses is List))"
+			"			Fiber.abort(\"ApprovedProcesses must be a list.\")\n"
+			"		for (value in approvedProcesses) {\n"
+			"			if (!(value is Map) || value.count != 2 ||"
+			"				!(value[\"Name\"] is String) || !(value[\"Reason\"] is String)) {\n"
+			"				Fiber.abort(\"ApprovedProcesses must contain tables with only the "
+			"strings Name and Reason.\")\n"
+			"			}\n"
+			"		}\n"
 			"	}\n"
 			"\n"
 			"	static info(message) {\n"
@@ -519,9 +567,10 @@ namespace Soup::Core::Generate {
 			"	foreign static loadActiveState_()\n"
 			"	foreign static loadSharedState_()\n"
 			"	foreign static createOperation_(title, executable, arguments, workingDirectory, "
-			"		declaredInput, declaredOutput)\n"
-			"	foreign static createPreprocessorOperation_(title, executable, arguments, workingDirectory, "
-			"		declaredInput)\n"
+			"		declaredInput, declaredOutput, approvedNames, approvedReasons)\n"
+			"	foreign static createPreprocessorOperation_(title, executable, arguments, "
+			"workingDirectory, "
+			"		declaredInput, approvedNames, approvedReasons)\n"
 			"	foreign static info_(message)\n"
 			"	foreign static warning_(message)\n"
 			"	foreign static error_(message)\n"

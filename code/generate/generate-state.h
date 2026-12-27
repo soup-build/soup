@@ -80,7 +80,8 @@ namespace Soup::Core::Generate {
 			std::vector<std::string> arguments,
 			std::string workingDirectory,
 			std::vector<std::string> declaredInput,
-			std::vector<std::string> declaredOutput) {
+			std::vector<std::string> declaredOutput,
+			std::vector<ApprovedProcess> approvedProcesses) {
 			auto declaredInputPaths = std::vector<Path>();
 			for (auto &value : declaredInput)
 				declaredInputPaths.push_back(Path(std::move(value)));
@@ -95,7 +96,8 @@ namespace Soup::Core::Generate {
 				std::move(arguments),
 				Path(std::move(workingDirectory)),
 				std::move(declaredInputPaths),
-				std::move(declaredOutputPaths));
+				std::move(declaredOutputPaths),
+				std::move(approvedProcesses));
 		}
 
 		/// <summary>
@@ -106,7 +108,8 @@ namespace Soup::Core::Generate {
 			std::string executable,
 			std::vector<std::string> arguments,
 			std::string workingDirectory,
-			std::vector<std::string> declaredInput) {
+			std::vector<std::string> declaredInput,
+			std::vector<ApprovedProcess> approvedProcesses) {
 			auto declaredInputPaths = std::vector<Path>();
 			for (auto &value : declaredInput)
 				declaredInputPaths.push_back(Path(std::move(value)));
@@ -119,7 +122,8 @@ namespace Soup::Core::Generate {
 				std::move(arguments),
 				Path(std::move(workingDirectory)),
 				std::move(declaredInputPaths),
-				std::move(declaredOutputPaths));
+				std::move(declaredOutputPaths),
+				std::move(approvedProcesses));
 		}
 
 		void Update(ValueTable activeState, ValueTable sharedState) {

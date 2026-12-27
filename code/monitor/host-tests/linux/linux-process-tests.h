@@ -235,7 +235,63 @@ namespace Monitor::Tests {
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
-			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+			Platform::VerifyNothingAttached();
+		}
+
+		// The link to the executable is marked when the file is gone. The mark is not a
+		// part of the name.
+		// Linux only: Windows does not delete the file of a running program.
+		// [[Fact]]
+		void LeftBehind_DeletedProgram_IsNamed() {
+			auto name = std::string("deleted-helper");
+			auto result =
+				m_context.Run({"leave-behind-deleted-program", m_context.CopyTarget(name)});
+
+			result.VerifyExitCode(0);
+			result.Verify(!m_context.Exists(name), "Verify the program is deleted");
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			result.VerifyLeftBehind(processIds, name);
+		}
+
+		// A file name that looks like the mark of a deleted file is still the name.
+		// [[Fact]]
+		void LeftBehind_NameEndsLikeDeletedProgram_IsNamed() {
+			auto name = std::string("helper (deleted)");
+			auto result = m_context.Run({"leave-behind-program", m_context.CopyTarget(name)});
+
+			result.VerifyExitCode(0);
+			result.VerifyLeftBehind(TestContext::ParseProcessIds(result.StandardOutput), name);
+		}
+
+		// The main thread has no executable any more when it ended before the others. The
+		// process is found and named by the thread that still runs.
+		// [[Fact]]
+		void LeftBehind_WithoutMainThread_IsEndedAndReported() {
+			auto result = m_context.Run({"leave-behind-without-main-thread"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// A non-dumpable process does not let the monitor see its executable. It must be
+		// in the list without a name and not go missing. Root can see it anyway.
+		// [[Fact]]
+		void LeftBehind_NonDumpable_IsReportedAsUnidentified() {
+			auto result = m_context.Run({"leave-behind-non-dumpable"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			auto name = geteuid() == 0 ? std::optional<std::string>(m_context.GetTargetName())
+									   : std::nullopt;
+			result.VerifyLeftBehind(processIds, name);
+			TestContext::VerifyNotRunning(processIds);
 			Platform::VerifyNothingAttached();
 		}
 
@@ -287,6 +343,20 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
 		});
+		state += RunMonitorTest(className, "LeftBehind_DeletedProgram_IsNamed", [&]() {
+			testClass->LeftBehind_DeletedProgram_IsNamed();
+		});
+		state += RunMonitorTest(className, "LeftBehind_NameEndsLikeDeletedProgram_IsNamed", [&]() {
+			testClass->LeftBehind_NameEndsLikeDeletedProgram_IsNamed();
+		});
+		state +=
+			RunMonitorTest(className, "LeftBehind_WithoutMainThread_IsEndedAndReported", [&]() {
+				testClass->LeftBehind_WithoutMainThread_IsEndedAndReported();
+			});
+		state +=
+			RunMonitorTest(className, "LeftBehind_NonDumpable_IsReportedAsUnidentified", [&]() {
+				testClass->LeftBehind_NonDumpable_IsReportedAsUnidentified();
+			});
 		return state;
 	}
 }

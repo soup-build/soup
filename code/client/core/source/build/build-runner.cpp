@@ -309,6 +309,7 @@ namespace Soup::Core::Build {
 			/////////////////////////////////////////////
 			Log::Info("Checking for existing Generate Phase 1 Result");
 			Log::Diag(generatePhase1ResultFile.ToString());
+			auto hasExistingGraph = false;
 			auto hasExistingResult = GenerateResultManager::TryLoadState(
 				generatePhase1ResultFile, generatePhase1Result, _fileSystemState);
 
@@ -334,7 +335,7 @@ namespace Soup::Core::Build {
 					Log::Info("Checking for existing Generate Phase 2 Result");
 
 					Log::Diag(generatePhase2ResultFile.ToString());
-					auto hasExistingGraph = OperationGraphManager::TryLoadState(
+					hasExistingGraph = OperationGraphManager::TryLoadState(
 						generatePhase2ResultFile, generatePhase2Result, _fileSystemState);
 					if (hasExistingGraph) {
 						Log::Info("Phase2 previous graph found");
@@ -375,6 +376,7 @@ namespace Soup::Core::Build {
 
 			auto ranGeneratePhase1 = RunGenerateCore(
 				true,
+				hasExistingResult,
 				packageInfo,
 				macroPackageDirectory,
 				macroTargetDirectory,
@@ -432,6 +434,7 @@ namespace Soup::Core::Build {
 
 				auto ranGeneratePhase2 = RunGenerateCore(
 					false,
+					hasExistingGraph,
 					packageInfo,
 					macroPackageDirectory,
 					macroTargetDirectory,
@@ -487,6 +490,7 @@ namespace Soup::Core::Build {
 		/// </summary>
 		bool RunGenerateCore(
 			bool isFirstRun,
+			bool hasExistingGraph,
 			const PackageInfo &packageInfo,
 			const Path &macroPackageDirectory,
 			const Path &macroTargetDirectory,
@@ -646,6 +650,13 @@ namespace Soup::Core::Build {
 			if (OperationResultsManager::TryLoadState(
 					generateResultFile, generateResults, _fileSystemState)) {
 				Log::Info("Previous results found");
+
+				// A graph from a version with another file format cannot be loaded. The
+				// generate has to run again then, even if none of its inputs changed.
+				if (!hasExistingGraph) {
+					Log::Info("No previous graph, discarding generate results");
+					generateResults = OperationResults();
+				}
 			} else {
 				Log::Info("No previous results found");
 			}

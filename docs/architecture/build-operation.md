@@ -1,3 +1,42 @@
 # Build Operation
 
 The smallest unit of work that makes up the build graph produced during the generate phase. The operation contains the working folder, executable, command line arguments and declared input and output files. The input/output set are used to combine individual operations into a Directed Acyclic Graph (DAG) that is required for a well structured build.
+
+## Creating an operation
+A [Build Extension](build-extension.md) creates operations through the `Soup` class of the `soup` module:
+
+```wren
+Soup.createOperation(title, executable, arguments, workingDirectory, declaredInput, declaredOutput)
+Soup.createOperation(title, executable, arguments, workingDirectory, declaredInput, declaredOutput, approvedProcesses)
+
+Soup.createPreprocessorOperation(title, executable, arguments, workingDirectory, declaredInput)
+Soup.createPreprocessorOperation(title, executable, arguments, workingDirectory, declaredInput, approvedProcesses)
+```
+
+The versions with `approvedProcesses` need a version of Soup that has them.
+
+## Approved processes
+Every process an operation starts has to end with it, see [No build servers or daemons](../decisions/0002-no-build-servers-or-daemons.md). A process that is still running when the main process of the operation exits is ended and reported in a warning. The approved processes of an operation are the ones a tool is known to leave behind and that cannot be turned off. The warning for an approved process has the reason it was approved for, the warning for any other process says that it is not approved.
+
+```wren
+Soup.createOperation(
+  title,
+  program.toString,
+  arguments,
+  workingDirectory.toString,
+  inputFiles,
+  outputFiles,
+  [
+    {
+      "Name": "helper.exe",
+      "Reason": "The tool starts it to report usage and has no option to turn it off.",
+    },
+  ])
+```
+
+* **Name** is the file name of the executable, without a directory. The whole name has to match, there are no wildcards. Windows ignores the case of the letters A to Z.
+* **Reason** says why the process has to exist. It cannot be empty.
+
+The generate phase fails when a name is empty or has a directory, when a reason is empty, or when a name is listed twice.
+
+The name is the one of the file that runs. On Linux that is the file a symbolic link leads to, and for a script it is the interpreter. A process that cannot be identified is reported as `<unidentified>` and is never approved, for example a Linux program that makes itself non-dumpable.

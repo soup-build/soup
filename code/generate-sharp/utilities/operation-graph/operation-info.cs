@@ -10,6 +10,12 @@ namespace Soup.Build.Utilities;
 
 public record OperationId(uint Value);
 
+/// <summary>
+/// A process the operation is known to leave running, by the file name of its executable, and
+/// the reason it has to exist
+/// </summary>
+public record ApprovedProcess(string Name, string Reason);
+
 public class OperationInfo : IEquatable<OperationInfo>
 {
 	/// <summary>
@@ -25,7 +31,8 @@ public class OperationInfo : IEquatable<OperationInfo>
 			[],
 			[],
 			[],
-			0)
+			0,
+			[])
 	{
 	}
 
@@ -49,7 +56,8 @@ public class OperationInfo : IEquatable<OperationInfo>
 			readAccess,
 			writeAccess,
 			[],
-			0)
+			0,
+			[])
 	{
 	}
 
@@ -65,7 +73,8 @@ public class OperationInfo : IEquatable<OperationInfo>
 		IList<FileId> readAccess,
 		IList<FileId> writeAccess,
 		IList<OperationId> children,
-		uint dependencyCount)
+		uint dependencyCount,
+		IList<ApprovedProcess> approvedProcesses)
 	{
 		this.Id = id;
 		this.Title = title;
@@ -76,6 +85,7 @@ public class OperationInfo : IEquatable<OperationInfo>
 		this.WriteAccess = writeAccess;
 		this.Children = children;
 		this.DependencyCount = dependencyCount;
+		this.ApprovedProcesses = approvedProcesses;
 	}
 
 	public bool Equals(OperationInfo? other)
@@ -91,7 +101,8 @@ public class OperationInfo : IEquatable<OperationInfo>
 			Enumerable.SequenceEqual(this.ReadAccess, other.ReadAccess) &&
 			Enumerable.SequenceEqual(this.WriteAccess, other.WriteAccess) &&
 			Enumerable.SequenceEqual(this.Children, other.Children) &&
-			this.DependencyCount == other.DependencyCount;
+			this.DependencyCount == other.DependencyCount &&
+			Enumerable.SequenceEqual(this.ApprovedProcesses, other.ApprovedProcesses);
 
 		return result;
 	}
@@ -127,4 +138,5 @@ public class OperationInfo : IEquatable<OperationInfo>
 	public IList<FileId> WriteAccess { get; init; }
 	public IList<OperationId> Children { get; init; }
 	public uint DependencyCount { get; set; }
+	public IList<ApprovedProcess> ApprovedProcesses { get; init; }
 }

@@ -20,6 +20,7 @@ module;
 
 export module Soup.Core:BuildEvaluateEngine;
 
+import :ApprovedProcess;
 import :BuildEvaluateGraphState;
 import :BuildFailedException;
 import :BuildHistoryChecker;
@@ -319,6 +320,7 @@ namespace Soup::Core {
 				Log::Diag(file.ToString());
 
 			std::shared_ptr<System::IProcess> process = nullptr;
+			std::shared_ptr<Monitor::IMonitorProcess> monitorProcess = nullptr;
 			if (_disableMonitor) {
 				process = System::IProcessManager::Current().CreateProcess(
 					operationInfo.Command.Executable,
@@ -326,7 +328,7 @@ namespace Soup::Core {
 					operationInfo.Command.WorkingDirectory,
 					true);
 			} else {
-				process = Monitor::IMonitorProcessManager::Current().CreateMonitorProcess(
+				monitorProcess = Monitor::IMonitorProcessManager::Current().CreateMonitorProcess(
 					operationInfo.Command.Executable,
 					operationInfo.Command.Arguments,
 					operationInfo.Command.WorkingDirectory,
@@ -336,10 +338,14 @@ namespace Soup::Core {
 					_partialMonitor,
 					std::move(allowedReadAccess),
 					std::move(allowedWriteAccess));
+				process = monitorProcess;
 			}
 
 			process->Start();
 			process->WaitForExit();
+
+			if (monitorProcess != nullptr)
+				ReportLeftBehindProcesses(operationInfo, monitorProcess->GetLeftBehindProcesses());
 
 			auto stdOut = process->GetStandardOutput();
 			auto stdErr = process->GetStandardError();
@@ -406,6 +412,59 @@ namespace Soup::Core {
 				// operations
 				Log::Error("Operation exited with non-success code: {}", exitCode);
 				throw BuildFailedException();
+			}
+		}
+
+		/// <summary>
+		/// Warn about the processes that were still running when the main process of the
+		/// operation exited. The monitor has ended them already.
+		/// </summary>
+		void ReportLeftBehindProcesses(
+			const OperationInfo &operationInfo,
+			const std::vector<Monitor::LeftBehindProcess> &leftBehindProcesses) {
+			auto approved = std::vector<std::string>(operationInfo.ApprovedProcesses.size());
+			auto notApproved = std::string();
+			auto append = [](std::string &list, const Monitor::LeftBehindProcess &process) {
+				if (!list.empty())
+					list += ", ";
+				list += process.ToString();
+			};
+
+			for (auto &process : leftBehindProcesses) {
+				// A process that could not be identified never matches an approval
+				auto approval = operationInfo.ApprovedProcesses.end();
+				if (process.ExecutableName.has_value()) {
+					approval = std::find_if(
+						operationInfo.ApprovedProcesses.begin(),
+						operationInfo.ApprovedProcesses.end(),
+						[&](const ApprovedProcess &value) {
+							return value.IsMatch(process.ExecutableName.value());
+						});
+				}
+
+				if (approval != operationInfo.ApprovedProcesses.end())
+					append(approved[approval - operationInfo.ApprovedProcesses.begin()], process);
+				else
+					append(notApproved, process);
+			}
+
+			for (size_t i = 0; i < approved.size(); i++) {
+				if (!approved[i].empty()) {
+					Log::Warning(
+						"Operation \"{}\" left an approved process running that was ended: {}. "
+						"Reason: {}",
+						operationInfo.Title,
+						approved[i],
+						operationInfo.ApprovedProcesses[i].Reason);
+				}
+			}
+
+			if (!notApproved.empty()) {
+				Log::Warning(
+					"Operation \"{}\" left a process running that is not approved and was ended: "
+					"{}",
+					operationInfo.Title,
+					notApproved);
 			}
 		}
 

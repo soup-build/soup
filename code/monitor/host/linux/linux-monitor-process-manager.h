@@ -21,7 +21,7 @@ namespace Monitor::Linux {
 		/// <summary>
 		/// Creates a process for the provided executable path
 		/// </summary>
-		std::shared_ptr<Opal::System::IProcess> CreateMonitorProcess(
+		std::shared_ptr<IMonitorProcess> CreateMonitorProcess(
 			const Path &executable,
 			std::vector<std::string> arguments,
 			const Path &workingDirectory,

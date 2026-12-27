@@ -6,10 +6,12 @@ module;
 
 #include <chrono>
 #include <string>
+#include <vector>
 
 export module Soup.Core:OperationInfo;
 
 import Opal;
+import :ApprovedProcess;
 import :CommandInfo;
 import :FileSystemState;
 
@@ -36,6 +38,9 @@ export namespace Soup::Core {
 		std::vector<OperationId> Children;
 		uint32_t DependencyCount;
 
+		// Processes the operation may leave running
+		std::vector<ApprovedProcess> ApprovedProcesses;
+
 	public:
 		OperationInfo()
 			: Id(0),
@@ -46,7 +51,8 @@ export namespace Soup::Core {
 			  ReadAccess(),
 			  WriteAccess(),
 			  Children(),
-			  DependencyCount(0) {
+			  DependencyCount(0),
+			  ApprovedProcesses() {
 		}
 
 		OperationInfo(
@@ -56,7 +62,8 @@ export namespace Soup::Core {
 			std::vector<FileId> declaredInput,
 			std::vector<FileId> declaredOutput,
 			std::vector<FileId> readAccess,
-			std::vector<FileId> writeAccess)
+			std::vector<FileId> writeAccess,
+			std::vector<ApprovedProcess> approvedProcesses = {})
 			: Id(id),
 			  Title(std::move(title)),
 			  Command(std::move(command)),
@@ -65,7 +72,8 @@ export namespace Soup::Core {
 			  ReadAccess(std::move(readAccess)),
 			  WriteAccess(std::move(writeAccess)),
 			  Children(),
-			  DependencyCount(0) {
+			  DependencyCount(0),
+			  ApprovedProcesses(std::move(approvedProcesses)) {
 		}
 
 		OperationInfo(
@@ -77,7 +85,8 @@ export namespace Soup::Core {
 			std::vector<FileId> readAccess,
 			std::vector<FileId> writeAccess,
 			std::vector<OperationId> children,
-			uint32_t dependencyCount)
+			uint32_t dependencyCount,
+			std::vector<ApprovedProcess> approvedProcesses = {})
 			: Id(id),
 			  Title(std::move(title)),
 			  Command(std::move(command)),
@@ -86,14 +95,16 @@ export namespace Soup::Core {
 			  ReadAccess(std::move(readAccess)),
 			  WriteAccess(std::move(writeAccess)),
 			  Children(std::move(children)),
-			  DependencyCount(dependencyCount) {
+			  DependencyCount(dependencyCount),
+			  ApprovedProcesses(std::move(approvedProcesses)) {
 		}
 
 		bool operator==(const OperationInfo &rhs) const {
 			return Id == rhs.Id && Title == rhs.Title && Command == rhs.Command &&
 				   DeclaredInput == rhs.DeclaredInput && DeclaredOutput == rhs.DeclaredOutput &&
 				   ReadAccess == rhs.ReadAccess && WriteAccess == rhs.WriteAccess &&
-				   Children == rhs.Children && DependencyCount == rhs.DependencyCount;
+				   Children == rhs.Children && DependencyCount == rhs.DependencyCount &&
+				   ApprovedProcesses == rhs.ApprovedProcesses;
 		}
 	};
 }

@@ -49,6 +49,10 @@ public class OperationDetailsViewModel : ViewModelBase
 		{
 			Children = [.. writeAccessFiles.Select(value => new PropertyValueViewModel(string.Empty, value.ToString()))],
 		});
+		this.Properties.Add(new PropertyValueViewModel("ApprovedProcesses", null)
+		{
+			Children = [.. operation.ApprovedProcesses.Select(value => new PropertyValueViewModel(value.Name, value.Reason))],
+		});
 
 		if (operationResult != null)
 		{

@@ -46,6 +46,12 @@ int main(int argc, char **argv) {
 #if defined(__linux__) || defined(_WIN32)
 	if (mode == "leave-behind")
 		return LeaveBehind(std::atoi(argument));
+	if (mode == "leave-behind-program")
+		return LeaveBehindProgram(argument, "wait-forever");
+	if (mode == "leave-behind-starter")
+		return LeaveBehindStarter(std::atoi(argument));
+	if (mode.starts_with("keep-starting-"))
+		return KeepStartingProcesses(std::atoi(mode.substr(14).c_str()));
 	if (mode == "children-exit-early")
 		return ChildrenExitEarly();
 #endif
@@ -65,6 +71,12 @@ int main(int argc, char **argv) {
 		return ReadLink(argument);
 	if (mode == "bad-pointers")
 		return BadPointers();
+	if (mode == "leave-behind-deleted-program")
+		return LeaveBehindDeletedProgram(argument);
+	if (mode == "leave-behind-non-dumpable")
+		return LeaveBehind(1, false);
+	if (mode == "leave-behind-without-main-thread")
+		return LeaveBehindWithoutMainThread();
 	if (mode == "leave-behind-thread-exec")
 		return LeaveBehindThreadExec();
 #endif

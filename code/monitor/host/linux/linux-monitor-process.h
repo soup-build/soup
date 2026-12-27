@@ -3,6 +3,7 @@
 // </copyright>
 
 #pragma once
+#include "../imonitor-process.h"
 #include "linux-system-access-monitor.h"
 #include "linux-system-logger-monitor.h"
 #include "linux-system-monitor-fork.h"
@@ -12,7 +13,7 @@ namespace Monitor::Linux {
 	/// <summary>
 	/// A Linux platform specific process executable using system
 	/// </summary>
-	export class LinuxMonitorProcess : public Opal::System::IProcess {
+	export class LinuxMonitorProcess : public IMonitorProcess {
 	private:
 		// Input
 		Path m_executable;
@@ -32,6 +33,8 @@ namespace Monitor::Linux {
 		std::stringstream m_stdErr;
 		std::atomic<bool> m_stopOutputReader;
 		int m_exitCode;
+		std::vector<LeftBehindProcess> m_leftBehindProcesses;
+		bool m_isLeftBehindIncomplete;
 
 	public:
 		/// <summary>
@@ -60,7 +63,9 @@ namespace Monitor::Linux {
 			  m_stdErrReadHandle(-1),
 			  m_isFinished(false),
 			  m_stopOutputReader(false),
-			  m_exitCode(-1) {
+			  m_exitCode(-1),
+			  m_leftBehindProcesses(),
+			  m_isLeftBehindIncomplete(false) {
 		}
 
 		/// <summary>
@@ -168,8 +173,15 @@ namespace Monitor::Linux {
 					// A process that cannot be ended is still traced by this thread. Its
 					// accesses would be recorded for every operation that runs here later
 					throw std::runtime_error(
-						"Processes of the operation could not be ended, the build cannot continue");
+						std::format(
+							"Processes of the operation could not be ended, the build cannot "
+							"continue: {}",
+							ToString(m_leftBehindProcesses)));
 				}
+
+				if (m_isLeftBehindIncomplete)
+					throw std::runtime_error(
+						"Failed to record the processes the operation left running");
 
 				DebugTrace("Parent done");
 			}
@@ -208,6 +220,15 @@ namespace Monitor::Linux {
 			if (!m_isFinished)
 				throw std::runtime_error("Process has not finished.");
 			return m_stdErr.str();
+		}
+
+		/// <summary>
+		/// Get the processes the main process left running
+		/// </summary>
+		std::vector<LeftBehindProcess> GetLeftBehindProcesses() override final {
+			if (!m_isFinished)
+				throw std::runtime_error("Process has not finished.");
+			return m_leftBehindProcesses;
 		}
 
 	private:
@@ -517,28 +538,85 @@ namespace Monitor::Linux {
 			});
 		}
 
+		// The executable name by process id, not set when it could not be identified
+		using LeftBehindMap = std::map<pid_t, std::optional<std::string>>;
+
 		/// <summary>
-		/// Check if a traced task is a process that is still running after the main
-		/// process ended, and get its process id and name for the warning.
-		/// Returns false for threads of the main process and for tasks that have
-		/// already exited, they are not reported.
+		/// Add the process of a traced task when it is still running after the main process
+		/// ended. Threads of the main process and tasks that have already exited are not
+		/// added. Must run before the task is killed, the kernel forgets the executable.
 		/// </summary>
-		bool TryGetLeftBehindProcess(pid_t taskId, pid_t &processId, std::string &name) {
+		void AddLeftBehindProcess(pid_t taskId, LeftBehindMap &leftBehind) {
+			pid_t processId;
+			char state;
+			if (!TryReadTaskStatus(taskId, processId, state)) {
+				// Only a task that is gone was not left behind, any other failure says
+				// nothing about it
+				bool isGone = kill(taskId, 0) < 0 && errno == ESRCH;
+				if (!isGone)
+					leftBehind.try_emplace(taskId, std::nullopt);
+				return;
+			}
+
+			bool hasExited = state == 'Z' || state == 'X' || state == 'x';
+			if (processId == m_processId || hasExited)
+				return;
+
+			auto &name = leftBehind.try_emplace(processId, std::nullopt).first->second;
+			if (!name.has_value())
+				name = TryGetExecutableName(taskId);
+		}
+
+		/// <summary>
+		/// Get the file name of the executable a task runs. The name in the status file is
+		/// not used, it is cut off at 15 characters and the program can change it.
+		/// The task id is used and not the process id, the main thread can be gone while
+		/// others still run and has no executable then.
+		/// </summary>
+		static std::optional<std::string> TryGetExecutableName(pid_t taskId) {
+			auto link = std::format("/proc/{}/exe", taskId);
+			char buffer[PATH_MAX];
+			auto length = readlink(link.c_str(), buffer, sizeof(buffer));
+			if (length <= 0 || (size_t)length >= sizeof(buffer))
+				return std::nullopt;
+
+			auto path = std::string(buffer, (size_t)length);
+
+			// The kernel marks an executable that was deleted or replaced, unless this is
+			// the real name of the file
+			constexpr std::string_view DeletedSuffix = " (deleted)";
+			if (path.ends_with(DeletedSuffix)) {
+				struct stat linked;
+				struct stat named;
+				bool isRealName = stat(link.c_str(), &linked) == 0 &&
+								  stat(path.c_str(), &named) == 0 &&
+								  linked.st_dev == named.st_dev && linked.st_ino == named.st_ino;
+				if (!isRealName)
+					path.resize(path.size() - DeletedSuffix.size());
+			}
+
+			auto name = path.substr(path.find_last_of('/') + 1);
+			if (name.empty())
+				return std::nullopt;
+			return name;
+		}
+
+		/// <summary>
+		/// Read the process id and the state of a task
+		/// </summary>
+		static bool TryReadTaskStatus(pid_t taskId, pid_t &processId, char &state) {
+			processId = 0;
+			state = '\0';
 			auto file = fopen(std::format("/proc/{}/status", taskId).c_str(), "r");
 			if (file == nullptr)
 				return false;
 
 			char line[256];
-			char state = '\0';
-			processId = 0;
-			name.clear();
 			while (fgets(line, sizeof(line), file) != nullptr) {
 				auto value = std::string_view(line);
 				if (value.ends_with('\n'))
 					value.remove_suffix(1);
-				if (value.starts_with("Name:\t")) {
-					name = std::string(value.substr(6));
-				} else if (value.starts_with("State:\t") && value.size() > 7) {
+				if (value.starts_with("State:\t") && value.size() > 7) {
 					state = value[7];
 				} else if (value.starts_with("Tgid:\t")) {
 					processId = (pid_t)atoi(line + 6);
@@ -547,8 +625,7 @@ namespace Monitor::Linux {
 
 			fclose(file);
 
-			bool hasExited = state == 'Z' || state == 'X' || state == 'x';
-			return processId > 0 && processId != m_processId && !hasExited;
+			return processId > 0 && state != '\0';
 		}
 
 		/// <summary>
@@ -562,15 +639,14 @@ namespace Monitor::Linux {
 		bool StopRemainingProcesses(
 			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
 			// Report processes that outlived a finished operation.
-			auto leftBehind = std::map<pid_t, std::string>();
+			auto leftBehind = LeftBehindMap();
 			auto checkLeftBehind = [&](pid_t taskId) noexcept {
 				try {
-					pid_t processId;
-					std::string name;
-					if (mainProcessExited && TryGetLeftBehindProcess(taskId, processId, name))
-						leftBehind.emplace(processId, std::move(name));
+					if (mainProcessExited)
+						AddLeftBehindProcess(taskId, leftBehind);
 				} catch (...) {
-					// The report is useful, but is not required.
+					// The cleanup has to finish, the caller fails the operation after it
+					m_isLeftBehindIncomplete = true;
 				}
 			};
 
@@ -692,24 +768,10 @@ namespace Monitor::Linux {
 			}
 
 			try {
-				if (!leftBehind.empty()) {
-					auto names = std::string();
-					for (auto &[processId, name] : leftBehind) {
-						if (!names.empty())
-							names += ", ";
-						names += std::format("{} ({})", name, processId);
-					}
-
-					// After giving up it is not known that every one of them is gone
-					Log::Warning(
-						"{} process(es) of the operation had not exited when the main process "
-						"ended and {}: {}",
-						leftBehind.size(),
-						gaveUp ? "were sent SIGKILL" : "were killed",
-						names);
-				}
+				for (auto &[processId, name] : leftBehind)
+					m_leftBehindProcesses.push_back({processId, std::move(name)});
 			} catch (...) {
-				// Cleanup runs while an error may already be on its way out
+				m_isLeftBehindIncomplete = true;
 			}
 
 			return !gaveUp;
