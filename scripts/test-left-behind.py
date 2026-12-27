@@ -69,17 +69,27 @@ class Test:
         file.write_text(content.replace(values[not is_approved], values[is_approved]))
 
     def check(self, name, command, *arguments, succeeds, has=(), has_not=(), path=None):
-        run = subprocess.run(
-            [str(self.soup), command, str(path or self.application), *arguments],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", creationflags=self.creation_flags)
-        problems = [f"no <{text}>" for text in has if text not in run.stdout]
-        problems += [f"unexpected <{text}>" for text in has_not if text in run.stdout]
-        if (run.returncode == 0) != succeeds:
-            problems.append(f"exit code {run.returncode}")
+        # A file and not a pipe: a process that is still running would keep the pipe open
+        with tempfile.TemporaryFile() as file:
+            try:
+                exit_code = subprocess.run(
+                    [str(self.soup), command, str(path or self.application), *arguments],
+                    stdin=subprocess.DEVNULL, stdout=file, stderr=subprocess.STDOUT,
+                    timeout=120, creationflags=self.creation_flags).returncode
+            except subprocess.TimeoutExpired:
+                exit_code = None
+            file.seek(0)
+            output = file.read().decode(errors="replace")
+
+        problems = [f"no <{text}>" for text in has if text not in output]
+        problems += [f"unexpected <{text}>" for text in has_not if text in output]
+        if exit_code is None:
+            problems.append("does not end")
+        elif (exit_code == 0) != succeeds:
+            problems.append(f"exit code {exit_code}")
         print("FAIL" if problems else "PASS", name, *problems, flush=True)
         if problems:
-            print(run.stdout, flush=True)
+            print(output, flush=True)
         return not problems
 
     def run(self):

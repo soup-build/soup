@@ -21,8 +21,9 @@ class LeaveProcessTask is SoupTask {
 			name = "ping.exe"
 			executable = "C:/Windows/System32/cmd.exe"
 
-			// One argument, Soup does not add quotes when there are some already
-			arguments = [ "/c start \"\" /b ping.exe -n 60 127.0.0.1" ]
+			// One argument, Soup does not add quotes when there are some already. The whole path,
+			// an operation has no PATH and start waits in a dialog when it finds nothing.
+			arguments = [ "/c start \"\" /b C:\\Windows\\System32\\ping.exe -n 60 127.0.0.1" ]
 		} else {
 			name = "sleep"
 			executable = "/usr/bin/bash"
