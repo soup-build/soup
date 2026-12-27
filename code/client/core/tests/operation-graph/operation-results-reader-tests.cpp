@@ -159,6 +159,7 @@ namespace Soup::Core::UnitTests {
 							 std::chrono::time_point<std::chrono::system_clock>()),
 						 {},
 						 {},
+						 {},
 						 {})},
 				}),
 				actual.GetResults(),
@@ -207,6 +208,7 @@ namespace Soup::Core::UnitTests {
 							11,
 							13,
 						},
+						{},
 						{
 							12,
 							14,
@@ -273,6 +275,7 @@ namespace Soup::Core::UnitTests {
 							11,
 							13,
 						},
+						{},
 						{
 							12,
 							14,
@@ -289,6 +292,7 @@ namespace Soup::Core::UnitTests {
 							15,
 							17,
 						},
+						{},
 						{
 							16,
 							18,

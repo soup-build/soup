@@ -61,6 +61,7 @@ namespace Soup::Core::UnitTests {
 							 std::chrono::time_point<std::chrono::system_clock>()),
 						 {},
 						 {},
+						 {},
 						 std::nullopt)},
 				});
 			auto content = std::stringstream();
@@ -96,6 +97,7 @@ namespace Soup::Core::UnitTests {
 							 1,
 							 3,
 						 },
+						 {},
 						 {
 							 2,
 							 4,
@@ -140,6 +142,7 @@ namespace Soup::Core::UnitTests {
 							 1,
 							 3,
 						 },
+						 {},
 						 {
 							 2,
 							 4,
@@ -154,6 +157,7 @@ namespace Soup::Core::UnitTests {
 							 5,
 							 7,
 						 },
+						 {},
 						 {
 							 6,
 							 8,

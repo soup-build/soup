@@ -51,20 +51,6 @@ namespace Soup::Core {
 			bool wasSuccessfulRun,
 			std::chrono::time_point<std::chrono::file_clock> evaluateTime,
 			std::vector<FileId> &&observedInput,
-			std::vector<FileId> &&observedOutput,
-			std::optional<ValueTable> &&observedValues)
-			: WasSuccessfulRun(wasSuccessfulRun),
-			  EvaluateTime(evaluateTime),
-			  ObservedInput(std::move(observedInput)),
-			  ObservedInputMissing(),
-			  ObservedOutput(std::move(observedOutput)),
-			  ObservedValues(std::move(observedValues)) {
-		}
-
-		OperationResult(
-			bool wasSuccessfulRun,
-			std::chrono::time_point<std::chrono::file_clock> evaluateTime,
-			std::vector<FileId> &&observedInput,
 			std::vector<FileId> &&observedInputMissing,
 			std::vector<FileId> &&observedOutput,
 			std::optional<ValueTable> &&observedValues)
