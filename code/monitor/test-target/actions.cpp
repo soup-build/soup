@@ -190,6 +190,24 @@ namespace Monitor::TestTarget {
 		return WriteFile(path);
 	}
 
+#if defined(__linux__)
+	// Run a command line with the shell, the way a build runs a real tool
+	export int RunShell(const char *command) {
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			execl("/bin/sh", "sh", "-c", command, (char *)nullptr);
+			_exit(126);
+		}
+
+		int status = 0;
+		if (waitpid(child, &status, 0) != child)
+			return Fail("waitpid failed");
+		return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+	}
+#endif
+
 	// Write a file and then ask about it
 	export int WriteThenExists(const char *path) {
 		auto result = WriteFile(path);

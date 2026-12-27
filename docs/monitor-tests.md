@@ -44,6 +44,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `symlink-exists <target> <name>` | Linux. Makes a symbolic link and asks whether it exists |
 | `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat` or `symlinkat` |
 | `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
+| `shell <command>` | Linux. Runs the command line with `sh -c`, to see what a real tool does |
 | `access <path>` | Linux. Calls `access`, exit code 1 when it fails |
 | `readlink <path>` | Linux. Calls `readlink`, exit code 1 when it fails |
 | `write <file>` | Writes the file |

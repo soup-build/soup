@@ -35,6 +35,7 @@ int main() {
 	state += RunFileSystemStateTests();
 	state += RunPackageProviderTests();
 	state += RunRecipeBuildLocationManagerTests();
+	state += RunSystemAccessTrackerTests();
 
 	state += RunLocalUserConfigExtensionsTests();
 	state += RunLocalUserConfigTests();

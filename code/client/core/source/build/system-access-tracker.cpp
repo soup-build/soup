@@ -4,6 +4,7 @@
 
 module;
 
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -17,12 +18,14 @@ import :FormatUtils;
 using namespace Opal;
 
 namespace Soup::Core {
-	class SystemAccessTracker : public Monitor::ISystemAccessMonitor {
+	export class SystemAccessTracker : public Monitor::ISystemAccessMonitor {
 	private:
 		int _activeProcessCount;
-		std::set<std::string> _input;
+		// The same directory is reported with and without a trailing separator, so a
+		// path is tracked without it and each set keeps which form it reports
+		std::map<std::string, bool> _input;
+		std::map<std::string, bool> _output;
 		std::set<std::string> _inputMissing;
-		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
 	public:
@@ -40,17 +43,17 @@ namespace Soup::Core {
 
 			// Cleanup on close delete files
 			for (auto &file : _deleteOnClose) {
-				auto extractOutputResult = _output.extract(file);
-				auto extractInputResult = _input.extract(file);
+				_output.erase(file);
+				_input.erase(file);
 			}
 		}
 
 		std::set<std::string> GetInput() {
-			return _input;
+			return ToReportedForm(_input);
 		}
 
 		std::set<std::string> GetOutput() {
-			return _output;
+			return ToReportedForm(_output);
 		}
 
 		virtual void OnCreateProcess(
@@ -66,13 +69,17 @@ namespace Soup::Core {
 				Log::Warning("FileReadBlocked: {}", filePath.ToString());
 			} else {
 				auto value = filePath.ToString();
+				auto hasSeparator = RemoveSeparator(value);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileRead {} {}", FormatUtils::FormatBool(exists), value);
 #endif
 
 				if (exists) {
-					_input.insert(std::move(value));
+					// With a separator only the existence of the directory matters,
+					// a read without one depends on its content as well
+					auto [entry, wasInserted] = _input.emplace(std::move(value), hasSeparator);
+					entry->second = entry->second && hasSeparator;
 				} else {
 					_inputMissing.insert(std::move(value));
 				}
@@ -85,12 +92,13 @@ namespace Soup::Core {
 				Log::Info("FileWriteBlocked: {}", filePath.ToString());
 			} else {
 				auto value = filePath.ToString();
+				auto hasSeparator = RemoveSeparator(value);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileWrite {}", value);
 #endif
 
-				_output.insert(std::move(value));
+				_output.insert_or_assign(std::move(value), hasSeparator);
 			}
 		}
 
@@ -100,6 +108,7 @@ namespace Soup::Core {
 				Log::Info("FileDeleteBlocked: {}", filePath.ToString());
 			} else {
 				auto value = filePath.ToString();
+				RemoveSeparator(value);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileDelete {}", value);
@@ -108,13 +117,14 @@ namespace Soup::Core {
 				// If this was an output file extract it as it was a transient
 				// file
 				// TODO: May want to track if we created the file
-				auto extractOutputResult = _output.extract(value);
-				auto extractInputResult = _input.extract(value);
+				_output.erase(value);
+				_input.erase(value);
 			}
 		}
 
 		virtual void TouchFileDeleteOnClose(Path filePath) override final {
 			auto value = filePath.ToString();
+			RemoveSeparator(value);
 
 #ifdef TRACE_SYSTEM_ACCESS
 			Log::Diag("TouchFileDeleteOnClose {}", value);
@@ -125,6 +135,28 @@ namespace Soup::Core {
 
 		virtual void SearchPath(std::string_view path, std::string_view filename) override final {
 			Log::Warning("Search Path encountered: {} - {}", path, filename);
+		}
+
+	private:
+		/// <summary>
+		/// Remove the trailing separator of a path and return if it had one
+		/// </summary>
+		static bool RemoveSeparator(std::string &value) {
+			auto hasSeparator = value.ends_with('/');
+			if (hasSeparator) {
+				value.pop_back();
+			}
+
+			return hasSeparator;
+		}
+
+		static std::set<std::string> ToReportedForm(const std::map<std::string, bool> &values) {
+			auto result = std::set<std::string>();
+			for (auto &[value, hasSeparator] : values) {
+				result.insert(hasSeparator ? value + "/" : value);
+			}
+
+			return result;
 		}
 	};
 }

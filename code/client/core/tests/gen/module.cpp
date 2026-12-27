@@ -10,6 +10,7 @@ export import :BuildRunnerTests;
 export import :FileSystemStateTests;
 export import :PackageProviderTests;
 export import :RecipeBuildLocationManagerTests;
+export import :SystemAccessTrackerTests;
 
 // local-user-config
 export import :LocalUserConfigExtensionsTests;
@@ -50,6 +51,7 @@ export import :RunBuildRunnerTests;
 export import :RunFileSystemStateTests;
 export import :RunPackageProviderTests;
 export import :RunRecipeBuildLocationManagerTests;
+export import :RunSystemAccessTrackerTests;
 
 // local-user-config
 export import :RunLocalUserConfigExtensionsTests;
