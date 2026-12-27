@@ -68,6 +68,10 @@ public class OperationDetailsViewModel : ViewModelBase
 			{
 				Children = [.. observedOutputFiles.Select(value => new PropertyValueViewModel(string.Empty, value.ToString()))],
 			});
+			this.Properties.Add(new PropertyValueViewModel("LeftBehindProcesses", operationResult.LeftBehindProcesses is null ? "Not monitored" : null)
+			{
+				Children = [.. (operationResult.LeftBehindProcesses ?? []).Select(value => new PropertyValueViewModel(string.Empty, value.Length == 0 ? "<unidentified>" : value))],
+			});
 		}
 	}
 

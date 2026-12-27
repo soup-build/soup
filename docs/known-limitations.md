@@ -5,7 +5,15 @@
 ### Build servers and daemons
 A build cannot use a tool that hands its work to a process that outlives it, such as a compiler server or a build daemon. The build only knows the files an operation used when the processes of that operation used them.
 
-A process that an operation leaves running is ended when the operation finishes and reported in a warning. A build extension can [approve](./architecture/build-operation.md#approved-processes) a process that a tool is known to leave behind. This is planned to become an error, see [No build servers or daemons](./decisions/0002-no-build-servers-or-daemons.md). Run such a tool with its server turned off.
+A process that an operation leaves running is ended when the operation finishes, and the operation fails with:
+
+```
+Operation "..." left a process running that is not approved and was ended: helper (1234)
+```
+
+Run such a tool with its server turned off. When that is not possible the build extension can [approve](./architecture/build-operation.md#approved-processes) the process, which is then ended with a warning. Until an extension does, `-warnLeftBehind` builds with the warning only. That flag is temporary. The reasoning is in [No build servers or daemons](./decisions/0002-no-build-servers-or-daemons.md).
+
+Nothing is checked in a build with `-disableMonitor`. The next build with the monitor runs those operations again.
 
 ## Linux
 

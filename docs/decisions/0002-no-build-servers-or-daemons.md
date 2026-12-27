@@ -1,6 +1,6 @@
 # 2. No build servers or daemons
 
-Status: Decided, partly implemented
+Status: In effect. The `-warnLeftBehind` flag turns the failure into a warning until the build extensions have their approvals, and is removed then.
 
 ## Context
 Some tools hand their work to a process that outlives them; a compiler server, a shared debug information writer, a build daemon, etc. The files that process reads and writes are not tracked and therefor not attributed to the operation. Even if the processes could be monitored, the parallel nature of the build server also prevents the access from being traced back to the single operation that orginated it.

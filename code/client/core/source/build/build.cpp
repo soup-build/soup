@@ -12,6 +12,7 @@ module;
 
 export module Soup.Core:Build;
 
+import Monitor.Host;
 import Opal;
 import :BuildConstants;
 import :BuildEvaluateEngine;
@@ -127,13 +128,19 @@ namespace Soup::Core::Build {
 		auto fileSystemState = FileSystemState(buildStart);
 		PreloadFileSystemState(packageProvider, fileSystemState);
 
+#if defined(_WIN32)
+		// Without a console every operation starts its own console host and leaves it running
+		auto hiddenConsole = Monitor::Windows::HiddenConsole();
+#endif
+
 		// Initialize a shared Evaluate Engine
 		auto evaluateEngine = BuildEvaluateEngine(
 			arguments.Parallelization,
 			arguments.ForceRebuild,
 			arguments.DisableMonitor,
 			arguments.PartialMonitor,
-			fileSystemState);
+			fileSystemState,
+			arguments.WarnLeftBehind);
 
 		// Initialize the build runner that will perform the generate and
 		// evaluate phase for each individual package

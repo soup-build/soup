@@ -78,6 +78,8 @@ Tests the Windows monitor does not pass yet are compiled out with `#if !defined(
 
 A process that is left behind ends by itself after a minute, so a failing test cannot keep a build machine busy.
 
+`scripts/test-left-behind.py` tests what a build does with a process that is left behind: that it fails, only warns with `-warnLeftBehind` or an approval, and does not count an earlier result that this build would not accept. It runs the `soup` of this repo on the packages in `code/client/left-behind-tests/`. On Windows it does so a second time without a console.
+
 ## Adding a test
 
 1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp` and a line for it in `main.cpp`. Keep it to one behaviour.

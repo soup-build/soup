@@ -16,7 +16,7 @@ Soup.createPreprocessorOperation(title, executable, arguments, workingDirectory,
 The versions with `approvedProcesses` need a version of Soup that has them, see [Supporting older versions of Soup](#supporting-older-versions-of-soup).
 
 ## Approved processes
-Every process an operation starts has to end with it, see [No build servers or daemons](../decisions/0002-no-build-servers-or-daemons.md). A process that is still running when the main process of the operation exits is ended and reported in a warning. The approved processes of an operation are the ones a tool is known to leave behind and that cannot be turned off. The warning for an approved process has the reason it was approved for, the warning for any other process says that it is not approved.
+Every process an operation starts has to end with it, see [No build servers or daemons](../decisions/0002-no-build-servers-or-daemons.md). A process that is still running when the main process of the operation exits is ended and the operation fails. The approved processes of an operation are the ones a tool is known to leave behind and that cannot be turned off. When every process that is left is approved the operation succeeds, with a warning that has the reason for each. When one is not, the error names it.
 
 ```wren
 Soup.createOperation(
@@ -44,6 +44,8 @@ The name is the one of the file that runs. On Linux that is the file a symbolic 
 On Linux a process starts as a copy of its parent and becomes another program with `exec`. The monitor waits up to one second for that after the main process has exited, so a helper that was started last is reported under its own name. The new program is stopped before it runs any code. A copy that ends by itself in that time is not reported, what it did is recorded like the rest of the operation. A copy that is still there after it and has not called `exec`, such as a subshell or a program that forks itself into the background, is reported as `<unidentified>`: nothing tells it from one that is about to start a program. It cannot be approved.
 
 A child that the operation itself ended is not left behind, also when it is not gone yet when the main process exits. One that catches, ignores or blocks the signal and keeps running is.
+
+The names of the processes that were left behind are stored with the result of the operation. The operation runs again when one of them is not approved any more, or was only accepted because of `-warnLeftBehind`.
 
 ### Supporting older versions of Soup
 A Soup without approved processes aborts the generate phase when an extension calls a version with `approvedProcesses`. One that has them marks the `Soup` class with the runtime attribute `#!approvedProcesses`. An extension that also has to run in an older Soup checks for it and calls the versions without `approvedProcesses` when it is missing:

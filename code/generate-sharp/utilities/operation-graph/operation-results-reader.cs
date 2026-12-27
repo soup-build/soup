@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Path = Opal.Path;
 
 namespace Soup.Build.Utilities;
@@ -14,7 +15,7 @@ namespace Soup.Build.Utilities;
 internal static class OperationResultsReader
 {
 	// Binary Operation Results file format
-	private static uint FileVersion => 3;
+	private static uint FileVersion => 4;
 
 	public static OperationResults Deserialize(System.IO.BinaryReader reader)
 	{
@@ -109,12 +110,26 @@ internal static class OperationResultsReader
 			observedValues = ValueTableReader.ReadValueTable(reader);
 		}
 
+		// Read the optional names of the processes that were left running
+		List<string>? leftBehindProcesses = null;
+		var hasLeftBehindProcesses = ReadBoolean(reader);
+		if (hasLeftBehindProcesses)
+		{
+			leftBehindProcesses = [];
+			var processCount = reader.ReadUInt32();
+			for (var i = 0; i < processCount; i++)
+			{
+				leftBehindProcesses.Add(ReadString(reader));
+			}
+		}
+
 		return (id, new OperationResult(
 			wasSuccessfulRun,
 			evaluateTime,
 			observedInput,
 			observedOutput,
-			observedValues));
+			observedValues,
+			leftBehindProcesses));
 	}
 
 	private static bool ReadBoolean(System.IO.BinaryReader reader)
@@ -126,9 +141,7 @@ internal static class OperationResultsReader
 	private static string ReadString(System.IO.BinaryReader reader)
 	{
 		var size = reader.ReadUInt32();
-		var result = reader.ReadChars((int)size);
-
-		return new string(result);
+		return Encoding.UTF8.GetString(reader.ReadBytes((int)size));
 	}
 
 	private static List<FileId> ReadFileIdList(System.IO.BinaryReader reader)

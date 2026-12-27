@@ -164,3 +164,8 @@ jobs:
       timeout-minutes: 10
       shell: cmd
       run: .\soup\scripts\windows\test-monitor.cmd ${{matrix.config}}
+
+    # Runs the soup that was built above, on Windows with the monitor client of the step before
+    - name: Test Left Behind
+      timeout-minutes: 10
+      run: python3 ./soup/scripts/test-left-behind.py ${{matrix.config}}

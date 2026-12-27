@@ -61,6 +61,56 @@ public sealed class OperationGraphRoundTripUnitTests : IDisposable
 		VerifyPathFormat(file);
 	}
 
+	[Fact]
+	public void OperationResults_LeftBehindProcesses()
+	{
+		using var scopedFileSystem = new ScopedSingleton<IFileSystem>(new RuntimeFileSystem());
+		var file = new Path($"{this.directory.Replace('\\', '/')}/results.bor");
+
+		// Only the client writes this file
+		using (var writer = new System.IO.BinaryWriter(System.IO.File.Create(file.ToString())))
+		{
+			writer.Write("BOR\0"u8);
+			writer.Write(4u);
+			writer.Write("FIS\0"u8);
+			writer.Write(0u);
+			writer.Write("RTS\0"u8);
+			writer.Write(2u);
+
+			// One that left a process that could not be identified and one with more bytes than
+			// characters in its name
+			WriteResult(writer, 5);
+			writer.Write(1u);
+			writer.Write(2u);
+			writer.Write(0u);
+			var name = Encoding.UTF8.GetBytes("hjälper.exe");
+			writer.Write((uint)name.Length);
+			writer.Write(name);
+
+			// One that was not monitored
+			WriteResult(writer, 6);
+			writer.Write(0u);
+		}
+
+		var isLoaded = OperationResultsManager.TryLoadState(file, new FileSystemState(), out var actual);
+
+		Assert.True(isLoaded);
+		Assert.Equal(["", "hjälper.exe"], actual!.Results[new OperationId(5)].LeftBehindProcesses!);
+		Assert.Null(actual.Results[new OperationId(6)].LeftBehindProcesses);
+	}
+
+	private static void WriteResult(System.IO.BinaryWriter writer, uint operationId)
+	{
+		writer.Write(operationId);
+
+		// Successful, the evaluate time, no input, no output and no values
+		writer.Write(1u);
+		writer.Write(0L);
+		writer.Write(0u);
+		writer.Write(0u);
+		writer.Write(0u);
+	}
+
 	/// <summary>
 	/// The client writes the size of a path in bytes. A reader and a writer that both use
 	/// characters agree with each other but not with it.

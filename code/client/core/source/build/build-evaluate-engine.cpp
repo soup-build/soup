@@ -48,6 +48,7 @@ namespace Soup::Core {
 		bool _forceRebuild;
 		bool _disableMonitor;
 		bool _partialMonitor;
+		bool _warnLeftBehind;
 
 		// Shared Runtime State
 		FileSystemState &_fileSystemState;
@@ -63,11 +64,13 @@ namespace Soup::Core {
 			bool forceRebuild,
 			bool disableMonitor,
 			bool partialMonitor,
-			FileSystemState &fileSystemState)
+			FileSystemState &fileSystemState,
+			bool warnLeftBehind = false)
 			: _threadCount(threadCount),
 			  _forceRebuild(forceRebuild),
 			  _disableMonitor(disableMonitor),
 			  _partialMonitor(partialMonitor),
+			  _warnLeftBehind(warnLeftBehind),
 			  _fileSystemState(fileSystemState),
 			  _stateChecker(fileSystemState) {
 		}
@@ -184,7 +187,8 @@ namespace Soup::Core {
 						operationState.PreviousResult->ObservedInput) ||
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
-						operationState.PreviousResult->ObservedOutput)) {
+						operationState.PreviousResult->ObservedOutput) ||
+					!IsLeftBehindAccepted(operationInfo, *operationState.PreviousResult)) {
 					buildRequired = true;
 				} else {
 					if (_forceRebuild) {
@@ -232,6 +236,10 @@ namespace Soup::Core {
 				// Ensure there are no new dependencies
 				VerifyObservedState(evaluateState, operationInfo, operationResult);
 
+				// The processes were reported right after the run
+				if (!IsLeftBehindAccepted(operationInfo, operationResult))
+					throw BuildFailedException();
+
 				evaluateState.UpdateOperationResult(
 					operationInfo.Id, std::move(operationResult));
 			} else {
@@ -276,6 +284,9 @@ namespace Soup::Core {
 			// builds
 			operationResult.WasSuccessfulRun = true;
 			operationResult.EvaluateTime = System::ISystem::Current().GetCurrentTime();
+
+			// Soup writes the file itself, there is no process
+			operationResult.LeftBehindProcesses = std::set<std::string>();
 
 			// Ensure the File System State is notified of any output files that
 			// have changed
@@ -350,8 +361,18 @@ namespace Soup::Core {
 			process->Start();
 			process->WaitForExit();
 
-			if (monitorProcess != nullptr)
-				ReportLeftBehindProcesses(operationInfo, monitorProcess->GetLeftBehindProcesses());
+			// Report these first, no failure that follows can hide them. The operation only
+			// fails for them after everything else was checked.
+			if (monitorProcess != nullptr) {
+				auto leftBehindProcesses = monitorProcess->GetLeftBehindProcesses();
+				ReportLeftBehindProcesses(operationInfo, leftBehindProcesses);
+
+				operationResult.LeftBehindProcesses.emplace();
+				for (auto &leftBehind : leftBehindProcesses) {
+					operationResult.LeftBehindProcesses->insert(
+						leftBehind.ExecutableName.value_or(std::string()));
+				}
+			}
 
 			auto stdOut = process->GetStandardOutput();
 			auto stdErr = process->GetStandardError();
@@ -422,7 +443,50 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Warn about the processes that were still running when the main process of the
+		/// Find the approval for a process the operation left running. One that could not be
+		/// identified has no name and is never approved.
+		/// </summary>
+		static const ApprovedProcess *FindApproval(
+			const OperationInfo &operationInfo, const std::string &executableName) {
+			if (executableName.empty())
+				return nullptr;
+
+			for (auto &approval : operationInfo.ApprovedProcesses) {
+				if (approval.IsMatch(executableName))
+					return &approval;
+			}
+
+			return nullptr;
+		}
+
+		/// <summary>
+		/// Check if this build accepts what a run left behind. This also decides if an earlier
+		/// run counts: it can have passed with an approval that is gone, with the warning only
+		/// or without the monitor.
+		/// </summary>
+		bool IsLeftBehindAccepted(
+			const OperationInfo &operationInfo, const OperationResult &operationResult) const {
+			// Running the operation again without the monitor would not tell more
+			if (_warnLeftBehind || _disableMonitor)
+				return true;
+
+			if (!operationResult.LeftBehindProcesses.has_value()) {
+				Log::Diag("The operation ran without the monitor");
+				return false;
+			}
+
+			for (auto &name : operationResult.LeftBehindProcesses.value()) {
+				if (FindApproval(operationInfo, name) == nullptr) {
+					Log::Diag("Left a process running that is not approved: {}", name);
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Report the processes that were still running when the main process of the
 		/// operation exited. The monitor has ended them already.
 		/// </summary>
 		void ReportLeftBehindProcesses(
@@ -430,6 +494,7 @@ namespace Soup::Core {
 			const std::vector<Monitor::LeftBehindProcess> &leftBehindProcesses) {
 			auto approved = std::vector<std::string>(operationInfo.ApprovedProcesses.size());
 			auto notApproved = std::string();
+			auto hasUnidentified = false;
 			auto append = [](std::string &list, const Monitor::LeftBehindProcess &process) {
 				if (!list.empty())
 					list += ", ";
@@ -437,21 +502,14 @@ namespace Soup::Core {
 			};
 
 			for (auto &process : leftBehindProcesses) {
-				// A process that could not be identified never matches an approval
-				auto approval = operationInfo.ApprovedProcesses.end();
-				if (process.ExecutableName.has_value()) {
-					approval = std::find_if(
-						operationInfo.ApprovedProcesses.begin(),
-						operationInfo.ApprovedProcesses.end(),
-						[&](const ApprovedProcess &value) {
-							return value.IsMatch(process.ExecutableName.value());
-						});
-				}
-
-				if (approval != operationInfo.ApprovedProcesses.end())
-					append(approved[approval - operationInfo.ApprovedProcesses.begin()], process);
-				else
+				auto name = process.ExecutableName.value_or(std::string());
+				auto approval = FindApproval(operationInfo, name);
+				if (approval != nullptr) {
+					append(approved[approval - operationInfo.ApprovedProcesses.data()], process);
+				} else {
 					append(notApproved, process);
+					hasUnidentified |= name.empty();
+				}
 			}
 
 			for (size_t i = 0; i < approved.size(); i++) {
@@ -466,11 +524,22 @@ namespace Soup::Core {
 			}
 
 			if (!notApproved.empty()) {
-				Log::Warning(
+				auto message = std::format(
 					"Operation \"{}\" left a process running that is not approved and was ended: "
 					"{}",
 					operationInfo.Title,
 					notApproved);
+				if (_warnLeftBehind) {
+					Log::Warning(message);
+				} else {
+					Log::Error(message);
+					Log::Error(
+						"Run the tool without the process or approve it by name in the build "
+						"extension that creates the operation. Until that is possible build with "
+						"-warnLeftBehind to only get a warning.");
+					if (hasUnidentified)
+						Log::Error("An <unidentified> process cannot be approved.");
+				}
 			}
 		}
 

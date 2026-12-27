@@ -63,6 +63,12 @@ namespace Soup::Core {
 		bool PartialMonitor;
 
 		/// <summary>
+		/// Gets or sets a value indicating whether an operation that leaves a process running
+		/// that is not approved only gives a warning. Temporary, see decision record 2.
+		/// </summary>
+		bool WarnLeftBehind;
+
+		/// <summary>
 		/// Gets or sets a value indicating whether to force a rebuild
 		/// </summary>
 		bool ForceRebuild;
@@ -74,7 +80,8 @@ namespace Soup::Core {
 			return GlobalParameters == rhs.GlobalParameters &&
 				   WorkingDirectory == rhs.WorkingDirectory &&
 				   Parallelization == rhs.Parallelization && SkipGenerate == rhs.SkipGenerate &&
-				   SkipEvaluate == rhs.SkipEvaluate && ForceRebuild == rhs.ForceRebuild;
+				   SkipEvaluate == rhs.SkipEvaluate && WarnLeftBehind == rhs.WarnLeftBehind &&
+				   ForceRebuild == rhs.ForceRebuild;
 		}
 
 		bool operator!=(const RecipeBuildArguments &rhs) const {

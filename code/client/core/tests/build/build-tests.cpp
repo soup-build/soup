@@ -4,6 +4,7 @@
 
 module;
 
+#include <algorithm>
 #include <chrono>
 #include <format>
 #include <iostream>
@@ -2954,7 +2955,135 @@ namespace Soup::Core::UnitTests {
 				"Verify monitor process manager requests match expected.");
 		}
 
+		// [[Fact]]
+		void Execute_Generate_LeftBehind() {
+			// No build extension creates the generate operation, so nothing can approve it
+			Assert::IsFalse(ExecuteGenerateLeftBehind(false), "Verify it fails the build");
+			Assert::IsTrue(ExecuteGenerateLeftBehind(true), "Verify the argument reaches it");
+		}
+
 	private:
+		/// <summary>
+		/// Build a package whose generate operation leaves a process running, returns
+		/// whether the build succeeded
+		/// </summary>
+		bool ExecuteGenerateLeftBehind(bool warnLeftBehind) {
+			// Register the test services
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto processManager = std::make_shared<MockProcessManager>();
+			auto scopedProcessManager = ScopedProcessManagerRegister(processManager);
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			for (auto directory : {"C:/WorkingDirectory/my-package/",
+								   "C:/Users/Me/.soup/packages/Wren/soup/wren/0.5.4/"}) {
+				fileSystem->CreateMockDirectory(
+					Path(directory),
+					std::make_shared<MockDirectory>(std::vector<Path>({
+						Path("./recipe.sml"),
+					})));
+			}
+
+			fileSystem->CreateMockFile(
+				Path("C:/WorkingDirectory/my-package/recipe.sml"),
+				std::make_shared<MockFile>(std::stringstream(R"(
+					Name: 'my-package'
+					Language: (Wren@1)
+				)")));
+			fileSystem->CreateMockFile(
+				Path("C:/Users/Me/.soup/packages/Wren/soup/wren/0.5.4/recipe.sml"),
+				std::make_shared<MockFile>(std::stringstream(R"(
+					Name: 'wren'
+					Language: (Wren@1)
+					Version: 0.5.4
+				)")));
+			fileSystem->CreateMockFile(
+				Path("C:/WorkingDirectory/my-package/package-lock.sml"),
+				std::make_shared<MockFile>(std::stringstream(R"(
+					Version: 6
+					Closure: {
+						Wren: {
+							'my-package': { Version: './', Build: '0', Tool: '0' }
+						}
+					}
+					Builds: {
+						0: {
+							Wren: {
+								'soup|wren': {
+									Version: 0.5.4
+									Digest: 'fake:soup-wren'
+									Artifacts: {
+										FakePlatform: 'fake:soup-wren-artifact'
+									}
+								}
+							}
+						}
+					}
+					Tools: {
+						0: {}
+					}
+				)")));
+
+			auto generateCommand = std::format(
+				"CreateMonitorProcess: 1 [C:/WorkingDirectory/my-package/] {0} true "
+				"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/ "
+				"Environment [2] 1 0 AllowedRead [7] AllowedWrite [1]",
+				GetGenerateExePath());
+			monitorProcessManager->RegisterLeftBehindProcesses(
+				generateCommand, {{100, "helper.exe"}});
+			monitorProcessManager->RegisterExecuteCallback(
+				generateCommand, [&](Monitor::ISystemAccessMonitor & /*monitor*/) {
+					auto content = std::stringstream();
+					GenerateResultWriter::Serialize(
+						GenerateResult(OperationGraph(), false), {}, FileSystemState(), content);
+					fileSystem->CreateMockFile(
+						Path(
+							"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+							"generate-phase1.bgr"),
+						std::make_shared<MockFile>(std::move(content)));
+				});
+
+			auto arguments = RecipeBuildArguments();
+			arguments.Parallelization = 1;
+			arguments.HostPlatform = "FakePlatform";
+			arguments.WorkingDirectory = Path("C:/WorkingDirectory/my-package/");
+			arguments.WarnLeftBehind = warnLeftBehind;
+
+			auto userDataPath = Build::Constants::GetSoupUserDataPath();
+			auto recipeCache = RecipeCache();
+			auto packageProvider = Build::LoadBuildGraph(
+				arguments.WorkingDirectory,
+				std::nullopt,
+				arguments.GlobalParameters,
+				userDataPath,
+				arguments.HostPlatform,
+				recipeCache);
+
+			auto isSuccess = true;
+			try {
+				Build::Execute(packageProvider, arguments, userDataPath, {}, recipeCache);
+			} catch (const BuildFailedException &) {
+				isSuccess = false;
+			}
+
+			auto messages = testListener->GetMessages();
+			auto report =
+				std::string(warnLeftBehind ? "WARN" : "ERRO") +
+				": 1>Operation \"Generate Core: [Wren]my-package\" left a process running "
+				"that is not approved and was ended: helper.exe (100)";
+			Assert::IsTrue(
+				std::find(messages.begin(), messages.end(), report) != messages.end(),
+				"Verify the process is reported");
+
+			return isSuccess;
+		}
+
 		std::string_view GetRuntimeLibraryPath() {
 #ifdef _WIN32
 			return "C:/testlocation/";

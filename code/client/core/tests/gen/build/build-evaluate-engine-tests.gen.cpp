@@ -115,9 +115,45 @@ export TestState RunBuildEvaluateEngineTests() {
 	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Unidentified", [&testClass]() {
 		testClass->Execute_LeftBehind_Unidentified();
 	});
-	state += Soup::Test::RunTest(className, "Execute_LeftBehind_OperationFails", [&testClass]() {
-		testClass->Execute_LeftBehind_OperationFails();
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_WarnOnly", [&testClass]() {
+		testClass->Execute_LeftBehind_WarnOnly();
 	});
+	state +=
+		Soup::Test::RunTest(className, "Execute_LeftBehind_Mixed_NonZeroExitCode", [&testClass]() {
+			testClass->Execute_LeftBehind_Mixed_NonZeroExitCode();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_LeftBehind_Approved_NonZeroExitCode", [&testClass]() {
+			testClass->Execute_LeftBehind_Approved_NonZeroExitCode();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_LeftBehind_NotApproved_UndeclaredInput", [&testClass]() {
+			testClass->Execute_LeftBehind_NotApproved_UndeclaredInput();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_WarnOnly_ThenStrict_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_WarnOnly_ThenStrict_RunsAgain();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_LeftBehind_WarnOnly_ThenStrict_NothingUnapproved_UpToDate",
+		[&testClass]() {
+			testClass->Evaluate_LeftBehind_WarnOnly_ThenStrict_NothingUnapproved_UpToDate();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_LeftBehind_Unidentified_WarnOnly_ThenStrict_RunsAgain",
+		[&testClass]() {
+			testClass->Evaluate_LeftBehind_Unidentified_WarnOnly_ThenStrict_RunsAgain();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_ApprovalRemoved_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_ApprovalRemoved_RunsAgain();
+		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_NotMonitored_ThenStrict_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_NotMonitored_ThenStrict_RunsAgain();
+		});
 
 	return state;
 }
