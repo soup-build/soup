@@ -3,9 +3,7 @@
 Status: Decided, partly implemented
 
 ## Context
-Some tools hand their work to a process that outlives them: a compiler server, a shared debug information writer, a build daemon. The files that process reads and writes are not seen as the work of the operation that asked for them, and with operations running in parallel one such process serves several of them.
-
-[Observed access decides what is out of date](./0001-observed-access-decides-what-is-out-of-date.md), so work the monitor cannot attribute to an operation makes its incremental build wrong.
+Some tools hand their work to a process that outlives them; a compiler server, a shared debug information writer, a build daemon, etc. The files that process reads and writes are not tracked and therefor not attributed to the operation. Even if the processes could be monitored, the parallel nature of the build server also prevents the access from being traced back to the single operation that orginated it.
 
 ## Decision
 Everything an operation does happens in processes it starts, and those processes end with it.
@@ -16,11 +14,8 @@ Everything an operation does happens in processes it starts, and those processes
 
 ## Consequences
 * Tools that use a server have to be run without it, for example the C# compiler without its compiler server and MSVC with debug information written to the object file.
-* A helper that is ended with its operation does its start up work again in the next one. That cost is accepted.
-* The approved list is a list of known defects in tools. Each entry names the tool and why it cannot be run another way.
-
-## Not implemented yet
-Today a process that is left running is ended and reported as a warning on Linux and Windows, for every executable, and the operation succeeds. The failure and the approved list are still to be built, including where the approved list is declared.
+* A helper that may prewarm a shared code path will have to pay the load cost each run. That cost is accepted.
+* The approved list comes from the build logic and does not provide a guaranteed lock down of approved executables globally, and is instead used as a forcing function to review all misbehaving tools.
 
 ## Revisit
 A tool that has no way to run without its server and that a build cannot do without.
