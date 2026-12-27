@@ -33,11 +33,10 @@ using namespace Opal;
 namespace Soup::Core {
 	/// <summary>
 	/// Immutable operation state information used during evaluation
-	/// The operation is a rebindable reference so assigning the next state does not
-	/// copy over the operation in the graph
+	/// The operation is a rebindable reference to an operation in the graph
 	/// </summary>
 	export struct CurrentOperationState {
-		std::reference_wrapper<OperationInfo> Info;
+		std::reference_wrapper<const OperationInfo> Info;
 		OperationResult *PreviousResult;
 	};
 
@@ -137,7 +136,7 @@ namespace Soup::Core {
 					previousResult = nullptr;
 				}
 
-				CurrentOperationState operationState = {std::ref(operationInfo), previousResult};
+				CurrentOperationState operationState = {std::cref(operationInfo), previousResult};
 				return operationState;
 			} else {
 				throw std::runtime_error("No Operations and not complete");
@@ -162,16 +161,12 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Mark the previous result as failed before the operation runs again so a
-		/// failed run cannot be skipped by a later build
+		/// Remove the previous result before the operation runs again so a failed run
+		/// cannot be skipped by a later build
 		/// </summary>
-		void InvalidateOperationResult(OperationId operationId) {
+		void RemoveOperationResult(OperationId operationId) {
 			std::unique_lock lock(_mutex);
-
-			OperationResult *previousResult;
-			if (Results.TryFindResult(operationId, previousResult)) {
-				previousResult->WasSuccessfulRun = false;
-			}
+			Results.GetResults().erase(operationId);
 		}
 
 		/// <summary>

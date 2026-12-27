@@ -213,7 +213,7 @@ namespace Soup::Core {
 				auto operationResult = OperationResult();
 
 				// An earlier successful result must not survive a run that fails
-				evaluateState.InvalidateOperationResult(operationInfo.Id);
+				evaluateState.RemoveOperationResult(operationInfo.Id);
 
 				// Check for special in-process write operations
 				if (operationInfo.Command.Executable == Path("./writefile.exe")) {
@@ -409,7 +409,7 @@ namespace Soup::Core {
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
 			} else {
 				// Abandon the remaining operations, the previous result was
-				// invalidated before the run
+				// removed before the run
 				Log::Error("Operation exited with non-success code: {}", exitCode);
 				throw BuildFailedException();
 			}

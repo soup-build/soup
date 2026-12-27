@@ -39,8 +39,7 @@ namespace Soup::Core::UnitTests {
 
 	private:
 		/// <summary>
-		/// A process that ends with the given exit code. It keeps running until the
-		/// optional wait handed to it returns.
+		/// A process that ends with the given exit code once its optional wait returns
 		/// </summary>
 		class ExitCodeProcess : public IProcess {
 		public:
@@ -70,10 +69,8 @@ namespace Soup::Core::UnitTests {
 		};
 
 		/// <summary>
-		/// A monitor process manager whose processes end with the exit code that is
-		/// registered for their executable, zero when there is none. A process can be
-		/// made to keep running until a process was created for another executable.
-		/// Safe to use from several worker threads.
+		/// A thread safe process manager that ends each process with the exit code
+		/// registered for its executable and can hold one until another has started
 		/// </summary>
 		class ExitCodeMonitorProcessManager : public Monitor::IMonitorProcessManager {
 		public:
@@ -2281,23 +2278,10 @@ namespace Soup::Core::UnitTests {
 					testListener->GetMessages(), "ERRO: Operation exited with non-success code: 1"),
 				"Verify the operation failed.");
 
-			// The stored result no longer counts as a successful run
 			Assert::AreEqual(
-				std::map<OperationId, OperationResult>({
-					{1,
-					 OperationResult(
-						 false,
-						 evaluateTime,
-						 {
-							 1,
-						 },
-						 {
-							 2,
-						 },
-						 std::nullopt)},
-				}),
+				std::map<OperationId, OperationResult>(),
 				operationResults.GetResults(),
-				"Verify the failed operation lost its successful result.");
+				"Verify the failed operation lost its result.");
 
 			// That is what the build runner writes when it saves the partial state
 			auto files = std::set<FileId>({1, 2});
@@ -2449,11 +2433,9 @@ namespace Soup::Core::UnitTests {
 				monitorProcessManager->GetRequests(),
 				"Verify both operations were run.");
 
-			// The results object the caller saves has the failure in it
-			Assert::IsTrue(
-				OperationResult(false, evaluateTime, {}, {}, std::nullopt) ==
-					operationResults.GetResults().at(1),
-				"Verify the failed operation lost its successful result.");
+			Assert::IsFalse(
+				operationResults.GetResults().contains(1),
+				"Verify the failed operation lost its result.");
 
 			// The other operation was run as well and has the result of this run, the
 			// failure next to it did not drop or reset it
@@ -2585,13 +2567,10 @@ namespace Soup::Core::UnitTests {
 					testListener->GetMessages(), "DIAG: Operation success: 1970-01-01 00:00:00.000000"),
 				"Verify the process itself was successful.");
 
-			// The run was rejected, the stored result no longer counts as successful
 			Assert::AreEqual(
-				std::map<OperationId, OperationResult>({
-					{1, OperationResult(false, evaluateTime, {}, {}, std::nullopt)},
-				}),
+				std::map<OperationId, OperationResult>(),
 				operationResults.GetResults(),
-				"Verify the rejected operation lost its successful result.");
+				"Verify the rejected operation lost its result.");
 		}
 
 		// [[Fact]]

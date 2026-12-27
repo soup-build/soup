@@ -41,9 +41,8 @@ namespace Soup::Core::Build::UnitTests {
 	export class BuildRunnerTests {
 	private:
 		/// <summary>
-		/// An evaluate engine that records the successful results it was handed and then
-		/// does what the test asks for each call. The runner evaluates the generate
-		/// operation first and the operations of the package second.
+		/// An evaluate engine that records the results it was handed and runs the step
+		/// the test gave for each call, generate first and the package second
 		/// </summary>
 		class ScriptedEvaluateEngine : public IEvaluateEngine {
 		public:
@@ -143,14 +142,12 @@ namespace Soup::Core::Build::UnitTests {
 		}
 
 		/// <summary>
-		/// Build a package that has one operation in its saved graph. The generate
-		/// operation has a saved successful result of its own.
+		/// Build a package that has one operation in its saved graph
 		/// </summary>
-		/// <param name="resultsTime">Write time of the saved evaluate results, no file when not
-		/// set.</param> <param name="graphTime">Write time of the saved operation graph.</param>
-		/// <param name="generate">The generate step, handed the file system to replace the
-		/// graph.</param> <param name="evaluate">The evaluate step of the package
-		/// operations.</param>
+		/// <param name="resultsTime">Write time of the saved results, no file when empty</param>
+		/// <param name="graphTime">Write time of the saved operation graph</param>
+		/// <param name="generate">The generate step, it may replace the graph</param>
+		/// <param name="evaluate">The evaluate step of the package operations</param>
 		ResultsScenario RunResultsScenario(
 			std::optional<std::chrono::time_point<std::chrono::file_clock>> resultsTime,
 			std::chrono::time_point<std::chrono::file_clock> graphTime,
@@ -372,16 +369,10 @@ namespace Soup::Core::Build::UnitTests {
 			scenario.FileSystemRequests = fileSystem->GetRequests();
 			if (fileSystem->Exists(resultsFile)) {
 				auto file = fileSystem->GetMockFile(resultsFile);
-				if (!file->Content.str().empty()) {
-					file->Content.clear();
-					file->Content.seekg(0);
-					try {
-						scenario.SavedResults =
-							OperationResultsReader::Deserialize(file->Content, fileSystemState);
-					} catch (const std::runtime_error &) {
-						// A save that failed half way leaves a file that cannot be read
-					}
-				}
+				file->Content.clear();
+				file->Content.seekg(0);
+				scenario.SavedResults =
+					OperationResultsReader::Deserialize(file->Content, fileSystemState);
 			}
 
 			return scenario;
