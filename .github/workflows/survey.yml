@@ -14,6 +14,8 @@ env:
   SOUP_CPP_COMMIT: 64a03d726756cb5012d8b60aa544a90a6df7ed08  # soup-build/soup-cpp#44
   SOUP_C_COMMIT: 662106d30b8f8d2368cd7603d9d91c30d2ded970    # soup-build/soup-c#12
   SOUP_TEST_COMMIT: 129d2c1ad0f87ce4f7274f4dd50a22fd2dd5668f # mwasplund/soup-test#13
+  SOUP_C_BASE_COMMIT: 11a6979b3b210bff9bafadc1f39173ba9ffa7452     # soup-c main
+  DYNAMIC_HEADERS_COMMIT: ed5a508122b602f6c8b0db8e94247f66de8e81b2 # soup-c masplund/dynamic-headers
 jobs:
   build-soup:
     name: Build strict soup
@@ -68,7 +70,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [ baseline-csharp, c-interop, cpp, released, self-Debug, self-Release ]
+        # The other areas ran in run 52120090235
+        area: [ c-merged, released-c-cause, parallel ]
     name: Strict ${{matrix.area}}
     runs-on: windows-2025
     timeout-minutes: 60
@@ -98,6 +101,7 @@ jobs:
         repository: soup-build/soup-c
         path: soup-c
         ref: ${{ env.SOUP_C_COMMIT }}
+        fetch-depth: 0
         persist-credentials: false
     - uses: actions/checkout@v7
       with:
@@ -109,12 +113,12 @@ jobs:
       with:
         dotnet-version: 10.0.x
     - uses: soup-build/setup-soup@v1
-      if: matrix.area == 'released'
+      if: startsWith(matrix.area, 'released')
       id: released
       with:
         version: v0.48.1
     - uses: actions/download-artifact@v8
-      if: matrix.area != 'released'
+      if: ${{ !startsWith(matrix.area, 'released') }}
       with:
         name: strict-soup
     - name: Choose the soup

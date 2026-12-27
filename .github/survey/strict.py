@@ -136,8 +136,13 @@ def build(name, path, flavor, *extra, passes=True, approved=True, runs=None, has
     if approved is True:
         if bad:
             problems.append(f"{len(bad)} not approved")
-        if len(good) != total or any("vctip.exe" not in l.lower() for l in good):
-            problems.append(f"{len(good)} approvals for {total} MSVC operations")
+        # Tools that run at the same time share one vctip.exe, so count the ones that started
+        started = sum("OnCreateProcess" in l and "vctip.exe" in l.lower() for l in lines)
+        expected = started if parallel else total
+        if len(good) != expected or any("vctip.exe" not in l.lower() for l in good):
+            problems.append(f"{len(good)} approvals, expected {expected}")
+        if parallel:
+            print(f"    {started} vctip.exe started for {total} MSVC operations", flush=True)
     elif approved is False:
         if good:
             problems.append(f"{len(good)} approved")
@@ -194,6 +199,20 @@ def samples(group):
             build(f"{s} again", ROOT / "samples" / s, flavor, runs=False, restore=False)
 
 
+def git(*arguments):
+    subprocess.run(["git", "-C", str(WORK / "soup-c"), *arguments], check=True)
+
+
+def merge_dynamic_headers():
+    """In this checkout only. The published soup|c 0.9.3 has this branch, main does not"""
+    subprocess.run(["git", "-C", str(WORK / "soup-c"), "merge", "--no-commit", "--no-ff",
+                    os.environ["DYNAMIC_HEADERS_COMMIT"]])
+    # Both changed the version, nothing else conflicts
+    git("checkout", "--ours", "code/extension/recipe.sml")
+    git("add", "code/extension/recipe.sml")
+    git("status", "--short")
+
+
 def self_build(flavor):
     build("monitor client", ROOT / "code/monitor/client", flavor, runs=True)
     if build("cli", ROOT / "code/client/cli", flavor, runs=True, has=["Run Tests"]) == 0:
@@ -229,6 +248,33 @@ elif area == "released":
         for flavor in FLAVORS:
             build(f"released soup {s}", ROOT / "samples" / s, flavor, runs=True, **old)
     tested(**old)
+elif area == "released-c-cause":
+    # Is the crash of the C libraries older than the pull request?
+    use_branch_extensions()
+    libraries = ("c/static-library/application", "c/dynamic-library/application")
+    crash = "Null does not implement 'iterate(_)'"
+    pull_request = os.environ["SOUP_C_COMMIT"]
+    git("checkout", "--quiet", os.environ["SOUP_C_BASE_COMMIT"])
+    for s in libraries:
+        build(f"soup-c main, released soup {s}", ROOT / "samples" / s, "Debug", passes=False,
+              approved=None, has=[crash])
+    git("checkout", "--quiet", pull_request)
+    merge_dynamic_headers()
+    for s in libraries:
+        build(f"soup-c merged, released soup {s}", ROOT / "samples" / s, "Debug", runs=True,
+              approved=None, has_not=[crash, APPROVED, NOT_APPROVED])
+elif area == "c-merged":
+    use_branch_extensions()
+    merge_dynamic_headers()
+    samples(C + INTEROP)
+elif area == "parallel":
+    use_branch_extensions()
+    for i in range(3):
+        for s in ("cpp/module-partitions", "cpp/directx"):
+            build(f"parallel {i} {s}", ROOT / "samples" / s, "Debug", "-force", parallel=True,
+                  runs=True, restore=i == 0)
+    build("parallel cli", ROOT / "code/client/cli", "Release", parallel=True, runs=True,
+          has=["Run Tests"])
 elif area.startswith("self-"):
     use_branch_extensions()
     self_build(area[5:])
