@@ -154,6 +154,14 @@ export TestState RunBuildEvaluateEngineTests() {
 		className, "Evaluate_LeftBehind_NotMonitored_ThenStrict_RunsAgain", [&testClass]() {
 			testClass->Evaluate_LeftBehind_NotMonitored_ThenStrict_RunsAgain();
 		});
+	state += Soup::Test::RunTest(
+		className, "Evaluate_LeftBehind_NotMonitored_ThenWarnOnly_RunsAgain", [&testClass]() {
+			testClass->Evaluate_LeftBehind_NotMonitored_ThenWarnOnly_RunsAgain();
+		});
+	state +=
+		Soup::Test::RunTest(className, "Evaluate_LeftBehind_WriteFile_UpToDate", [&testClass]() {
+			testClass->Evaluate_LeftBehind_WriteFile_UpToDate();
+		});
 
 	return state;
 }

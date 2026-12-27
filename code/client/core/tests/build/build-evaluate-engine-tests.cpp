@@ -2630,8 +2630,10 @@ namespace Soup::Core::UnitTests {
 					"ended: writer.exe (101). Reason: Writes symbols",
 					"ERRO: Operation \"TestCommand: 1\" left a process running that is not "
 					"approved and was ended: other.exe (100), <unidentified> (102)",
-					LeftBehindHelp,
-					"ERRO: An <unidentified> process cannot be approved.",
+					"ERRO: Run the tool without the process. If a build extension creates the "
+					"operation it can approve the process by name. An <unidentified> process "
+					"cannot be approved. Until then build with -warnLeftBehind to only get a "
+					"warning.",
 				});
 		}
 
@@ -2647,8 +2649,8 @@ namespace Soup::Core::UnitTests {
 				{
 					"ERRO: Operation \"TestCommand: 1\" left a process running that is not "
 					"approved and was ended: <unidentified> (100)",
-					LeftBehindHelp,
-					"ERRO: An <unidentified> process cannot be approved.",
+					"ERRO: Run the tool without the process. An <unidentified> process cannot be "
+					"approved. Until then build with -warnLeftBehind to only get a warning.",
 				});
 		}
 
@@ -2821,11 +2823,88 @@ namespace Soup::Core::UnitTests {
 			VerifyBuild(build, results, true, false, "Verify it runs again and fails");
 		}
 
+		// [[Fact]]
+		void Evaluate_LeftBehind_NotMonitored_ThenWarnOnly_RunsAgain() {
+			// The flag only accepts what was left behind. The files the operation used are not
+			// known either, a changed source would go unnoticed.
+			auto build = LeftBehindBuild(
+				{
+					.LeftBehind = {{100, "other.exe"}},
+					.DisableMonitor = true,
+				});
+			auto results = OperationResults();
+			VerifyBuild(build, results, true, true, "Verify the first build runs");
+
+			build.DisableMonitor = false;
+			build.WarnLeftBehind = true;
+			VerifyBuild(build, results, true, true, "Verify it runs again with the monitor");
+			VerifyBuild(build, results, false, true, "Verify up to date");
+		}
+
+		// [[Fact]]
+		void Evaluate_LeftBehind_WriteFile_UpToDate() {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"WriteFile",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./writefile.exe"),
+							{"./File.txt", "Content"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults();
+
+			// Each build starts with the file as old as the result
+			auto evaluate = [&]() {
+				auto fileTime = std::chrono::clock_cast<std::chrono::file_clock>(
+					std::chrono::time_point<std::chrono::system_clock>());
+				auto fileSystemState = FileSystemState(
+					1,
+					std::unordered_map<FileId, Path>({
+						{1, Path("C:/TestWorkingDirectory/File.txt")},
+					}),
+					{},
+					std::unordered_map<
+						FileId,
+						std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+						{1, fileTime},
+					}));
+				auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+				uut.Evaluate(operationGraph, operationResults, Path(), {}, {}, std::nullopt);
+			};
+
+			evaluate();
+			Assert::AreEqual<size_t>(
+				1, fileSystem->GetRequests().size(), "Verify the first build writes the file");
+
+			// Soup writes the file itself, so there is no process that is not known
+			evaluate();
+			Assert::AreEqual<size_t>(
+				1, fileSystem->GetRequests().size(), "Verify the second build does not");
+		}
+
 	private:
 		static constexpr const char *LeftBehindHelp =
-			"ERRO: Run the tool without the process or approve it by name in the build extension "
-			"that creates the operation. Until that is possible build with -warnLeftBehind to "
-			"only get a warning.";
+			"ERRO: Run the tool without the process. If a build extension creates the operation it "
+			"can approve the process by name. Until then build with -warnLeftBehind to only get a "
+			"warning.";
 
 		/// <summary>
 		/// A build with one operation and what that leaves running

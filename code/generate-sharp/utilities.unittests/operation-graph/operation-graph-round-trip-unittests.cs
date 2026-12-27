@@ -2,6 +2,7 @@
 // Copyright (c) Soup. All rights reserved.
 // </copyright>
 
+using Opal;
 using Opal.System;
 using System;
 using System.Linq;
@@ -71,7 +72,7 @@ public sealed class OperationGraphRoundTripUnitTests : IDisposable
 		using (var writer = new System.IO.BinaryWriter(System.IO.File.Create(file.ToString())))
 		{
 			writer.Write("BOR\0"u8);
-			writer.Write(4u);
+			writer.Write(5u);
 			writer.Write("FIS\0"u8);
 			writer.Write(0u);
 			writer.Write("RTS\0"u8);
@@ -97,6 +98,31 @@ public sealed class OperationGraphRoundTripUnitTests : IDisposable
 		Assert.True(isLoaded);
 		Assert.Equal(["", "hjälper.exe"], actual!.Results[new OperationId(5)].LeftBehindProcesses!);
 		Assert.Null(actual.Results[new OperationId(6)].LeftBehindProcesses);
+	}
+
+	[Fact]
+	public void OperationResults_TruncatedName_IsNotLoaded()
+	{
+		using var scopedTraceListener = new ScopedTraceListenerRegister(new TestTraceListener());
+		using var scopedFileSystem = new ScopedSingleton<IFileSystem>(new RuntimeFileSystem());
+		var file = new Path($"{this.directory.Replace('\\', '/')}/truncated.bor");
+
+		using (var writer = new System.IO.BinaryWriter(System.IO.File.Create(file.ToString())))
+		{
+			writer.Write("BOR\0"u8);
+			writer.Write(5u);
+			writer.Write("FIS\0"u8);
+			writer.Write(0u);
+			writer.Write("RTS\0"u8);
+			writer.Write(1u);
+			WriteResult(writer, 5);
+			writer.Write(1u);
+			writer.Write(1u);
+			writer.Write((uint)"vctip.exe"u8.Length);
+			writer.Write("vctip"u8);
+		}
+
+		Assert.False(OperationResultsManager.TryLoadState(file, new FileSystemState(), out _));
 	}
 
 	private static void WriteResult(System.IO.BinaryWriter writer, uint operationId)

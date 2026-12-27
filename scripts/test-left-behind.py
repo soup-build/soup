@@ -36,12 +36,17 @@ def target_bin(package, *arguments):
 
 
 def install_soup(directory, flavor):
-    """Put the build outputs in the folders where soup looks for them"""
+    """Put the build outputs in the folders where soup looks for them.
+
+    There is no package manager on purpose. Release needs it to upload, so here it fails after
+    the build and nothing can be published.
+    """
     cli = target_bin("code/client/cli/", "-flavor", flavor)
     if IS_WINDOWS:
         directory.mkdir()
         for file in cli.glob("*.exe"):
-            shutil.copy(file, directory)
+            if file.name != "package-manager.exe":
+                shutil.copy(file, directory)
         for architecture, bits in (("x64", "64"), ("x86", "32")):
             client = target_bin(
                 "code/monitor/client/", "-architecture", architecture, "-flavor", flavor)
@@ -85,7 +90,7 @@ class Test:
         problems += [f"unexpected <{text}>" for text in has_not if text in output]
         if exit_code is None:
             problems.append("does not end")
-        elif (exit_code == 0) != succeeds:
+        elif succeeds is not None and (exit_code == 0) != succeeds:
             problems.append(f"exit code {exit_code}")
         print("FAIL" if problems else "PASS", name, *problems, flush=True)
         if problems:
@@ -114,21 +119,43 @@ class Test:
         self.approve(False)
         results.append(build("approval removed", succeeds=False, has=[NOT_APPROVED, HELP]))
 
-        # The package has no program to run, only the build before it matters. Release would
-        # upload the package, so only check that it takes the flag.
+        # A result without the monitor does not count, with the flag either
+        self.approve(True)
+        results += [
+            build("not monitored", "-disableMonitor", succeeds=True),
+            build("not monitored, then flag", FLAG, succeeds=True, has=[RAN, APPROVED]),
+        ]
+        self.approve(False)
+
+        # The package has no program to run, only the build before it matters
         flavor = ("-flavor", self.flavor)
         missing = self.application / "missing"
+
+        # The owner is part of the name in the lock
+        lock = self.application / "package-lock.sml"
+        content = lock.read_text()
         results += [
             self.check("run", "run", *flavor, succeeds=False, has=[NOT_APPROVED, HELP]),
             self.check("run, flag for the program", "run", *flavor, "--", FLAG,
                        succeeds=False, has=[NOT_APPROVED, HELP]),
             self.check("run, flag", "run", *flavor, FLAG,
                        succeeds=True, has=[NOT_APPROVED], has_not=[HELP]),
-            self.check("release, flag is known", "release", "-owner", "test", FLAG, path=missing,
-                       succeeds=False, has_not=["Unrecognized argument"]),
             self.check("restore, flag is not known", "restore", FLAG, path=missing,
                        succeeds=False, has=["Unrecognized argument"]),
         ]
+
+        # The build ends with its duration when it succeeds. The upload after it cannot start,
+        # soup does not report that with the same exit code on both platforms.
+        lock.write_text(content.replace(
+            "'left-behind-tests-application'", "'test|left-behind-tests-application'"))
+        release = ("release", "-owner", "test", *flavor)
+        results += [
+            self.check("release", *release,
+                       succeeds=False, has=[NOT_APPROVED, HELP], has_not=[" seconds"]),
+            self.check("release, flag", *release, FLAG,
+                       succeeds=None, has=[NOT_APPROVED, " seconds"], has_not=[HELP]),
+        ]
+        lock.write_text(content)
         return all(results)
 
 

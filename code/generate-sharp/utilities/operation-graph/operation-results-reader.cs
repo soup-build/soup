@@ -15,7 +15,7 @@ namespace Soup.Build.Utilities;
 internal static class OperationResultsReader
 {
 	// Binary Operation Results file format
-	private static uint FileVersion => 4;
+	private static uint FileVersion => 5;
 
 	public static OperationResults Deserialize(System.IO.BinaryReader reader)
 	{
@@ -141,7 +141,15 @@ internal static class OperationResultsReader
 	private static string ReadString(System.IO.BinaryReader reader)
 	{
 		var size = reader.ReadUInt32();
-		return Encoding.UTF8.GetString(reader.ReadBytes((int)size));
+		var result = reader.ReadBytes((int)size);
+
+		// At the end of the file it returns what there is
+		if (result.Length != size)
+		{
+			throw new InvalidOperationException("Tried to read past end of data");
+		}
+
+		return Encoding.UTF8.GetString(result);
 	}
 
 	private static List<FileId> ReadFileIdList(System.IO.BinaryReader reader)

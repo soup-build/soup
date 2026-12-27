@@ -467,13 +467,18 @@ namespace Soup::Core {
 		bool IsLeftBehindAccepted(
 			const OperationInfo &operationInfo, const OperationResult &operationResult) const {
 			// Running the operation again without the monitor would not tell more
-			if (_warnLeftBehind || _disableMonitor)
+			if (_disableMonitor)
 				return true;
 
 			if (!operationResult.LeftBehindProcesses.has_value()) {
 				Log::Diag("The operation ran without the monitor");
 				return false;
 			}
+
+			// Only accepts what was left behind. Nothing is known about the files that an
+			// operation used without the monitor either, so that result never counts.
+			if (_warnLeftBehind)
+				return true;
 
 			for (auto &name : operationResult.LeftBehindProcesses.value()) {
 				if (FindApproval(operationInfo, name) == nullptr) {
@@ -495,6 +500,7 @@ namespace Soup::Core {
 			auto approved = std::vector<std::string>(operationInfo.ApprovedProcesses.size());
 			auto notApproved = std::string();
 			auto hasUnidentified = false;
+			auto hasIdentified = false;
 			auto append = [](std::string &list, const Monitor::LeftBehindProcess &process) {
 				if (!list.empty())
 					list += ", ";
@@ -509,6 +515,7 @@ namespace Soup::Core {
 				} else {
 					append(notApproved, process);
 					hasUnidentified |= name.empty();
+					hasIdentified |= !name.empty();
 				}
 			}
 
@@ -533,12 +540,18 @@ namespace Soup::Core {
 					Log::Warning(message);
 				} else {
 					Log::Error(message);
-					Log::Error(
-						"Run the tool without the process or approve it by name in the build "
-						"extension that creates the operation. Until that is possible build with "
-						"-warnLeftBehind to only get a warning.");
+
+					// Soup creates the generate operations itself, those cannot be approved
+					auto advice = std::string("Run the tool without the process.");
+					if (hasIdentified) {
+						advice += " If a build extension creates the operation it can approve the "
+								  "process "
+								  "by name.";
+					}
 					if (hasUnidentified)
-						Log::Error("An <unidentified> process cannot be approved.");
+						advice += " An <unidentified> process cannot be approved.";
+					advice += " Until then build with -warnLeftBehind to only get a warning.";
+					Log::Error(advice);
 				}
 			}
 		}

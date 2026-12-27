@@ -25,7 +25,7 @@ namespace Soup::Core {
 	export class OperationResultsWriter {
 	private:
 		// Binary Operation results file format
-		static constexpr uint32_t FileVersion = 4;
+		static constexpr uint32_t FileVersion = 5;
 
 		// The time duration that represents how we store the values in the file
 		// using 64 bit integer with resolution of 100 nanoseconds Note: Unix

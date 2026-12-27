@@ -28,7 +28,11 @@ namespace Monitor::Windows {
 			} catch (const std::exception &error) {
 				// The build can run without it. The console hosts of the operations are then
 				// treated like any other process that is left behind.
-				Log::Warning("Failed to create a hidden console: {}", error.what());
+				Log::Warning(
+					"Failed to create a hidden console: {}. Any operation can now leave "
+					"conhost.exe "
+					"running and fail for it.",
+					error.what());
 			}
 		}
 
