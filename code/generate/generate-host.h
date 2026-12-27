@@ -476,6 +476,7 @@ namespace Soup::Core::Generate {
 			"	static evaluate() {}\n"
 			"}\n"
 			"\n"
+			"#!approvedProcesses\n"
 			"class Soup {\n"
 			"	static globalState {\n"
 			"		if (__globalState is Null) __globalState = loadGlobalState_()\n"

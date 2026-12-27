@@ -13,7 +13,7 @@ Soup.createPreprocessorOperation(title, executable, arguments, workingDirectory,
 Soup.createPreprocessorOperation(title, executable, arguments, workingDirectory, declaredInput, approvedProcesses)
 ```
 
-The versions with `approvedProcesses` need a version of Soup that has them.
+The versions with `approvedProcesses` need a version of Soup that has them, see [Supporting older versions of Soup](#supporting-older-versions-of-soup).
 
 ## Approved processes
 Every process an operation starts has to end with it, see [No build servers or daemons](../decisions/0002-no-build-servers-or-daemons.md). A process that is still running when the main process of the operation exits is ended and reported in a warning. The approved processes of an operation are the ones a tool is known to leave behind and that cannot be turned off. The warning for an approved process has the reason it was approved for, the warning for any other process says that it is not approved.
@@ -44,3 +44,19 @@ The name is the one of the file that runs. On Linux that is the file a symbolic 
 On Linux a process starts as a copy of its parent and becomes another program with `exec`. The monitor waits up to one second for that after the main process has exited, so a helper that was started last is reported under its own name. The new program is stopped before it runs any code. A copy that never calls `exec`, such as a subshell or a program that forks itself into the background, is reported as `<unidentified>`: nothing tells it from one that is about to start a program. It cannot be approved.
 
 A child that the operation itself ended is not left behind, also when it is not gone yet when the main process exits. One that catches, ignores or blocks the signal and keeps running is.
+
+### Supporting older versions of Soup
+A Soup without approved processes aborts the generate phase when an extension calls a version with `approvedProcesses`. One that has them marks the `Soup` class with the runtime attribute `#!approvedProcesses`. An extension that also has to run in an older Soup checks for it and calls the versions without `approvedProcesses` when it is missing:
+
+```wren
+class Approvals {
+	static isSupported {
+		var attributes = Soup.attributes
+		if (attributes == null || attributes.self == null) return false
+		var values = attributes.self[null]
+		return values != null && values.containsKey("approvedProcesses")
+	}
+}
+```
+
+`Soup.attributes` is `null` when the class has no attributes. The attribute has no group, so its values are under the key `null`. The host that runs the tests of an extension, `soup-generate-test`, has the attribute too.

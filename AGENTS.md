@@ -36,6 +36,7 @@ dotnet test -c Debug code/generate-sharp/generate-sharp.sln                   # 
 
 - **C++ unit tests** are built by `soup build` as a `TestHarness` binary next to the package output. After building `code/client/cli/`, run `out/cpp/local/soup-core/*/*/bin/tests/TestHarness` (211 tests). `soup` has no `test` command.
 - **Process monitor tests** run a test program under the monitor: `./scripts/linux/test-monitor Debug`, or `scripts\windows\test-monitor.cmd Debug` on Windows (see `docs/monitor-tests.md`). Run them after a change under `code/monitor/host/`.
+- **Generate host tests** run small Wren scripts in the hosts of `soup-generate` and `soup-generate-test`: `./scripts/linux/test-generate-host Debug`, or `scripts\windows\test-generate-host.cmd Debug` on Windows. Run them after a change to the `soup` module in either host.
 - `.github/workflows/main.yml` is the source of truth for what must pass: CLI, `generate-test`, `client/native`, `tools/print`, `generate-sharp/migrate`, the dotnet solution, and every sample except Windows-only ones.
 - Use the `soup-build-test` skill to run any of these by area.
 - Build output goes to `/out/` (gitignored); package cache is `~/.soup/`.
