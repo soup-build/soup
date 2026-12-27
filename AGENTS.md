@@ -22,7 +22,7 @@ Soup builds itself: every package under `code/`, `samples/` has a `recipe.sml`, 
 | `code/tools` | `bootstrap`, `copy`, `mkdir`, `print`, `build-database`, `bsp` helper executables | C++ |
 | `samples/` | `c`, `cpp`, `csharp`, `interop` example packages; CI builds them all | mixed |
 | `scripts/{linux,windows}` | release/bootstrap scripts (`build`, `bootstrap`, `install`, ...) | bash / cmd |
-| `docs/` | user and architecture docs; `docs/agents/` holds agent-skill config | md |
+| `docs/` | user and architecture docs; `docs/decisions/` holds the design decisions; `docs/agents/` holds agent-skill config | md |
 
 ## Build and test
 
@@ -79,9 +79,13 @@ The devcontainer installs a pinned, digest-checked [openvscode-server](https://g
 - Commit titles are short imperative sentences; the PR number is appended on merge, e.g. `(#426)`.
 - Run `/soup-pr-check` before opening a PR.
 
+## Design decisions
+
+`docs/decisions/` records why the monitor and the evaluate engine work the way they do. Read the records before changing either, do not propose a change that goes against one without saying so, and add a record when a review settles a design question.
+
 ## Validation is strict
 
-The monitor and the evaluate engine exist to make incremental builds correct, so a check that cannot be satisfied fails the build.
+The monitor and the evaluate engine exist to make incremental builds correct, so a check that cannot be satisfied fails the build. The reasoning is in `docs/decisions/0003-validation-is-strict.md`.
 
 - When the code cannot tell what an operation did (an argument it cannot read, a path it cannot resolve, an access it cannot attribute to a declared input or output), throw. Do not skip, log and continue, or guess. A skipped access is an operation that silently does not run again.
 - Relax a check only for a verified repro: a real case that needs it, reproduced and covered by a test. "Programs might do this" is not a repro.
