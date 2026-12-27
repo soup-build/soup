@@ -563,6 +563,7 @@ namespace Monitor::Linux {
 			pid_t TracerId;
 			char State;
 			unsigned long long PendingSignals;
+			unsigned long long BlockedSignals;
 			unsigned long long IgnoredSignals;
 			unsigned long long CaughtSignals;
 
@@ -571,11 +572,11 @@ namespace Monitor::Linux {
 			}
 
 			/// <summary>
-			/// Check for a signal that was sent but not delivered yet and that ends the
-			/// process when it is
+			/// Check for a signal that this task has yet to take and that ends the process
+			/// when it does. One it blocks can still be taken by another thread.
 			/// </summary>
 			bool HasFatalSignal() const {
-				auto fatal = PendingSignals & ~IgnoredSignals & ~CaughtSignals;
+				auto fatal = PendingSignals & ~BlockedSignals & ~IgnoredSignals & ~CaughtSignals;
 				for (auto signal :
 					 {SIGCHLD, SIGCONT, SIGURG, SIGWINCH, SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU})
 					fatal &= ~(1ull << (signal - 1));
@@ -710,7 +711,8 @@ namespace Monitor::Linux {
 
 			auto &process = remaining[status->ProcessId];
 			process.HasStopped = true;
-			if (status->HasFatalSignal() || !HasExecuted(activeProcesses, status->ProcessId))
+			if (HasFatalSignal(activeProcesses, status->ProcessId) ||
+				!HasExecuted(activeProcesses, status->ProcessId))
 				return false;
 
 			process.IsSettled = true;
@@ -740,6 +742,22 @@ namespace Monitor::Linux {
 				if (!name.has_value() && HasExecuted(activeProcesses, processId))
 					name = TryGetExecutableName(task.ProcessId);
 			}
+		}
+
+		/// <summary>
+		/// Check if any thread of a process is about to end it. A signal sent to the process
+		/// is taken by a thread that does not block it, one sent to a thread only by that one.
+		/// </summary>
+		static bool HasFatalSignal(
+			const std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
+			return std::any_of(
+				activeProcesses.begin(),
+				activeProcesses.end(),
+				[processId](const ProcessTraceState &value) {
+					auto status = TryReadTaskStatus(value.ProcessId);
+					return status.has_value() && status->ProcessId == processId &&
+						   !status->HasExited() && status->HasFatalSignal();
+				});
 		}
 
 		static bool HasExecuted(
@@ -823,6 +841,8 @@ namespace Monitor::Linux {
 					status.TracerId = (pid_t)atoi(line + 11);
 				else if (value.starts_with("SigPnd:\t") || value.starts_with("ShdPnd:\t"))
 					status.PendingSignals |= strtoull(line + 8, nullptr, 16);
+				else if (value.starts_with("SigBlk:\t"))
+					status.BlockedSignals = strtoull(line + 8, nullptr, 16);
 				else if (value.starts_with("SigIgn:\t"))
 					status.IgnoredSignals = strtoull(line + 8, nullptr, 16);
 				else if (value.starts_with("SigCgt:\t"))

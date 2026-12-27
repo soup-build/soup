@@ -58,7 +58,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `leave-behind-starting <file> <delay>` | Linux. Ends while its child has not started the program yet. The child waits for the delay in milliseconds first |
 | `kill-child <mode> <signal>` | Linux. Runs itself with the mode in a child process, sends it the signal and ends without waiting for it |
 | `kill-starting-child <signal> <handler>` | Linux. The same with a child that has not started its program yet. The handler for the signal is `none`, `ends` or `returns` |
-| `wait-sigterm-<how>` | Linux. Stays around when it is sent SIGTERM: `ignored`, `caught` or `blocked` |
+| `wait-sigterm-<how>` | Linux. Stays around when it is sent SIGTERM: `ignored`, `caught` or `blocked`. With `blocked-ends` it ends by itself after half a second, with `blocked-one-thread` a second thread takes the signal a moment later and the process ends |
 | `wait-non-dumpable`, `wait-without-main-thread` | Linux. What `leave-behind-non-dumpable` and `leave-behind-without-main-thread` leave behind |
 | `leave-behind-deleted-program <file>` | Linux. Leaves another program behind and deletes its file |
 | `leave-behind-non-dumpable` | Linux. Leaves a process behind whose executable the monitor cannot see |
