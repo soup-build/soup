@@ -1,0 +1,168 @@
+# Temporary, not for merging. Which processes do real tools leave running when an operation
+# ends? Issue 451, step 2.
+name: Left behind survey
+on:
+  pull_request:
+    branches: [ main ]
+permissions:
+  contents: read
+concurrency:
+  group: survey-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # The released soup does not have the warning, so build one that does
+  build-soup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-2025, ubuntu-26.04 ]
+    name: Build soup ${{matrix.os}}
+    runs-on: ${{matrix.os}}
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        path: soup
+        submodules: true
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+    - name: Install Clang 23
+      if: runner.os == 'Linux'
+      run: |
+        wget https://apt.llvm.org/llvm.sh
+        chmod +x llvm.sh
+        sudo ./llvm.sh 23
+        sudo apt-get install -y clang-23 lldb-23 lld-23
+    - uses: soup-build/setup-soup@v1
+      id: released
+      with:
+        version: latest
+    - run: dotnet restore ./soup/code/generate-sharp/generate-sharp.sln
+    - run: swhere
+    - name: Restore
+      run: soup restore ./soup/code/client/cli/
+    - name: Build (Linux)
+      if: runner.os == 'Linux'
+      env:
+        RELEASED: ${{ steps.released.outputs.soupPath }}
+      run: |
+        set -e
+        soup build ./soup/code/client/cli/ -flavor Release
+        BIN=$(soup target ./soup/code/client/cli/ -flavor Release)/bin
+        mkdir -p new/bin new/lib/soup
+        cp "$BIN/soup" new/bin/soup
+        cp "$BIN/soup-generate" new/lib/soup/generate
+        cp "$RELEASED/swhere" new/bin/
+        cp "$RELEASED/../lib/soup/package-manager" new/lib/soup/
+        ./new/bin/soup version
+        # The detector text must be in the new binary and not in the released one
+        grep -c "had not exited when the main" new/bin/soup
+        if grep -q "had not exited when the main" "$RELEASED/soup"; then echo "the released soup has it too"; exit 1; fi
+        tar czf soup.tgz -C new .
+    - name: Build (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      env:
+        RELEASED: ${{ steps.released.outputs.soupPath }}
+      run: |
+        set -e
+        soup() { "$(cygpath -u "$RELEASED")/Soup/soup.exe" "$@"; }
+        soup build ./soup/code/monitor/client/ -architecture x64 -flavor Release
+        soup build ./soup/code/monitor/client/ -architecture x86 -flavor Release
+        soup build ./soup/code/client/cli/ -p 1 -flavor Release
+        BIN=$(cygpath -u "$(soup target ./soup/code/client/cli/ -flavor Release | tr -d '\r')")/bin
+        X64=$(cygpath -u "$(soup target ./soup/code/monitor/client/ -architecture x64 -flavor Release | tr -d '\r')")/bin
+        X86=$(cygpath -u "$(soup target ./soup/code/monitor/client/ -architecture x86 -flavor Release | tr -d '\r')")/bin
+        mkdir -p new
+        cp -r "$(cygpath -u "$RELEASED")"/* new/
+        cp "$BIN"/*.exe new/Soup/
+        cp "$X64/monitor-client.dll" new/Soup/monitor-client.64.dll
+        cp "$X86/monitor-client.dll" new/Soup/monitor-client.32.dll
+        ./new/Soup/soup.exe version
+        ls -l new new/Soup
+        grep -c "had not exited when the main" new/Soup/soup.exe
+        if grep -q "had not exited when the main" "$(cygpath -u "$RELEASED")/Soup/soup.exe"; then echo "the released soup has it too"; exit 1; fi
+        tar czf soup.tgz -C new .
+    - uses: actions/upload-artifact@v7
+      with:
+        name: soup-${{matrix.os}}
+        path: soup.tgz
+        retention-days: 7
+
+  survey:
+    needs: build-soup
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-2025, ubuntu-26.04 ]
+        area: [ c-csharp-interop, cpp, self, repeat ]
+    name: Survey ${{matrix.area}} ${{matrix.os}}
+    runs-on: ${{matrix.os}}
+    timeout-minutes: 75
+    env:
+      SURVEY_LOGS: ${{ github.workspace }}/logs
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        path: soup
+        submodules: true
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+    - name: Install Clang 23
+      if: runner.os == 'Linux'
+      run: |
+        wget https://apt.llvm.org/llvm.sh
+        chmod +x llvm.sh
+        sudo ./llvm.sh 23
+        sudo apt-get install -y clang-23 lldb-23 lld-23
+    - uses: actions/download-artifact@v8
+      with:
+        name: soup-${{matrix.os}}
+    - name: Use the new soup
+      shell: bash
+      run: |
+        mkdir new && tar xzf soup.tgz -C new
+        if [ "$RUNNER_OS" = Windows ]; then
+          echo "$(cygpath -w "$PWD/new")" >> "$GITHUB_PATH"
+          echo "SURVEY_SOUP=$(cygpath -w "$PWD/new/Soup/soup.exe")" >> "$GITHUB_ENV"
+        else
+          echo "$PWD/new/bin" >> "$GITHUB_PATH"
+          echo "SURVEY_SOUP=$PWD/new/bin/soup" >> "$GITHUB_ENV"
+        fi
+    - run: dotnet restore ./soup/code/generate-sharp/generate-sharp.sln
+    - run: swhere
+    - name: Record every process start and end
+      if: runner.os == 'Windows'
+      shell: cmd
+      run: |
+        wevtutil sl Security /ms:1000000000
+        auditpol /set /subcategory:{0CCE922B-69AE-11D9-BED3-505054503030} /success:enable
+        auditpol /set /subcategory:{0CCE922C-69AE-11D9-BED3-505054503030} /success:enable
+        reg add HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
+        dir /s /b "C:\Program Files\Microsoft Visual Studio\vctip.exe" "C:\Program Files\Microsoft Visual Studio\mspdbsrv.exe"
+        exit /b 0
+    - name: Survey
+      env:
+        PYTHONUTF8: 1
+      run: python3 ./soup/.github/survey/survey.py ${{matrix.area}}
+    # The monitor's own tests, with the leave-behind mode
+    - name: Test Monitor (Linux)
+      if: ${{ !cancelled() && matrix.area == 'repeat' && runner.os == 'Linux' }}
+      timeout-minutes: 10
+      run: ./soup/scripts/linux/test-monitor Release
+    - name: Test Monitor (Windows)
+      if: ${{ !cancelled() && matrix.area == 'repeat' && runner.os == 'Windows' }}
+      timeout-minutes: 15
+      shell: cmd
+      run: .\soup\scripts\windows\test-monitor.cmd Release
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: logs-${{matrix.area}}-${{matrix.os}}
+        path: logs
+        retention-days: 30
