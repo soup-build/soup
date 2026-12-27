@@ -143,7 +143,8 @@ namespace Monitor::Tests {
 			auto important = std::vector<std::string>();
 			std::copy_if(
 				Log.begin(), Log.end(), std::back_inserter(important), [](const std::string &line) {
-					return !line.starts_with("DIAG:") && !line.starts_with("INFO:");
+					return line.contains("ended by itself") ||
+						   (!line.starts_with("DIAG:") && !line.starts_with("INFO:"));
 				});
 			AppendLines(result, "warnings and errors", important);
 			AppendLines(result, "log", Log);

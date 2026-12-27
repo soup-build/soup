@@ -219,20 +219,6 @@ namespace Monitor::TestTarget {
 	}
 
 	/// <summary>
-	/// Stay around, and leave a file that shows that this process has run. Its name is the
-	/// path with the process id added.
-	/// </summary>
-	export int MarkAndWaitForever(const std::string &path) {
-#if defined(__linux__)
-		auto processId = (long long)getpid();
-#elif defined(_WIN32)
-		auto processId = (long long)GetCurrentProcessId();
-#endif
-		std::ofstream(path + std::to_string(processId)).put('x');
-		return WaitForever();
-	}
-
-	/// <summary>
 	/// Run this program again with another mode and wait for it
 	/// </summary>
 	export int RunSelf(const char *mode, const char *argument) {
@@ -708,30 +694,23 @@ namespace Monitor::TestTarget {
 
 #if defined(__linux__) || defined(_WIN32)
 	/// <summary>
-	/// Start processes one after the other and add the id of each to the file. Each one
-	/// leaves a file of its own when it runs, the path with "-ran-" and its id.
+	/// Start processes one after the other and add the id of each to the file
 	/// </summary>
 	export int KeepStartingProcesses(int count, const char *path) {
 		auto self = GetSelf();
-		auto ranPath = std::string(path) + "-ran-";
 		auto file = std::ofstream(path, std::ios::app);
 		auto isStarted = true;
 		for (int i = 0; i < count && isStarted; i++) {
 #if defined(__linux__)
 			auto processId = fork();
 			if (processId == 0) {
-				execl(
-					self.c_str(),
-					self.c_str(),
-					"mark-wait-forever",
-					ranPath.c_str(),
-					(char *)nullptr);
+				execl(self.c_str(), self.c_str(), "wait-forever", (char *)nullptr);
 				_exit(126);
 			}
 			isStarted = processId > 0;
 #elif defined(_WIN32)
 			DWORD processId = 0;
-			isStarted = StartDetached(self, {"mark-wait-forever", ranPath}, processId) == 0;
+			isStarted = StartDetached(self, {"wait-forever"}, processId) == 0;
 #endif
 			// One write for each line, so the last one is complete or not there
 			if (isStarted)

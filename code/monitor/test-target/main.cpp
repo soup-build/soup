@@ -44,8 +44,6 @@ int main(int argc, char **argv) {
 		return RunSelf(argument, secondArgument);
 	if (mode == "wait-forever")
 		return WaitForever();
-	if (mode == "mark-wait-forever")
-		return MarkAndWaitForever(argument);
 
 #if defined(__linux__) || defined(_WIN32)
 	if (mode == "leave-behind")

@@ -54,6 +54,9 @@ namespace Monitor::Windows {
 
 		std::atomic<bool> m_processRunning;
 		std::atomic<bool> m_workerFailed;
+
+		// The remaining processes were ended, no one needs the pipes any more
+		std::atomic<bool> m_canClosePipes = false;
 		std::exception_ptr m_workerException = nullptr;
 
 		// Holds the process and everything it starts
@@ -403,6 +406,8 @@ namespace Monitor::Windows {
 
 			// Anything still running would write files no one records
 			auto isAllEnded = EndRemainingProcesses();
+			m_canClosePipes = true;
+			m_canClosePipes.notify_one();
 
 			// Close the child write handle to ensure we stop reading
 			m_stdOutWriteHandle.Close();
@@ -672,10 +677,12 @@ namespace Monitor::Windows {
 				return false;
 
 			DWORD exitCode;
-			return WaitForSingleObject(process.Handle.Get(), timeoutMilliseconds) ==
-					   WAIT_OBJECT_0 &&
-				   GetExitCodeProcess(process.Handle.Get(), &exitCode) &&
-				   exitCode != KilledExitCode;
+			if (WaitForSingleObject(process.Handle.Get(), timeoutMilliseconds) != WAIT_OBJECT_0 ||
+				!GetExitCodeProcess(process.Handle.Get(), &exitCode) || exitCode == KilledExitCode)
+				return false;
+
+			Log::Diag("Remaining process {} ended by itself: {:#x}", process.Id, exitCode);
+			return true;
 		}
 
 		static bool Contains(const std::vector<DWORD> &processIds, DWORD processId) {
@@ -895,6 +902,10 @@ namespace Monitor::Windows {
 				// unrecorded.
 				TerminateProcess(m_processHandle.Get(), 1);
 			}
+
+			// A process that is still starting waits for a pipe and ends with an error when
+			// there is none. It would then look like it had ended by itself.
+			m_canClosePipes.wait(false);
 
 			// Cleanup
 			CleanupConnections();
