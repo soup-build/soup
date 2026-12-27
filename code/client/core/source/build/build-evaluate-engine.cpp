@@ -181,6 +181,7 @@ namespace Soup::Core {
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedInput) ||
+					_stateChecker.IsCreated(operationState.PreviousResult->ObservedInputMissing) ||
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedOutput)) {
@@ -379,6 +380,15 @@ namespace Soup::Core {
 					input.push_back(std::move(path));
 				}
 
+				auto inputMissing = std::vector<Path>();
+				for (auto &value : monitor->GetInputMissing()) {
+					auto path = Path::Parse(value);
+#ifdef TRACE_FILE_SYSTEM_STATE
+					Log::Diag("ObservedInputMissing: {}", path.ToString());
+#endif
+					inputMissing.push_back(std::move(path));
+				}
+
 				auto output = std::vector<Path>();
 				for (auto &value : monitor->GetOutput()) {
 					auto path = Path::Parse(value);
@@ -390,6 +400,8 @@ namespace Soup::Core {
 
 				operationResult.ObservedInput =
 					_fileSystemState.ToFileIds(input, operationInfo.Command.WorkingDirectory);
+				operationResult.ObservedInputMissing = _fileSystemState.ToFileIds(
+					inputMissing, operationInfo.Command.WorkingDirectory);
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 

@@ -190,6 +190,13 @@ namespace Monitor::TestTarget {
 		return WriteFile(path);
 	}
 
+	// Ask about a directory and then create it
+	export int ExistsThenCreateDirectory(const char *path) {
+		Exists(path);
+		auto error = std::error_code();
+		return std::filesystem::create_directory(path, error) ? 0 : 1;
+	}
+
 	// Write a file and then ask about it
 	export int WriteThenExists(const char *path) {
 		auto result = WriteFile(path);

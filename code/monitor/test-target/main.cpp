@@ -36,6 +36,8 @@ int main(int argc, char **argv) {
 		return WriteThenExists(argument);
 	if (mode == "exists-write")
 		return ExistsThenWrite(argument);
+	if (mode == "exists-create-directory")
+		return ExistsThenCreateDirectory(argument);
 	if (mode == "delete")
 		return DeleteFile(argument);
 	if (mode == "spawn")

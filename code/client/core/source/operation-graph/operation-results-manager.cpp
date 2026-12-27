@@ -67,6 +67,8 @@ namespace Soup::Core {
 			for (auto &resultReference : state.GetResults()) {
 				auto &result = resultReference.second;
 				files.insert(result.ObservedInput.begin(), result.ObservedInput.end());
+				files.insert(
+					result.ObservedInputMissing.begin(), result.ObservedInputMissing.end());
 				files.insert(result.ObservedOutput.begin(), result.ObservedOutput.end());
 			}
 

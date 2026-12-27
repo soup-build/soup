@@ -32,6 +32,17 @@ export TestState RunBuildHistoryCheckerTests() {
 		className, "IsOutdated_MultipleInputs_RelativeAndAbsolute", [&testClass]() {
 			testClass->IsOutdated_MultipleInputs_RelativeAndAbsolute();
 		});
+	state += Soup::Test::RunTest(
+		className, "IsCreated_ZeroMissing", [&testClass]() { testClass->IsCreated_ZeroMissing(); });
+	state += Soup::Test::RunTest(className, "IsCreated_SingleMissing_StillMissing", [&testClass]() {
+		testClass->IsCreated_SingleMissing_StillMissing();
+	});
+	state += Soup::Test::RunTest(className, "IsCreated_SingleMissing_Created", [&testClass]() {
+		testClass->IsCreated_SingleMissing_Created();
+	});
+	state += Soup::Test::RunTest(className, "IsCreated_MultipleMissing_OneCreated", [&testClass]() {
+		testClass->IsCreated_MultipleMissing_OneCreated();
+	});
 
 	return state;
 }

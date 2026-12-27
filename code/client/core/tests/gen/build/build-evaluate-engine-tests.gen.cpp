@@ -80,6 +80,22 @@ export TestState RunBuildEvaluateEngineTests() {
 		[&testClass]() {
 			testClass->Execute_TwoOperations_UndeclaredDirectoryInputWithoutFileUnderIt_Fails();
 		});
+	state +=
+		Soup::Test::RunTest(className, "Execute_OneOperation_ObservedInputMissing", [&testClass]() {
+			testClass->Execute_OneOperation_ObservedInputMissing();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_OneOperation_Incremental_InputMissing_StillMissing_UpToDate",
+		[&testClass]() {
+			testClass->Evaluate_OneOperation_Incremental_InputMissing_StillMissing_UpToDate();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_OneOperation_Incremental_InputMissing_Created_OutOfDate",
+		[&testClass]() {
+			testClass->Evaluate_OneOperation_Incremental_InputMissing_Created_OutOfDate();
+		});
 	state += Soup::Test::RunTest(
 		className, "Evaluate_OneOperation_ForceRebuild_Fails_NextBuildRuns", [&testClass]() {
 			testClass->Evaluate_OneOperation_ForceRebuild_Fails_NextBuildRuns();

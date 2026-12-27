@@ -389,10 +389,24 @@ export namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Invalidate the write time for the provided file
+		/// Invalidate the write time for the provided file and the other form of its
+		/// path, a directory is written with a trailing separator and looked for without
 		/// </summary>
 		void InvalidateFileWriteTime(FileId fileId) {
 			_writeCache.erase(fileId);
+
+			auto findFile = _files.find(fileId);
+			if (findFile != _files.end()) {
+				auto alternate = findFile->second.ToString();
+				if (!alternate.empty() && alternate.back() == '/')
+					alternate.pop_back();
+				else
+					alternate.push_back('/');
+
+				auto findAlternate = _fileLookup.find(alternate);
+				if (findAlternate != _fileLookup.end())
+					_writeCache.erase(findAlternate->second);
+			}
 		}
 
 		std::string format_time(std::chrono::time_point<std::chrono::file_clock> time) {

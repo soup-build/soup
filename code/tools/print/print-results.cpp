@@ -73,6 +73,8 @@ namespace PrintResults {
 			std::cout << "\tWasSuccessfulRun: " << operationResult.WasSuccessfulRun << std::endl;
 			std::cout << "\tObservedInput: " << ToString(operationResult.ObservedInput)
 					  << std::endl;
+			std::cout << "\tObservedInputMissing: "
+					  << ToString(operationResult.ObservedInputMissing) << std::endl;
 			std::cout << "\tObservedOutput: " << ToString(operationResult.ObservedOutput)
 					  << std::endl;
 			std::cout << "\tObservedValues: ";

@@ -75,6 +75,20 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("read: {} exists", link));
 		}
 
+		// A directory that is looked for and then created is reported in two forms.
+		// The missing path has no trailing separator and the new directory has one, so
+		// whoever compares them has to treat both as the same path.
+		// [[Fact]]
+		void Exists_ThenCreateDirectory_ReportsBothForms() {
+			auto directory = m_context.GetFile("exists-create-directory");
+
+			auto result = m_context.Run({"exists-create-directory", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} missing", directory));
+			result.VerifyEvent(std::format("write: {}/", directory));
+		}
+
 		// Asking about a directory does not depend on what is in it, the trailing
 		// separator records that only its existence matters.
 		// Linux only: the Windows monitor does not tell a directory from a file here.
@@ -256,6 +270,9 @@ namespace Monitor::Tests {
 			className, "ReadLink_IsReported", [&]() { testClass->ReadLink_IsReported(); });
 		state += RunMonitorTest(className, "ReadLink_SymbolicLink_IsReported", [&]() {
 			testClass->ReadLink_SymbolicLink_IsReported();
+		});
+		state += RunMonitorTest(className, "Exists_ThenCreateDirectory_ReportsBothForms", [&]() {
+			testClass->Exists_ThenCreateDirectory_ReportsBothForms();
 		});
 		state += RunMonitorTest(className, "Exists_Directory_IsReportedAsDirectory", [&]() {
 			testClass->Exists_Directory_IsReportedAsDirectory();

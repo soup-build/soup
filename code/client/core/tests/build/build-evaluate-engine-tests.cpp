@@ -193,6 +193,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 4,
 						 },
+						 {},
 						 {
 							 5,
 						 },
@@ -321,6 +322,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {
 							 2,
@@ -461,6 +463,7 @@ namespace Soup::Core::UnitTests {
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
 						 {},
+						 {},
 						 {
 							 1,
 						 },
@@ -590,6 +593,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -616,6 +620,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -748,6 +753,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -774,6 +780,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -906,6 +913,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -932,6 +940,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -1064,6 +1073,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -1090,6 +1100,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -1218,6 +1229,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -1247,6 +1259,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -2054,6 +2067,451 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
+		void Execute_OneOperation_ObservedInputMissing() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test system
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+
+			auto fileSystemState = FileSystemState(
+				3,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/InputFile.in")},
+					{2, Path("C:/TestWorkingDirectory/OutputFile.out")},
+				}));
+
+			// Register the test process manager
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				[](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchFileRead(Path("./InputFile.in"), true, false);
+					monitor.TouchFileRead(Path("./Missing.in"), false, false);
+					monitor.TouchFileWrite(Path("./OutputFile.out"), false);
+				});
+
+			// Setup the input build state
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+
+			// Evaluate the build
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{
+							1,
+						},
+						{
+							2,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults();
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+
+			// Verify operation results
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {1},
+						 {4},
+						 {2},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"DIAG: Build evaluation start 1",
+					"DIAG: Worker thread start 1",
+					"DIAG: Check for previous operation invocation",
+					"INFO: Operation has no successful previous invocation",
+					"HIGH: TestCommand: 1",
+					"DIAG: Execute: [C:/TestWorkingDirectory/] ./Command.exe Arguments",
+					"DIAG: Allowed Read Access:",
+					"DIAG: Allowed Write Access:",
+					"DIAG: Operation success: 1970-01-01 00:00:00.000000",
+					"DIAG: Worker thread end 1",
+					"DIAG: Build evaluation end",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"GetCurrentTime",
+				}),
+				system->GetRequests(),
+				"Verify system requests match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+
+			// Verify expected process requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+					"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+					"ProcessStart: 1",
+					"WaitForExit: 1",
+					"GetStandardOutput: 1",
+					"GetStandardError: 1",
+					"GetExitCode: 1",
+				}),
+				monitorProcessManager->GetRequests(),
+				"Verify monitor process manager requests match expected.");
+		}
+
+		// [[Fact]]
+		void Evaluate_OneOperation_Incremental_InputMissing_StillMissing_UpToDate() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Setup the input/output files to be up to date
+			auto outputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				4,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/InputFile.in")},
+					{2, Path("C:/TestWorkingDirectory/OutputFile.out")},
+					{3, Path("C:/TestWorkingDirectory/Command.exe")},
+					{4, Path("C:/TestWorkingDirectory/Missing.in")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, inputTime},
+					{2, outputTime},
+					{3, executableInputTime},
+				}));
+
+			// Register the test process manager
+			auto processManager = std::make_shared<MockProcessManager>();
+			auto scopedProcessManager = ScopedProcessManagerRegister(processManager);
+
+			// Create the initial build state
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+
+			// Evaluate the build
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{
+							1,
+						},
+						{
+							2,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults(
+				{
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::sys_days(May / 22 / 2015) + 9h + 15min),
+						 {
+							 1,
+						 },
+						 {
+							 4,
+						 },
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				});
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsFalse(ranOperations, "Verify did not run operations");
+
+			// Verify operation results
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::sys_days(May / 22 / 2015) + 9h + 15min),
+						 {
+							 1,
+						 },
+						 {
+							 4,
+						 },
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"DIAG: Build evaluation start 1",
+					"DIAG: Worker thread start 1",
+					"DIAG: Check for previous operation invocation",
+					"DIAG: Previous successful result 2015-05-22 09:15:00.000000",
+					"INFO: Up to date",
+					"INFO: TestCommand: 1",
+					"DIAG: Worker thread end 1",
+					"DIAG: Build evaluation end",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Missing.in",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void Evaluate_OneOperation_Incremental_InputMissing_Created_OutOfDate() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test system
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+
+			// Setup the input/output files to be up to date
+			auto outputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 8min);
+			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 7min);
+
+			// The file that was missing now exists, even with an old write time
+			auto createdTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 6min);
+			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 9min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				4,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/InputFile.in")},
+					{2, Path("C:/TestWorkingDirectory/OutputFile.out")},
+					{3, Path("C:/TestWorkingDirectory/Command.exe")},
+					{4, Path("C:/TestWorkingDirectory/Missing.in")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, inputTime},
+					{2, outputTime},
+					{3, executableInputTime},
+					{4, createdTime},
+				}));
+
+			// Register the test process manager
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			// Setup the input build state
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+
+			// Evaluate the build
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{
+							1,
+						},
+						{
+							2,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults(
+				{
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::sys_days(May / 22 / 2015) + 9h + 10min),
+						 {
+							 1,
+						 },
+						 {
+							 4,
+						 },
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				});
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+
+			// Verify operation results
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			// Verify expected system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"GetCurrentTime",
+				}),
+				system->GetRequests(),
+				"Verify system requests match expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"DIAG: Build evaluation start 1",
+					"DIAG: Worker thread start 1",
+					"DIAG: Check for previous operation invocation",
+					"DIAG: Previous successful result 2015-05-22 09:10:00.000000",
+					"INFO: File Created [C:/TestWorkingDirectory/Missing.in]",
+					"HIGH: TestCommand: 1",
+					"DIAG: Execute: [C:/TestWorkingDirectory/] ./Command.exe Arguments",
+					"DIAG: Allowed Read Access:",
+					"DIAG: Allowed Write Access:",
+					"DIAG: Operation success: 1970-01-01 00:00:00.000000",
+					"DIAG: Worker thread end 1",
+					"DIAG: Build evaluation end",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+
+			// Verify expected process requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+					"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+					"ProcessStart: 1",
+					"WaitForExit: 1",
+					"GetStandardOutput: 1",
+					"GetStandardError: 1",
+					"GetExitCode: 1",
+				}),
+				monitorProcessManager->GetRequests(),
+				"Verify monitor process manager requests match expected.");
+		}
+
+		// [[Fact]]
 		void Evaluate_OneOperation_ForceRebuild_Fails_NextBuildRuns() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
@@ -2129,6 +2587,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -2203,6 +2662,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -2284,8 +2744,8 @@ namespace Soup::Core::UnitTests {
 				});
 			auto operationResults = OperationResults(
 				{
-					{1, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
-					{2, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
+					{1, OperationResult(true, evaluateTime, {}, {}, {}, std::nullopt)},
+					{2, OperationResult(true, evaluateTime, {}, {}, {}, std::nullopt)},
 				});
 			auto temporaryDirectory = Path();
 			auto globalAllowedReadAccess = std::vector<Path>();
@@ -2325,7 +2785,7 @@ namespace Soup::Core::UnitTests {
 			Assert::IsFalse(
 				currentTime == evaluateTime, "Verify the previous evaluate time is not the current time.");
 			Assert::IsTrue(
-				OperationResult(true, currentTime, {}, {}, std::nullopt) ==
+				OperationResult(true, currentTime, {}, {}, {}, std::nullopt) ==
 					operationResults.GetResults().at(2),
 				"Verify the other operation has its new successful result.");
 		}
@@ -2415,7 +2875,7 @@ namespace Soup::Core::UnitTests {
 			// The first operation succeeded before and nothing changed since
 			auto operationResults = OperationResults(
 				{
-					{1, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
+					{1, OperationResult(true, evaluateTime, {}, {}, {}, std::nullopt)},
 				});
 			auto temporaryDirectory = Path();
 			auto globalAllowedReadAccess = std::vector<Path>();
