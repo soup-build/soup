@@ -79,6 +79,7 @@ export import :LocalUserConfigExtensions;
 export import :SDKConfig;
 
 // Operation Graph
+export import :ApprovedProcess;
 export import :CommandInfo;
 export import :GenerateResult;
 export import :GenerateResultManager;

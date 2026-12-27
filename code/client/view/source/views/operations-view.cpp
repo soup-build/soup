@@ -90,6 +90,13 @@ namespace Soup::View {
 			commandInfo.Insert("Arguments", std::move(arguments));
 			operationInfo.Insert("Command", TreeValue(std::move(commandInfo)));
 
+			auto approvedProcesses = TreeValueTable();
+			for (auto &approvedProcess : operation.ApprovedProcesses) {
+				approvedProcesses.Insert(approvedProcess.Name, TreeValue(approvedProcess.Reason));
+			}
+
+			operationInfo.Insert("ApprovedProcesses", TreeValue(std::move(approvedProcesses)));
+
 			// std::vector<FileId> DeclaredInput;
 			// std::vector<FileId> DeclaredOutput;
 

@@ -26,7 +26,7 @@ namespace Soup::Core {
 	export class GenerateResultWriter {
 	private:
 		// Binary generate result file format
-		static constexpr uint32_t FileVersion = 1;
+		static constexpr uint32_t FileVersion = 2;
 
 	public:
 		static void Serialize(

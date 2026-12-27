@@ -22,6 +22,7 @@ module;
 #include <csignal>
 #include <cstring>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <sys/ptrace.h>
 #include <sys/reg.h>

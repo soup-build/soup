@@ -4,6 +4,7 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace Soup.Build.Utilities;
 
@@ -13,7 +14,7 @@ namespace Soup.Build.Utilities;
 internal static class GenerateResultWriter
 {
 	// Binary Generate Result file format
-	private static uint FileVersion => 1;
+	private static uint FileVersion => 2;
 
 	internal static readonly char[] FIS = ['F', 'I', 'S', '\0'];
 	internal static readonly char[] BGR = ['B', 'G', 'R', '\0'];
@@ -25,6 +26,8 @@ internal static class GenerateResultWriter
 		// Write the File Header with version
 		writer.Write(BGR);
 		writer.Write(FileVersion);
+
+		writer.Write(state.IsPreprocessor ? 1u : 0u);
 
 		// Write out the set of files
 		var files = state.EvaluateGraph.ReferencedFiles;
@@ -52,8 +55,10 @@ internal static class GenerateResultWriter
 
 	private static void WriteValue(BinaryWriter writer, string value)
 	{
-		writer.Write((uint)value.Length);
-		writer.Write(value.ToCharArray());
+		// The size is in bytes, not in characters
+		var bytes = Encoding.UTF8.GetBytes(value);
+		writer.Write((uint)bytes.Length);
+		writer.Write(bytes);
 	}
 
 	private static void WriteValues(BinaryWriter writer, IList<OperationId> values)

@@ -2381,6 +2381,15 @@ namespace Soup::Core::UnitTests {
 					"generate-phase1.bgr"),
 				std::make_shared<MockFile>(std::move(myPackageGenerateResultContent)));
 
+			auto myPackageGeneratePhase2ResultContent = std::stringstream();
+			OperationGraphWriter::Serialize(
+				OperationGraph(), {}, fileSystemState, myPackageGeneratePhase2ResultContent);
+			fileSystem->CreateMockFile(
+				Path(
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"generate-phase2.bog"),
+				std::make_shared<MockFile>(std::move(myPackageGeneratePhase2ResultContent)));
+
 			auto soupCppGenerateResult = GenerateResult(
 				OperationGraph(std::vector<OperationId>(), std::vector<OperationInfo>()), false);
 			auto soupCppFiles = std::set<FileId>();
@@ -2785,8 +2794,13 @@ namespace Soup::Core::UnitTests {
 					"DIAG: "
 					"1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"generate-phase2.bog",
-					"INFO: 1>Operation graph file does not exist",
-					"INFO: 1>Phase2 no previous graph",
+					"INFO: 1>Phase2 previous graph found",
+					"INFO: 1>Checking for existing Evaluate Operation Results",
+					"DIAG: "
+					"1>C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"evaluate-phase2.bor",
+					"INFO: 1>Operation results file does not exist",
+					"INFO: 1>Phase2 no previous results found",
 					"INFO: 1>Check outdated generate input file: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"generate-input.bvt",
@@ -2902,6 +2916,9 @@ namespace Soup::Core::UnitTests {
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
 					"generate-phase2.bog",
+					"TryOpenReadBinary: "
+					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"
+					"evaluate-phase2.bor",
 					"Exists: C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/",
 					"TryOpenReadBinary: "
 					"C:/WorkingDirectory/my-package/out/J_HqSstV55vl/.soup/"

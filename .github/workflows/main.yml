@@ -55,6 +55,13 @@ jobs:
       run: soup restore ./soup/code/generate-test/
     - name: Soup Build GenerateTest
       run: soup build ./soup/code/generate-test/ -flavor ${{matrix.config}}
+    - name: Test Generate Host (Linux)
+      if: runner.os == 'Linux'
+      run: ./soup/scripts/linux/test-generate-host ${{matrix.config}}
+    - name: Test Generate Host (Windows)
+      if: runner.os == 'Windows'
+      shell: cmd
+      run: .\soup\scripts\windows\test-generate-host.cmd ${{matrix.config}}
     # - name: Soup Restore SWhere
     #   run: soup restore ./soup/code/generate-sharp/swhere/
     # - name: Soup Build SWhere

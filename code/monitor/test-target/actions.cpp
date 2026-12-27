@@ -7,16 +7,22 @@
 
 module;
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
+#include <utility>
+#include <vector>
 
 #if defined(__linux__)
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
+#include <signal.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -298,33 +304,341 @@ namespace Monitor::TestTarget {
 	}
 
 	/// <summary>
+	/// Start a program that does not end with this one and print its id. The arguments
+	/// are the ones after the name of the program.
+	/// </summary>
+	int StartDetached(
+		const std::string &program, std::vector<std::string> arguments, bool isReadyAtStart) {
+		// Built before the fork, the child should do as little as it can
+		auto values = std::vector<char *>();
+		values.push_back(const_cast<char *>(program.c_str()));
+		for (auto &argument : arguments)
+			values.push_back(argument.data());
+		values.push_back(nullptr);
+
+		int ready[2];
+		if (pipe(ready) != 0)
+			return Fail("pipe failed");
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			close(ready[0]);
+
+			// The program gets the write end as its stdin when it says itself that it
+			// is ready
+			if (isReadyAtStart)
+				fcntl(ready[1], F_SETFD, FD_CLOEXEC);
+			else if (dup2(ready[1], STDIN_FILENO) != STDIN_FILENO || close(ready[1]) != 0)
+				_exit(126);
+			execv(program.c_str(), values.data());
+			_exit(126);
+		}
+
+		// The write end closes when the program has started, or when it closes it
+		close(ready[1]);
+		char byte;
+		(void)!read(ready[0], &byte, 1);
+		close(ready[0]);
+		std::cout << child << std::endl;
+		return 0;
+	}
+
+	/// <summary>
+	/// Start another program that is still running when this one ends, and print its id
+	/// </summary>
+	export int LeaveBehindProgram(
+		const std::string &program, const std::vector<std::string> &arguments) {
+		return StartDetached(program, arguments, true);
+	}
+
+	/// <summary>
 	/// Start processes that are still running when this one ends, and print their ids
 	/// </summary>
 	export int LeaveBehind(int count) {
-		for (int i = 0; i < count; i++) {
-			int ready[2];
-			if (pipe(ready) != 0)
-				return Fail("pipe failed");
-			auto child = fork();
-			if (child < 0)
-				return Fail("fork failed");
-			if (child == 0) {
-				DetachFromOutput();
-				close(ready[0]);
-				close(ready[1]);
-				sleep(WaitForeverSeconds);
-				_exit(0);
-			}
+		auto self = GetSelf();
+		auto result = 0;
+		for (int i = 0; i < count && result == 0; i++)
+			result = LeaveBehindProgram(self, {"wait-forever"});
+		return result;
+	}
 
-			// The child has detached when its end of the pipe is closed
-			close(ready[1]);
-			char byte;
-			(void)!read(ready[0], &byte, 1);
-			close(ready[0]);
-			std::cout << child << std::endl;
+	/// <summary>
+	/// Run this program again with a mode that closes its stdin when it is ready, and
+	/// leave it behind
+	/// </summary>
+	export int LeaveBehindWhenReady(const std::string &mode) {
+		return StartDetached(GetSelf(), {mode}, false);
+	}
+
+	/// <summary>
+	/// Leave a copy of this process behind, it never starts a program of its own
+	/// </summary>
+	export int LeaveBehindFork() {
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			sleep(WaitForeverSeconds);
+			_exit(0);
 		}
 
+		std::cout << child << std::endl;
 		return 0;
+	}
+
+	/// <summary>
+	/// End while a child has not started its program yet
+	/// </summary>
+	export int LeaveBehindStarting(const char *program, int delayMilliseconds) {
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			if (delayMilliseconds > 0)
+				usleep(delayMilliseconds * 1000);
+			execl(program, program, "wait-forever", (char *)nullptr);
+			_exit(126);
+		}
+
+		std::cout << child << std::endl;
+		return 0;
+	}
+
+	void HandleSignal(int) {
+	}
+
+	/// <summary>
+	/// Let SIGTERM end the process, but not before the child is gone: a thread takes no
+	/// signal while it waits for the child of a vfork
+	/// </summary>
+	void *TakeSigtermLate(void *signals) {
+		pthread_sigmask(SIG_UNBLOCK, (sigset_t *)signals, nullptr);
+		if (vfork() == 0) {
+			(void)!write(STDIN_FILENO, "x", 1);
+			usleep(200 * 1000);
+			_exit(0);
+		}
+
+		sleep(WaitForeverSeconds);
+		return nullptr;
+	}
+
+	/// <summary>
+	/// Stay around whatever SIGTERM does. "blocked-ends" ends by itself after a moment, and
+	/// "blocked-one-thread" has another thread that takes the signal, which ends the process.
+	/// </summary>
+	export int WaitWithSignal(std::string_view disposition) {
+		if (disposition == "ignored") {
+			signal(SIGTERM, SIG_IGN);
+		} else if (disposition == "caught") {
+			signal(SIGTERM, HandleSignal);
+		} else {
+			static sigset_t signals;
+			sigemptyset(&signals);
+			sigaddset(&signals, SIGTERM);
+			sigprocmask(SIG_BLOCK, &signals, nullptr);
+
+			if (disposition == "blocked-one-thread") {
+				pthread_t thread;
+				if (pthread_create(&thread, nullptr, TakeSigtermLate, &signals) != 0)
+					return Fail("pthread_create failed");
+				sleep(WaitForeverSeconds);
+				return 0;
+			}
+		}
+
+		close(STDIN_FILENO);
+
+		if (disposition == "blocked-ends") {
+			usleep(500 * 1000);
+			return 0;
+		}
+
+		// A handled signal ends the sleep early
+		for (int i = 0; i < 2; i++)
+			WaitForever();
+		return 0;
+	}
+
+	void *WaitInThread(void *) {
+		WaitForever();
+		return nullptr;
+	}
+
+	/// <summary>
+	/// Stay around with threads that may not have run yet when the signal comes
+	/// </summary>
+	export int WaitWithStartingThreads() {
+		close(STDIN_FILENO);
+		for (int i = 0; i < 7; i++) {
+			pthread_t thread;
+			if (pthread_create(&thread, nullptr, WaitInThread, nullptr) != 0)
+				return Fail("pthread_create failed");
+		}
+		return WaitForever();
+	}
+
+	/// <summary>
+	/// Block every signal the way the C library does while it starts a thread, which the
+	/// function of the library does not allow. For the time in milliseconds, or for good.
+	/// </summary>
+	export int WaitWithAllSignalsBlocked(int milliseconds) {
+		auto all = ~0ull;
+		auto former = 0ull;
+		if (syscall(SYS_rt_sigprocmask, SIG_BLOCK, &all, &former, sizeof(all)) != 0)
+			return Fail("rt_sigprocmask failed");
+		close(STDIN_FILENO);
+		if (milliseconds > 0) {
+			usleep(milliseconds * 1000);
+			syscall(SYS_rt_sigprocmask, SIG_SETMASK, &former, nullptr, sizeof(former));
+		}
+		return WaitForever();
+	}
+
+	void *StayBusy(void *started) {
+		pthread_barrier_wait((pthread_barrier_t *)started);
+		auto end = std::chrono::steady_clock::now() + std::chrono::seconds(WaitForeverSeconds);
+		while (std::chrono::steady_clock::now() < end) {
+		}
+		return nullptr;
+	}
+
+	/// <summary>
+	/// Stay around with a second thread that is busy, both on one processor. The main thread
+	/// takes a signal, but it then has to wait for the other one before it can act on it.
+	/// </summary>
+	export int WaitWithBusyThread() {
+		cpu_set_t processors;
+		if (sched_getaffinity(0, sizeof(processors), &processors) != 0)
+			return Fail("sched_getaffinity failed");
+
+		// Another one each time, the monitor can be on any of them and that hides the race
+		auto skip = getpid() % CPU_COUNT(&processors);
+		auto processor = 0;
+		while (!CPU_ISSET(processor, &processors) || skip-- > 0)
+			processor++;
+		CPU_ZERO(&processors);
+		CPU_SET(processor, &processors);
+		if (sched_setaffinity(0, sizeof(processors), &processors) != 0)
+			return Fail("sched_setaffinity failed");
+
+		static pthread_barrier_t started;
+		pthread_barrier_init(&started, nullptr, 2);
+		pthread_t thread;
+		if (pthread_create(&thread, nullptr, StayBusy, &started) != 0)
+			return Fail("pthread_create failed");
+
+		// The signal has to find the main thread asleep
+		pthread_barrier_wait(&started);
+		close(STDIN_FILENO);
+		return WaitForever();
+	}
+
+	/// <summary>
+	/// Start this program again with a mode, send it a signal and end without waiting
+	/// for it
+	/// </summary>
+	export int KillChild(const std::string &mode, int signal) {
+		auto isReadyAtStart = mode == "wait-forever";
+		auto self = GetSelf();
+		int ready[2];
+		if (pipe(ready) != 0)
+			return Fail("pipe failed");
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			close(ready[0]);
+			if (isReadyAtStart)
+				fcntl(ready[1], F_SETFD, FD_CLOEXEC);
+			else if (dup2(ready[1], STDIN_FILENO) != STDIN_FILENO || close(ready[1]) != 0)
+				_exit(126);
+			execl(self.c_str(), self.c_str(), mode.c_str(), (char *)nullptr);
+			_exit(126);
+		}
+
+		close(ready[1]);
+		char byte;
+		(void)!read(ready[0], &byte, 1);
+
+		// The id first, nothing may come between the signal and the end
+		std::cout << child << std::endl;
+		kill(child, signal);
+		_exit(0);
+	}
+
+	/// <summary>
+	/// Send a signal to a child that has not started its program yet, and end without
+	/// waiting for it. The child has a handler for the signal from this process and holds
+	/// the signal back for a moment, the way a shell does, unless the handler is "none".
+	/// The handler ends the child or returns.
+	/// </summary>
+	export int KillStartingChild(int signal, std::string_view handler) {
+		auto self = GetSelf();
+		sigset_t signals;
+		sigemptyset(&signals);
+		sigaddset(&signals, signal);
+		if (handler != "none") {
+			::signal(signal, handler == "ends" ? [](int) { _exit(0); } : HandleSignal);
+			sigprocmask(SIG_BLOCK, &signals, nullptr);
+		}
+
+		auto child = fork();
+		if (child < 0)
+			return Fail("fork failed");
+		if (child == 0) {
+			DetachFromOutput();
+			if (handler != "none") {
+				usleep(20 * 1000);
+				sigprocmask(SIG_UNBLOCK, &signals, nullptr);
+			}
+			execl(self.c_str(), self.c_str(), "wait-forever", (char *)nullptr);
+			_exit(126);
+		}
+
+		std::cout << child << std::endl;
+		kill(child, signal);
+		_exit(0);
+	}
+
+	/// <summary>
+	/// Stay around without letting the monitor see the executable
+	/// </summary>
+	export int WaitNonDumpable() {
+		prctl(PR_SET_DUMPABLE, 0);
+		close(STDIN_FILENO);
+		return WaitForever();
+	}
+
+	/// <summary>
+	/// Leave a program behind whose file is deleted while it runs
+	/// </summary>
+	export int LeaveBehindDeletedProgram(const char *program) {
+		auto result = LeaveBehindProgram(program, {"wait-forever"});
+		return result == 0 && unlink(program) != 0 ? Fail("unlink failed") : result;
+	}
+
+	void *WaitForMainThread(void *mainThread) {
+		pthread_join(*(pthread_t *)mainThread, nullptr);
+		close(STDIN_FILENO);
+		sleep(WaitForeverSeconds);
+		_exit(0);
+	}
+
+	/// <summary>
+	/// Stay around in another thread after the main thread has ended
+	/// </summary>
+	export int WaitWithoutMainThread() {
+		static auto mainThread = pthread_self();
+		pthread_t thread;
+		if (pthread_create(&thread, nullptr, WaitForMainThread, &mainThread) != 0)
+			return Fail("pthread_create failed");
+		pthread_exit(nullptr);
 	}
 
 	void *ExecFromThread(void *self) {
@@ -389,40 +703,62 @@ namespace Monitor::TestTarget {
 	}
 #elif defined(_WIN32)
 	/// <summary>
-	/// Start processes that are still running when this one ends, and print their ids
+	/// Start a program that does not end with this one
 	/// </summary>
-	export int LeaveBehind(int count) {
+	int StartDetached(
+		const std::string &program, const std::vector<std::string> &arguments, DWORD &processId) {
 		// Not the working directory of the operation: a directory cannot be removed
 		// while it is the working directory of a process
 		char systemDirectory[MAX_PATH];
 		if (GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
 			return Fail("GetSystemDirectory failed");
 
-		for (int i = 0; i < count; i++) {
-			auto command = "\"" + GetSelf() + "\" wait-forever";
-			STARTUPINFOA startup = {};
-			startup.cb = sizeof(startup);
-			PROCESS_INFORMATION process = {};
+		auto command = "\"" + program + "\"";
+		for (auto &argument : arguments)
+			command += " \"" + argument + "\"";
+		STARTUPINFOA startup = {};
+		startup.cb = sizeof(startup);
+		PROCESS_INFORMATION process = {};
 
-			// No handle is inherited: a process that holds the output pipes is waited for
-			if (!CreateProcessA(
-					nullptr,
-					command.data(),
-					nullptr,
-					nullptr,
-					FALSE,
-					DETACHED_PROCESS,
-					nullptr,
-					systemDirectory,
-					&startup,
-					&process))
-				return Fail("CreateProcess failed");
-			std::cout << process.dwProcessId << std::endl;
-			CloseHandle(process.hThread);
-			CloseHandle(process.hProcess);
-		}
-
+		// No handle is inherited: a process that holds the output pipes is waited for
+		if (!CreateProcessA(
+				nullptr,
+				command.data(),
+				nullptr,
+				nullptr,
+				FALSE,
+				DETACHED_PROCESS,
+				nullptr,
+				systemDirectory,
+				&startup,
+				&process))
+			return Fail("CreateProcess failed");
+		processId = process.dwProcessId;
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
 		return 0;
+	}
+
+	/// <summary>
+	/// Start another program that is still running when this one ends, and print its id
+	/// </summary>
+	export int LeaveBehindProgram(
+		const std::string &program, const std::vector<std::string> &arguments) {
+		DWORD processId = 0;
+		auto result = StartDetached(program, arguments, processId);
+		if (result == 0)
+			std::cout << processId << std::endl;
+		return result;
+	}
+
+	/// <summary>
+	/// Start processes that are still running when this one ends, and print their ids
+	/// </summary>
+	export int LeaveBehind(int count) {
+		auto result = 0;
+		for (int i = 0; i < count && result == 0; i++)
+			result = LeaveBehindProgram(GetSelf(), {"wait-forever"});
+		return result;
 	}
 
 	/// <summary>
@@ -458,6 +794,54 @@ namespace Monitor::TestTarget {
 		if (waitResult == WAIT_FAILED)
 			return Fail("WaitForMultipleObjects failed");
 		return 0;
+	}
+#endif
+
+#if defined(__linux__) || defined(_WIN32)
+	/// <summary>
+	/// Start processes one after the other and add the id of each to the file
+	/// </summary>
+	export int KeepStartingProcesses(int count, const char *path) {
+		auto self = GetSelf();
+		auto file = std::ofstream(path, std::ios::app);
+		auto isStarted = true;
+		for (int i = 0; i < count && isStarted; i++) {
+#if defined(__linux__)
+			auto processId = fork();
+			if (processId == 0) {
+				execl(self.c_str(), self.c_str(), "wait-forever", (char *)nullptr);
+				_exit(126);
+			}
+			isStarted = processId > 0;
+#elif defined(_WIN32)
+			DWORD processId = 0;
+			isStarted = StartDetached(self, {"wait-forever"}, processId) == 0;
+#endif
+			// One write for each line, so the last one is complete or not there
+			if (isStarted)
+				file << std::to_string(processId) + "\n" << std::flush;
+		}
+
+		return WaitForever();
+	}
+
+	/// <summary>
+	/// Leave a process behind that is still starting others when this one ends
+	/// </summary>
+	export int LeaveBehindStarter(int count, const char *path) {
+		auto result = LeaveBehindProgram(GetSelf(), {"keep-starting", std::to_string(count), path});
+
+		// On a busy machine it can take a while before the first one is there
+		auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+		auto firstId = std::string();
+		while (result == 0 && !std::getline(std::ifstream(path), firstId)) {
+			if (std::chrono::steady_clock::now() > giveUp)
+				return Fail("The starter has not started a process");
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		return result;
 	}
 #endif
 }

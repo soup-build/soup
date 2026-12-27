@@ -47,7 +47,8 @@ namespace Soup::Core::Generate {
 			std::vector<std::string> arguments,
 			Path workingDirectory,
 			std::vector<Path> declaredInput,
-			std::vector<Path> declaredOutput) {
+			std::vector<Path> declaredOutput,
+			std::vector<ApprovedProcess> approvedProcesses) {
 			Log::Diag("Create Operation: {}", title);
 
 			if (!workingDirectory.HasRoot())
@@ -104,7 +105,8 @@ namespace Soup::Core::Generate {
 				std::move(declaredInputFileIds),
 				std::move(declaredOutputFileIds),
 				std::move(readAccessFileIds),
-				std::move(writeAccessFileIds));
+				std::move(writeAccessFileIds),
+				std::move(approvedProcesses));
 			auto &operationInfoReference = _result.AddOperation(std::move(operationInfo));
 
 			StoreLookupInfo(operationInfoReference);

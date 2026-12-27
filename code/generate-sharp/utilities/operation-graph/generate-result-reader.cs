@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Path = Opal.Path;
 
 namespace Soup.Build.Utilities;
@@ -14,7 +15,7 @@ namespace Soup.Build.Utilities;
 internal static class GenerateResultReader
 {
 	// Binary Generate Result file format
-	private static uint FileVersion => 1;
+	private static uint FileVersion => 2;
 
 	public static GenerateResult Deserialize(System.IO.BinaryReader reader)
 	{
@@ -110,9 +111,10 @@ internal static class GenerateResultReader
 	private static string ReadString(System.IO.BinaryReader reader)
 	{
 		var size = reader.ReadUInt32();
-		var result = reader.ReadChars((int)size);
+		var result = reader.ReadBytes((int)size);
 
-		return new string(result);
+		// The size is in bytes, not in characters
+		return Encoding.UTF8.GetString(result);
 	}
 
 	private static List<OperationId> ReadOperationIdList(System.IO.BinaryReader reader)

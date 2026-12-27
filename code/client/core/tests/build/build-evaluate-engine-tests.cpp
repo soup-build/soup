@@ -2541,5 +2541,198 @@ namespace Soup::Core::UnitTests {
 				createOperationGraph() == operationGraph,
 				"Verify the operation graph is unchanged.");
 		}
+
+		// [[Fact]]
+		void Execute_LeftBehind_Approved() {
+			VerifyLeftBehindWarnings(
+				{
+					ApprovedProcess("helper.exe", "Reports usage"),
+					ApprovedProcess("unused.exe", "Not started this time"),
+				},
+				{
+					{100, "helper.exe"},
+					{101, "helper.exe"},
+				},
+				{
+					"WARN: Operation \"TestCommand: 1\" left an approved process running that was "
+					"ended: helper.exe (100), helper.exe (101). Reason: Reports usage",
+				});
+		}
+
+		// [[Fact]]
+		void Execute_LeftBehind_NotApproved() {
+			// Only the whole name is a match
+			VerifyLeftBehindWarnings(
+				{
+					ApprovedProcess("helper", "Reports usage"),
+				},
+				{
+					{100, "helper.exe"},
+				},
+				{
+					"WARN: Operation \"TestCommand: 1\" left a process running that is not "
+					"approved "
+					"and was ended: helper.exe (100)",
+				});
+		}
+
+		// [[Fact]]
+		void Execute_LeftBehind_DifferentCase() {
+#if defined(_WIN32)
+			auto expected = std::vector<std::string>({
+				"WARN: Operation \"TestCommand: 1\" left an approved process running that was "
+				"ended: HELPER.EXE (100). Reason: Reports usage",
+			});
+#else
+			auto expected = std::vector<std::string>({
+				"WARN: Operation \"TestCommand: 1\" left a process running that is not approved "
+				"and was ended: HELPER.EXE (100)",
+			});
+#endif
+			VerifyLeftBehindWarnings(
+				{
+					ApprovedProcess("helper.exe", "Reports usage"),
+				},
+				{
+					{100, "HELPER.EXE"},
+				},
+				expected);
+		}
+
+		// [[Fact]]
+		void Execute_LeftBehind_Mixed() {
+			VerifyLeftBehindWarnings(
+				{
+					ApprovedProcess("helper.exe", "Reports usage"),
+					ApprovedProcess("writer.exe", "Writes symbols"),
+				},
+				{
+					{100, "other.exe"},
+					{101, "writer.exe"},
+					{102, std::nullopt},
+					{103, "helper.exe"},
+				},
+				{
+					"WARN: Operation \"TestCommand: 1\" left an approved process running that was "
+					"ended: helper.exe (103). Reason: Reports usage",
+					"WARN: Operation \"TestCommand: 1\" left an approved process running that was "
+					"ended: writer.exe (101). Reason: Writes symbols",
+					"WARN: Operation \"TestCommand: 1\" left a process running that is not "
+					"approved "
+					"and was ended: other.exe (100), <unidentified> (102)",
+				});
+		}
+
+		// [[Fact]]
+		void Execute_LeftBehind_Unidentified() {
+			// Not even an approval of the text that stands for it is a match
+			VerifyLeftBehindWarnings(
+				{
+					ApprovedProcess("<unidentified>", "Reports usage"),
+				},
+				{
+					{100, std::nullopt},
+				},
+				{
+					"WARN: Operation \"TestCommand: 1\" left a process running that is not "
+					"approved "
+					"and was ended: <unidentified> (100)",
+				});
+		}
+
+		// [[Fact]]
+		void Execute_LeftBehind_OperationFails() {
+			// The processes are reported before the operation fails for its exit code
+			VerifyLeftBehindWarnings(
+				{
+					ApprovedProcess("helper.exe", "Reports usage"),
+				},
+				{
+					{100, "helper.exe"},
+					{101, "other.exe"},
+				},
+				{
+					"WARN: Operation \"TestCommand: 1\" left an approved process running that was "
+					"ended: helper.exe (100). Reason: Reports usage",
+					"WARN: Operation \"TestCommand: 1\" left a process running that is not "
+					"approved "
+					"and was ended: other.exe (101)",
+					"ERRO: Operation exited with non-success code: 4",
+				},
+				4);
+		}
+
+	private:
+		/// <summary>
+		/// Run one operation that leaves the processes behind. It logs only the expected
+		/// warnings and errors, and succeeds unless it has another exit code than zero.
+		/// </summary>
+		void VerifyLeftBehindWarnings(
+			std::vector<ApprovedProcess> approvedProcesses,
+			std::vector<Monitor::LeftBehindProcess> leftBehindProcesses,
+			const std::vector<std::string> &expectedWarnings,
+			int exitCode = 0) {
+			// Register the test services
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState();
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			auto command = std::string(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]");
+			monitorProcessManager->RegisterLeftBehindProcesses(
+				command, std::move(leftBehindProcesses));
+			monitorProcessManager->RegisterExitCode(command, exitCode);
+
+			// Evaluate the build
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1,
+						std::move(approvedProcesses)),
+				});
+			auto operationResults = OperationResults();
+			auto isFailed = false;
+			try {
+				uut.Evaluate(operationGraph, operationResults, Path(), {}, {}, std::nullopt);
+			} catch (const BuildFailedException &) {
+				isFailed = true;
+			}
+
+			Assert::AreEqual(exitCode != 0, isFailed, "Verify the build failed for its exit code");
+
+			OperationResult *operationResult;
+			auto isSuccessful = operationResults.TryFindResult(1, operationResult) &&
+								operationResult->WasSuccessfulRun;
+			Assert::AreEqual(exitCode == 0, isSuccessful, "Verify the result of the operation");
+
+			auto warnings = std::vector<std::string>();
+			for (auto &message : testListener->GetMessages()) {
+				if (message.starts_with("WARN:") || message.starts_with("ERRO:"))
+					warnings.push_back(message);
+			}
+
+			Assert::AreEqual(expectedWarnings, warnings, "Verify warnings match expected.");
+		}
 	};
 }

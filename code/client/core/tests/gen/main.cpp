@@ -39,6 +39,8 @@ int main() {
 	state += RunLocalUserConfigExtensionsTests();
 	state += RunLocalUserConfigTests();
 
+	state += RunApprovedProcessTests();
+	state += RunGenerateResultTests();
 	state += RunOperationGraphTests();
 	state += RunOperationGraphManagerTests();
 	state += RunOperationGraphReaderTests();

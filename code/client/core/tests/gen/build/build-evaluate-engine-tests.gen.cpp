@@ -100,6 +100,24 @@ export TestState RunBuildEvaluateEngineTests() {
 		className, "Evaluate_TwoOperations_OneThread_OperationGraphUnchanged", [&testClass]() {
 			testClass->Evaluate_TwoOperations_OneThread_OperationGraphUnchanged();
 		});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Approved", [&testClass]() {
+		testClass->Execute_LeftBehind_Approved();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_NotApproved", [&testClass]() {
+		testClass->Execute_LeftBehind_NotApproved();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_DifferentCase", [&testClass]() {
+		testClass->Execute_LeftBehind_DifferentCase();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Mixed", [&testClass]() {
+		testClass->Execute_LeftBehind_Mixed();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Unidentified", [&testClass]() {
+		testClass->Execute_LeftBehind_Unidentified();
+	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_OperationFails", [&testClass]() {
+		testClass->Execute_LeftBehind_OperationFails();
+	});
 
 	return state;
 }

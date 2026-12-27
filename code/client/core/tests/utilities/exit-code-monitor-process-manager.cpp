@@ -48,7 +48,7 @@ namespace Soup::Core {
 			return result;
 		}
 
-		std::shared_ptr<IProcess> CreateMonitorProcess(
+		std::shared_ptr<Monitor::IMonitorProcess> CreateMonitorProcess(
 			const Path &executable,
 			std::vector<std::string> /*arguments*/,
 			const Path & /*workingDirectory*/,
