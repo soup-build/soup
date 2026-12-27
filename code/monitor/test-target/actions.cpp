@@ -464,6 +464,41 @@ namespace Monitor::TestTarget {
 		return 0;
 	}
 
+	void *WaitInThread(void *) {
+		WaitForever();
+		return nullptr;
+	}
+
+	/// <summary>
+	/// Stay around with threads that may not have run yet when the signal comes
+	/// </summary>
+	export int WaitWithStartingThreads() {
+		close(STDIN_FILENO);
+		for (int i = 0; i < 7; i++) {
+			pthread_t thread;
+			if (pthread_create(&thread, nullptr, WaitInThread, nullptr) != 0)
+				return Fail("pthread_create failed");
+		}
+		return WaitForever();
+	}
+
+	/// <summary>
+	/// Block every signal the way the C library does while it starts a thread, which the
+	/// function of the library does not allow. For the time in milliseconds, or for good.
+	/// </summary>
+	export int WaitWithAllSignalsBlocked(int milliseconds) {
+		auto all = ~0ull;
+		auto former = 0ull;
+		if (syscall(SYS_rt_sigprocmask, SIG_BLOCK, &all, &former, sizeof(all)) != 0)
+			return Fail("rt_sigprocmask failed");
+		close(STDIN_FILENO);
+		if (milliseconds > 0) {
+			usleep(milliseconds * 1000);
+			syscall(SYS_rt_sigprocmask, SIG_SETMASK, &former, nullptr, sizeof(former));
+		}
+		return WaitForever();
+	}
+
 	void *StayBusy(void *started) {
 		pthread_barrier_wait((pthread_barrier_t *)started);
 		auto end = std::chrono::steady_clock::now() + std::chrono::seconds(WaitForeverSeconds);

@@ -521,6 +521,9 @@ namespace Monitor::Linux {
 
 			// The settle phase has stopped the task for good
 			bool IsHeld;
+
+			// When to send the SIGSTOP, later for a task that gets another one
+			std::chrono::steady_clock::time_point StopTime;
 		};
 
 		ProcessTraceState &InitializeProcess(
@@ -534,6 +537,7 @@ namespace Monitor::Linux {
 					false,
 					false,
 					false,
+					{},
 				});
 
 			return activeProcesses.at(activeProcesses.size() - 1);
@@ -580,11 +584,27 @@ namespace Monitor::Linux {
 			/// does. One that it blocks is up to the other threads.
 			/// </summary>
 			bool HasFatalSignal() const {
-				auto fatal = PendingSignals & ~BlockedSignals & ~IgnoredSignals & ~CaughtSignals;
+				return (GetFatalSignals() & ~BlockedSignals) != 0;
+			}
+
+			/// <summary>
+			/// Check for a signal that ends the process and that the C library holds back for
+			/// a moment. It blocks every signal while it starts or ends a thread, a new thread
+			/// has them blocked until it first runs. That includes the first real-time signal,
+			/// which it uses itself and never lets a program block.
+			/// </summary>
+			bool HasDelayedFatalSignal() const {
+				const auto InternalSignal = 1ull << (32 - 1);
+				return (BlockedSignals & InternalSignal) != 0 &&
+					   (GetFatalSignals() & BlockedSignals) != 0;
+			}
+
+			unsigned long long GetFatalSignals() const {
+				auto fatal = PendingSignals & ~IgnoredSignals & ~CaughtSignals;
 				for (auto signal :
 					 {SIGCHLD, SIGCONT, SIGURG, SIGWINCH, SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU})
 					fatal &= ~(1ull << (signal - 1));
-				return fatal != 0;
+				return fatal;
 			}
 		};
 
@@ -615,6 +635,8 @@ namespace Monitor::Linux {
 		///   and holds the thread there. A thread that has taken a signal that ends the process
 		///   does not get that far, and it ends the held ones with it. So a process was left
 		///   running when all of its threads are held, one of them says nothing.
+		/// - A thread that the C library keeps from taking such a signal for a moment goes on and
+		///   is sent another SIGSTOP a little later.
 		/// - A process that has not called exec since its fork goes on until it does. It is held
 		///   there, before the new program has run any code.
 		/// One that ends by itself first was traced to its end and is not left behind. Only one
@@ -624,6 +646,7 @@ namespace Monitor::Linux {
 		void SettleRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
 			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 			while (true) {
+				auto now = std::chrono::steady_clock::now();
 				auto isSettled = true;
 				for (auto &task : activeProcesses) {
 					if (!task.IsRunning || task.ProcessId == m_processId)
@@ -631,7 +654,7 @@ namespace Monitor::Linux {
 
 					// One that has not started yet has a SIGSTOP waiting already, that one
 					// serves as well
-					if (!task.IsSettling) {
+					if (!task.IsSettling && now >= task.StopTime) {
 						task.IsSettling = true;
 						syscall(SYS_tkill, task.ProcessId, SIGSTOP);
 					}
@@ -639,7 +662,7 @@ namespace Monitor::Linux {
 					isSettled = isSettled && IsStillHeld(task);
 				}
 
-				if (isSettled || std::chrono::steady_clock::now() > deadline)
+				if (isSettled || now > deadline)
 					break;
 
 				int status;
@@ -668,8 +691,16 @@ namespace Monitor::Linux {
 				if ((isStop || isExec) && CanHold(activeProcesses, taskId)) {
 					FindProcess(activeProcesses, taskId).IsHeld = true;
 				} else {
-					if (isStop)
+					if (isStop) {
 						action->Signal = 0;
+						auto taskStatus = TryReadTaskStatus(taskId);
+						if (taskStatus.has_value() && taskStatus->HasDelayedFatalSignal()) {
+							auto &task = FindProcess(activeProcesses, taskId);
+							task.IsSettling = false;
+							task.StopTime = now + std::chrono::milliseconds(1);
+						}
+					}
+
 					ContinueTask(taskId, action.value());
 				}
 			}
@@ -683,6 +714,7 @@ namespace Monitor::Linux {
 		static bool CanHold(const std::vector<ProcessTraceState> &activeProcesses, pid_t taskId) {
 			auto status = TryReadTaskStatus(taskId);
 			return status.has_value() && !status->HasFatalSignal() &&
+				   !status->HasDelayedFatalSignal() &&
 				   HasExecuted(activeProcesses, status->ProcessId);
 		}
 
@@ -691,9 +723,14 @@ namespace Monitor::Linux {
 		/// process it is on its way out, or already waits in its exit stop.
 		/// </summary>
 		static bool IsStillHeld(const ProcessTraceState &task) {
+			if (!task.IsHeld)
+				return false;
+
+			// EINVAL is for a task that the operation had stopped, one that is gone gives ESRCH
 			siginfo_t info;
-			return task.IsHeld && ptrace(PTRACE_GETSIGINFO, task.ProcessId, 0, &info) == 0 &&
-				   info.si_code != (SIGTRAP | (PTRACE_EVENT_EXIT << 8));
+			if (ptrace(PTRACE_GETSIGINFO, task.ProcessId, 0, &info) != 0)
+				return errno == EINVAL;
+			return info.si_code != (SIGTRAP | (PTRACE_EVENT_EXIT << 8));
 		}
 
 		/// <summary>

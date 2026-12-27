@@ -59,6 +59,8 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `kill-child <mode> <signal>` | Linux. Runs itself with the mode in a child process, sends it the signal and ends without waiting for it |
 | `kill-starting-child <signal> <handler>` | Linux. The same with a child that has not started its program yet. The handler for the signal is `none`, `ends` or `returns` |
 | `wait-sigterm-<how>` | Linux. Stays around when it is sent SIGTERM: `ignored`, `caught` or `blocked`. With `blocked-ends` it ends by itself after half a second, with `blocked-one-thread` a second thread takes the signal a moment later and the process ends |
+| `wait-starting-threads` | Linux. Stays around with threads that may not have run yet |
+| `wait-all-blocked`, `wait-all-blocked-briefly` | Linux. Stays around with every signal blocked the way the C library does it while it starts a thread, for good or for 50 milliseconds |
 | `wait-busy-thread` | Linux. Stays around with a second thread that is busy, both on one processor |
 | `wait-non-dumpable`, `wait-without-main-thread` | Linux. What `leave-behind-non-dumpable` and `leave-behind-without-main-thread` leave behind |
 | `leave-behind-deleted-program <file>` | Linux. Leaves another program behind and deletes its file |
