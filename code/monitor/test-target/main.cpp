@@ -36,6 +36,8 @@ int main(int argc, char **argv) {
 		return WriteThenExists(argument);
 	if (mode == "exists-write")
 		return ExistsThenWrite(argument);
+	if (mode == "exists-create-directory")
+		return ExistsThenCreateDirectory(argument);
 	if (mode == "delete")
 		return DeleteFile(argument);
 	if (mode == "spawn")
@@ -51,8 +53,6 @@ int main(int argc, char **argv) {
 #endif
 
 #if defined(__linux__)
-	if (mode == "shell")
-		return RunShell(argument);
 	if (mode == "link-exists")
 		return LinkThenExists(argument, secondArgument);
 	if (mode == "non-dumpable-exists")

@@ -461,10 +461,10 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
-		// Asking about a directory depends on its existence and opening it on its content, the
-		// stronger one is kept
+		// With the separator only the existence of a directory matters and without it its content,
+		// the engine is given both
 		// [[Fact]]
-		void TouchFileRead_ExistsWithAndWithoutSeparator_IsInputWithoutSeparator() {
+		void TouchFileRead_ExistsWithAndWithoutSeparator_IsInputInBothForms() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -475,7 +475,7 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory"}),
+				std::set<std::string>({"C:/Root/Directory", "C:/Root/Directory/"}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
@@ -490,7 +490,7 @@ namespace Soup::Core::UnitTests {
 
 		// The order of the two forms does not matter
 		// [[Fact]]
-		void TouchFileRead_ExistsWithoutAndWithSeparator_IsInputWithoutSeparator() {
+		void TouchFileRead_ExistsWithoutAndWithSeparator_IsInputInBothForms() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -501,11 +501,118 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory"}),
+				std::set<std::string>({"C:/Root/Directory", "C:/Root/Directory/"}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
+		// The same form twice is one input
+		// [[Fact]]
+		void TouchFileRead_ExistsTwice_IsOneInput() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileRead(Path("C:/Root/Directory/"), true, false);
+			uut.TouchFileRead(Path("C:/Root/Directory/"), true, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Directory/"}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
+		// A path written in both forms is an output in both, the engine checks each against what is
+		// declared
+		// [[Fact]]
+		void TouchFileWrite_WithAndWithoutSeparator_IsOutputInBothForms() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/Directory/"), false);
+			uut.TouchFileWrite(Path("C:/Root/Directory"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Directory", "C:/Root/Directory/"}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
+		// The order of the two forms does not matter
+		// [[Fact]]
+		void TouchFileWrite_WithoutAndWithSeparator_IsOutputInBothForms() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/Directory"), false);
+			uut.TouchFileWrite(Path("C:/Root/Directory/"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Directory", "C:/Root/Directory/"}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
+		// A read in one form and a write in the other are both kept in the form they came in
+		// [[Fact]]
+		void TouchFileWrite_ReadWithoutThenWrittenWithSeparator_KeepsBothForms() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileRead(Path("C:/Root/Directory"), true, false);
+			uut.TouchFileWrite(Path("C:/Root/Directory/"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Directory"}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Directory/"}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(

@@ -39,12 +39,12 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `read <file>` | Opens the file for reading, exit code 1 when it does not exist |
 | `exists <path>` | Asks whether the path exists without opening it, exit code 1 when it does not |
 | `write-exists <file>` | Writes the file and then asks whether it exists |
+| `exists-create-directory <directory>` | Asks whether the directory exists and then creates it |
 | `exists-write <file>` | Asks whether the file exists and then writes it |
 | `non-dumpable-exists <path>` | Linux. Makes its memory unreadable to the monitor and asks whether the path exists |
 | `symlink-exists <target> <name>` | Linux. Makes a symbolic link and asks whether it exists |
 | `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat` or `symlinkat` |
 | `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
-| `shell <command>` | Linux. Runs the command line with `sh -c`, to see what a real tool does |
 | `access <path>` | Linux. Calls `access`, exit code 1 when it fails |
 | `readlink <path>` | Linux. Calls `readlink`, exit code 1 when it fails |
 | `write <file>` | Writes the file |

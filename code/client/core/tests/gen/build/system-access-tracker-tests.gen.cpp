@@ -69,15 +69,32 @@ export TestState RunSystemAccessTrackerTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"TouchFileRead_ExistsWithAndWithoutSeparator_IsInputWithoutSeparator",
+		"TouchFileRead_ExistsWithAndWithoutSeparator_IsInputInBothForms",
 		[&testClass]() {
-			testClass->TouchFileRead_ExistsWithAndWithoutSeparator_IsInputWithoutSeparator();
+			testClass->TouchFileRead_ExistsWithAndWithoutSeparator_IsInputInBothForms();
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"TouchFileRead_ExistsWithoutAndWithSeparator_IsInputWithoutSeparator",
+		"TouchFileRead_ExistsWithoutAndWithSeparator_IsInputInBothForms",
 		[&testClass]() {
-			testClass->TouchFileRead_ExistsWithoutAndWithSeparator_IsInputWithoutSeparator();
+			testClass->TouchFileRead_ExistsWithoutAndWithSeparator_IsInputInBothForms();
+		});
+	state += Soup::Test::RunTest(className, "TouchFileRead_ExistsTwice_IsOneInput", [&testClass]() {
+		testClass->TouchFileRead_ExistsTwice_IsOneInput();
+	});
+	state += Soup::Test::RunTest(
+		className, "TouchFileWrite_WithAndWithoutSeparator_IsOutputInBothForms", [&testClass]() {
+			testClass->TouchFileWrite_WithAndWithoutSeparator_IsOutputInBothForms();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchFileWrite_WithoutAndWithSeparator_IsOutputInBothForms", [&testClass]() {
+			testClass->TouchFileWrite_WithoutAndWithSeparator_IsOutputInBothForms();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"TouchFileWrite_ReadWithoutThenWrittenWithSeparator_KeepsBothForms",
+		[&testClass]() {
+			testClass->TouchFileWrite_ReadWithoutThenWrittenWithSeparator_KeepsBothForms();
 		});
 	state += Soup::Test::RunTest(
 		className, "TouchFileDelete_InputDirectoryInBothForms_IsRemoved", [&testClass]() {
