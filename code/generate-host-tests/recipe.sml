@@ -5,6 +5,8 @@ Type: 'Executable'
 Dependencies: {
 	Runtime: [
 		'../client/core/'
+		'../generate/'
+		'../generate-test/'
 		'mwasplund|opal@0'
 		'mwasplund|soup-test-assert@0'
 	]

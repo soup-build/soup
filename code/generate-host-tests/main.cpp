@@ -30,8 +30,8 @@ import Soup.Test.Assert;
 using namespace Opal;
 using namespace Soup::Test;
 
-#include "../generate-test/generate-test-host.h"
-#include "../generate/generate-host.h"
+#include <soup-generate-test/generate-test-host.h>
+#include <soup-generate/generate-host.h>
 
 namespace Soup::Core::Generate::UnitTests {
 	// The guard from docs/architecture/build-operation.md, word for word
@@ -184,9 +184,8 @@ namespace Soup::Core::Generate::UnitTests {
 		}
 				}
 			)wren");
-}
-}
-;
+		}
+	};
 }
 
 using namespace Soup::Core::Generate;

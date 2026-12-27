@@ -15,6 +15,8 @@ Closure: {
 		sml: { Version: '../sml/', Build: '0', Tool: '0' }
 		'soup-core': { Version: '../client/core/', Build: '1', Tool: '0' }
 		'generate-host-tests': { Version: './', Build: '0', Tool: '0' }
+		'soup-generate': { Version: '../generate/', Build: '0', Tool: '0' }
+		'soup-generate-test': { Version: '../generate-test/', Build: '0', Tool: '0' }
 	}
 }
 Builds: {
