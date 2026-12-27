@@ -93,7 +93,7 @@ def build(path, flavor, label=None, extra=(), run=None, restore=True, required=T
     if restore:
         subprocess.run([SOUP, "restore", str(path)], stdout=subprocess.DEVNULL)
     command = [SOUP, "build", str(path), "-flavor", flavor, "-v:d", *extra]
-    if WIN and "-p" not in extra:
+    if (WIN or "leftover" in str(path)) and "-p" not in extra:
         command += ["-p", "1"]
     start = time.time()
     with open(log, "wb") as out:
@@ -246,6 +246,10 @@ def repeat():
                               "cpp/build-extension/application", "csharp/console-application"):
                         build(ROOT / "samples" / s, flavor, f"{name}/{i}/{s}", ["-force"],
                               detached(value), restore=i == 0)
+    detector()
+
+
+def detector():
     # Last, the detector itself, in every way soup was started above
     leftover = make_leftover()
     before = len(hits)
@@ -255,10 +259,23 @@ def repeat():
             build(leftover, flavor, "detector-detached", ["-force"], detached(0x8))
             build(leftover, flavor, "detector-no-window", ["-force"], detached(0x08000000))
     expected = len(FLAVORS) * (3 if WIN else 1)
-    seen = len(hits) - before
+    seen = sum('samples-cpp-lef' in h['text'] for h in hits[before:])
     print(f"DETECTOR: expected {expected} warnings, saw {seen}", flush=True)
     if seen < expected:
         failures.append("detector")
+
+
+
+def opt_out():
+    """Does vctip still start with the Visual Studio telemetry turned off?"""
+    set_opt_in(0)
+    show_opt_in()
+    for flavor in FLAVORS:
+        for i in range(5):
+            build(ROOT / "samples/c/console-application", flavor, f"optout/{i}/c", ["-force"],
+                  restore=i == 0)
+            build(ROOT / "samples/cpp/console-application", flavor, f"optout/{i}/cpp",
+                  ["-force"], restore=i == 0)
 
 
 area = sys.argv[1]
@@ -272,14 +289,19 @@ elif area == "self":
             build(ROOT / s, flavor)
 elif area == "repeat":
     repeat()
+elif area == "detector":
+    detector()
+elif area == "opt-out":
+    opt_out()
 else:
     sys.exit("unknown area " + area)
-if area != "repeat":
+if area not in ("repeat", "detector"):
     # The same proof next to the samples: a job without it could not claim zero
     n = len(hits)
     build(make_leftover(), "Debug", "detector", ["-force"])
-    print(f"DETECTOR: expected 1 warning, saw {len(hits) - n}", flush=True)
-    if len(hits) == n:
+    seen = sum("samples-cpp-lef" in h["text"] for h in hits[n:])
+    print(f"DETECTOR: expected 1 warning, saw {seen}", flush=True)
+    if not seen:
         failures.append("detector")
 report(f"{area} on {'Windows' if WIN else 'Linux'}")
 sys.exit(1 if failures else 0)

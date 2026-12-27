@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ windows-2025, ubuntu-26.04 ]
+        os: [ windows-2025 ]
     name: Build soup ${{matrix.os}}
     runs-on: ${{matrix.os}}
     timeout-minutes: 45
@@ -97,8 +97,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ windows-2025, ubuntu-26.04 ]
-        area: [ c-csharp-interop, cpp, self, repeat ]
+        # The full survey ran both systems and the areas c-csharp-interop, cpp, self and repeat
+        os: [ windows-2025 ]
+        area: [ detector, opt-out ]
     name: Survey ${{matrix.area}} ${{matrix.os}}
     runs-on: ${{matrix.os}}
     timeout-minutes: 75

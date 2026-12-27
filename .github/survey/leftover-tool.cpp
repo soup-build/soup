@@ -9,6 +9,7 @@
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
+	(void)argv;
 	if (argc > 1) {
 		Sleep(30000);
 		return 0;
