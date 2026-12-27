@@ -41,7 +41,7 @@ The generate phase fails when a name is empty or has a directory, when a reason 
 
 The name is the one of the file that runs. On Linux that is the file a symbolic link leads to, and for a script it is the interpreter. A process that cannot be identified is reported as `<unidentified>` and is never approved, for example a Linux program that makes itself non-dumpable.
 
-On Linux a process starts as a copy of its parent and becomes another program with `exec`. The monitor waits up to one second for that after the main process has exited, so a helper that was started last is reported under its own name. The new program is stopped before it runs any code. A copy that never calls `exec`, such as a subshell or a program that forks itself into the background, is reported as `<unidentified>`: nothing tells it from one that is about to start a program. It cannot be approved.
+On Linux a process starts as a copy of its parent and becomes another program with `exec`. The monitor waits up to one second for that after the main process has exited, so a helper that was started last is reported under its own name. The new program is stopped before it runs any code. A copy that ends by itself in that time is not reported, what it did is recorded like the rest of the operation. A copy that is still there after it and has not called `exec`, such as a subshell or a program that forks itself into the background, is reported as `<unidentified>`: nothing tells it from one that is about to start a program. It cannot be approved.
 
 A child that the operation itself ended is not left behind, also when it is not gone yet when the main process exits. One that catches, ignores or blocks the signal and keeps running is.
 
