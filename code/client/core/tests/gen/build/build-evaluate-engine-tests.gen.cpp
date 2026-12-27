@@ -95,6 +95,9 @@ export TestState RunBuildEvaluateEngineTests() {
 	state += Soup::Test::RunTest(className, "Execute_LeftBehind_Unidentified", [&testClass]() {
 		testClass->Execute_LeftBehind_Unidentified();
 	});
+	state += Soup::Test::RunTest(className, "Execute_LeftBehind_OperationFails", [&testClass]() {
+		testClass->Execute_LeftBehind_OperationFails();
+	});
 
 	return state;
 }

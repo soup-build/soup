@@ -238,6 +238,13 @@ namespace Monitor::Tests {
 			file << "content" << std::endl;
 		}
 
+		std::string ReadFile(std::string_view name) const {
+			auto file = std::ifstream(m_root / name);
+			auto content = std::stringstream();
+			content << file.rdbuf();
+			return content.str();
+		}
+
 		bool Exists(std::string_view name) const {
 			return std::filesystem::exists(m_root / name);
 		}

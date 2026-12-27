@@ -18,6 +18,7 @@ namespace Monitor {
 		std::map<std::string, std::string> _executeResults;
 		std::map<std::string, std::function<void(ISystemAccessMonitor &)>> _executeMonitors;
 		std::map<std::string, std::vector<LeftBehindProcess>> _leftBehindProcesses;
+		std::map<std::string, int> _exitCodes;
 
 	public:
 		/// <summary>
@@ -50,6 +51,13 @@ namespace Monitor {
 		void RegisterLeftBehindProcesses(
 			std::string command, std::vector<LeftBehindProcess> processes) {
 			_leftBehindProcesses.emplace(std::move(command), std::move(processes));
+		}
+
+		/// <summary>
+		/// Set the exit code of a command, it is zero otherwise
+		/// </summary>
+		void RegisterExitCode(std::string command, int exitCode) {
+			_exitCodes.emplace(std::move(command), exitCode);
 		}
 
 		/// <summary>
@@ -104,8 +112,17 @@ namespace Monitor {
 			if (findLeftBehind != _leftBehindProcesses.end())
 				leftBehindProcesses = findLeftBehind->second;
 
+			// Check if there is a registered exit code
+			auto findExitCode = _exitCodes.find(message.str());
+			auto exitCode = findExitCode != _exitCodes.end() ? findExitCode->second : 0;
+
 			return std::make_shared<MockMonitorProcess>(
-				id, _requests, 0, std::move(output), std::string(), std::move(leftBehindProcesses));
+				id,
+				_requests,
+				exitCode,
+				std::move(output),
+				std::string(),
+				std::move(leftBehindProcesses));
 		}
 	};
 }

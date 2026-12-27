@@ -241,24 +241,36 @@ namespace Monitor::Tests {
 			TestContext::VerifyNotRunning(processIds);
 		}
 
-		// A process that starts others while it is being ended. The ones that show up late
-		// are ended and named like the rest. Which ones do depends on timing.
+		// A process that starts others while it is being ended. The starter writes down
+		// every process it started, so one that the monitor missed is noticed. Which ones
+		// show up late depends on timing.
 		// [[Fact]]
 		void LeftBehind_StillStartingProcesses_AreEndedAndReported() {
 			for (int i = 0; i < 5; i++) {
-				auto result = m_context.Run({"leave-behind-starter", "200"});
+				auto name = std::format("started-{}.txt", i);
+				auto result =
+					m_context.Run({"leave-behind-starter", "200", m_context.GetFile(name)});
 
 				result.VerifyExitCode(0);
-				auto processIds = std::vector<long long>();
-				for (auto &process : result.LeftBehind)
-					processIds.push_back(process.Id);
-				auto starterIds = TestContext::ParseProcessIds(result.StandardOutput);
-				VerifyEqual((size_t)1, starterIds.size(), "Verify the starter was started");
-				result.Verify(
-					std::ranges::find(processIds, starterIds[0]) != processIds.end(),
-					"Verify the starter is reported");
-				result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)1, processIds.size(), "Verify the starter was started");
+				auto startedIds = TestContext::ParseProcessIds(m_context.ReadFile(name));
+				result.Verify(!startedIds.empty(), "Verify the starter has started processes");
+				processIds.insert(processIds.end(), startedIds.begin(), startedIds.end());
 				TestContext::VerifyNotRunning(processIds);
+
+				// The starter can be ended between the start of a process and the write of
+				// its id, for the last one only
+				auto notRecorded = std::vector<long long>();
+				for (auto &process : result.LeftBehind) {
+					if (std::ranges::find(processIds, process.Id) == processIds.end())
+						notRecorded.push_back(process.Id);
+				}
+				result.Verify(notRecorded.size() <= 1, "Verify the processes are recorded");
+				TestContext::VerifyNotRunning(notRecorded);
+				processIds.insert(processIds.end(), notRecorded.begin(), notRecorded.end());
+
+				result.VerifyLeftBehind(processIds, m_context.GetTargetName());
 				Platform::VerifyNothingAttached();
 			}
 		}

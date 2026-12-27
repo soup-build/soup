@@ -579,8 +579,15 @@ namespace Monitor::Windows {
 							terminateError);
 					}
 
+					// The job can be empty a moment before the last process is signaled
+					const DWORD ExitMilliseconds = 1000;
+					auto exitStart = GetTickCount64();
 					for (auto &process : remaining) {
-						if (!HasExitedByItself(process)) {
+						auto elapsed = GetTickCount64() - exitStart;
+						auto timeout = elapsed < ExitMilliseconds
+										   ? ExitMilliseconds - static_cast<DWORD>(elapsed)
+										   : 0;
+						if (!HasExitedByItself(process, timeout)) {
 							m_leftBehindProcesses.push_back(
 								LeftBehindProcess{process.Id, std::move(process.Name)});
 						}
@@ -610,7 +617,7 @@ namespace Monitor::Windows {
 						PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, processId);
 					if (handle != NULL) {
 						auto processHandle = Opal::System::SmartHandle(handle);
-						if (WaitForSingleObject(handle, 0) != WAIT_OBJECT_0) {
+						if (IsInJob(handle) && WaitForSingleObject(handle, 0) != WAIT_OBJECT_0) {
 							result.push_back(
 								RemainingProcess{
 									processId,
@@ -646,15 +653,27 @@ namespace Monitor::Windows {
 		}
 
 		/// <summary>
-		/// Check if a process ended with an exit code of its own before it was terminated
+		/// Check that an opened process is the one from the job's list. When that one has
+		/// ended in between, Windows can give its id to a process that has nothing to do
+		/// with the operation. True when it cannot be told.
 		/// </summary>
-		static bool HasExitedByItself(RemainingProcess &process) {
+		bool IsInJob(HANDLE processHandle) {
+			BOOL isInJob = FALSE;
+			return !IsProcessInJob(processHandle, m_jobHandle.Get(), &isInJob) || isInJob;
+		}
+
+		/// <summary>
+		/// Check if a process ended with an exit code of its own before it was terminated.
+		/// False when it has not ended after the timeout.
+		/// </summary>
+		static bool HasExitedByItself(RemainingProcess &process, DWORD timeoutMilliseconds) {
 			// Nothing is known about a process that could not be opened
 			if (!process.Handle.IsValid())
 				return false;
 
 			DWORD exitCode;
-			return WaitForSingleObject(process.Handle.Get(), 0) == WAIT_OBJECT_0 &&
+			return WaitForSingleObject(process.Handle.Get(), timeoutMilliseconds) ==
+					   WAIT_OBJECT_0 &&
 				   GetExitCodeProcess(process.Handle.Get(), &exitCode) &&
 				   exitCode != KilledExitCode;
 		}

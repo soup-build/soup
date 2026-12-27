@@ -2140,15 +2140,38 @@ namespace Soup::Core::UnitTests {
 				});
 		}
 
+		// [[Fact]]
+		void Execute_LeftBehind_OperationFails() {
+			// The processes are reported before the operation fails for its exit code
+			VerifyLeftBehindWarnings(
+				{
+					ApprovedProcess("helper.exe", "Reports usage"),
+				},
+				{
+					{100, "helper.exe"},
+					{101, "other.exe"},
+				},
+				{
+					"WARN: Operation \"TestCommand: 1\" left an approved process running that was "
+					"ended: helper.exe (100). Reason: Reports usage",
+					"WARN: Operation \"TestCommand: 1\" left a process running that is not "
+					"approved "
+					"and was ended: other.exe (101)",
+					"ERRO: Operation exited with non-success code: 4",
+				},
+				4);
+		}
+
 	private:
 		/// <summary>
-		/// Run one operation that leaves the processes behind. It succeeds and logs only the
-		/// expected warnings.
+		/// Run one operation that leaves the processes behind. It logs only the expected
+		/// warnings and errors, and succeeds unless it has another exit code than zero.
 		/// </summary>
 		void VerifyLeftBehindWarnings(
 			std::vector<ApprovedProcess> approvedProcesses,
 			std::vector<Monitor::LeftBehindProcess> leftBehindProcesses,
-			const std::vector<std::string> &expectedWarnings) {
+			const std::vector<std::string> &expectedWarnings,
+			int exitCode = 0) {
 			// Register the test services
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -2161,10 +2184,12 @@ namespace Soup::Core::UnitTests {
 			auto scopedMonitorProcessManager =
 				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
 
-			monitorProcessManager->RegisterLeftBehindProcesses(
+			auto command = std::string(
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
-				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
-				std::move(leftBehindProcesses));
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]");
+			monitorProcessManager->RegisterLeftBehindProcesses(
+				command, std::move(leftBehindProcesses));
+			monitorProcessManager->RegisterExitCode(command, exitCode);
 
 			// Evaluate the build
 			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
@@ -2187,13 +2212,19 @@ namespace Soup::Core::UnitTests {
 						std::move(approvedProcesses)),
 				});
 			auto operationResults = OperationResults();
-			uut.Evaluate(operationGraph, operationResults, Path(), {}, {}, std::nullopt);
+			auto isFailed = false;
+			try {
+				uut.Evaluate(operationGraph, operationResults, Path(), {}, {}, std::nullopt);
+			} catch (const BuildFailedException &) {
+				isFailed = true;
+			}
+
+			Assert::AreEqual(exitCode != 0, isFailed, "Verify the build failed for its exit code");
 
 			OperationResult *operationResult;
-			Assert::IsTrue(
-				operationResults.TryFindResult(1, operationResult),
-				"Verify operation has a result");
-			Assert::IsTrue(operationResult->WasSuccessfulRun, "Verify operation succeeded");
+			auto isSuccessful = operationResults.TryFindResult(1, operationResult) &&
+								operationResult->WasSuccessfulRun;
+			Assert::AreEqual(exitCode == 0, isSuccessful, "Verify the result of the operation");
 
 			auto warnings = std::vector<std::string>();
 			for (auto &message : testListener->GetMessages()) {

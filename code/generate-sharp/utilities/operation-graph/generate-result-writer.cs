@@ -4,6 +4,7 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace Soup.Build.Utilities;
 
@@ -54,8 +55,10 @@ internal static class GenerateResultWriter
 
 	private static void WriteValue(BinaryWriter writer, string value)
 	{
-		writer.Write((uint)value.Length);
-		writer.Write(value.ToCharArray());
+		// The size is in bytes, not in characters
+		var bytes = Encoding.UTF8.GetBytes(value);
+		writer.Write((uint)bytes.Length);
+		writer.Write(bytes);
 	}
 
 	private static void WriteValues(BinaryWriter writer, IList<OperationId> values)

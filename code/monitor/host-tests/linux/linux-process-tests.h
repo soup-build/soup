@@ -295,6 +295,112 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
+		// The main process ends while its child still runs the program of its parent. The
+		// child is named after the program it starts, that is what an approval is for.
+		// Linux only: Windows has no fork.
+		// [[Fact]]
+		void LeftBehind_NotStartedYet_IsNamedAfterItsProgram() {
+			auto name = std::string("starting-helper");
+			auto program = m_context.CopyTarget(name);
+			for (auto delay : {"50", "0", "0", "0", "0", "0", "0", "0", "0", "0"}) {
+				auto result = m_context.Run({"leave-behind-starting", program, delay});
+
+				result.VerifyExitCode(0);
+				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+				result.VerifyLeftBehind(processIds, name);
+				TestContext::VerifyNotRunning(processIds);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
+		// A copy that never starts a program cannot be told from one that is about to. It
+		// is reported without a name, the one of its parent could be wrong.
+		// [[Fact]]
+		void LeftBehind_Fork_IsReportedAsUnidentified() {
+			auto result = m_context.Run({"leave-behind-fork"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			result.VerifyLeftBehind(processIds, std::nullopt);
+			TestContext::VerifyNotRunning(processIds);
+			Platform::VerifyNothingAttached();
+		}
+
+		// A child the operation ended itself was not left behind, even when it is not gone
+		// yet when the main process exits. Which one is first depends on timing, so repeat.
+		// [[Fact]]
+		void ChildrenKilledByTheOperation_AreNotReported() {
+			for (auto signal : {SIGTERM, SIGKILL}) {
+				for (int i = 0; i < 100; i++) {
+					auto result =
+						m_context.Run({"kill-child", "wait-forever", std::to_string(signal)});
+
+					result.VerifyExitCode(0);
+					result.VerifyLeftBehind({}, std::nullopt);
+				}
+
+				for (int i = 0; i < 50; i++) {
+					auto result =
+						m_context.Run({"kill-starting-child", std::to_string(signal), "none"});
+
+					result.VerifyExitCode(0);
+					result.VerifyLeftBehind({}, std::nullopt);
+				}
+			}
+
+			Platform::VerifyNothingAttached();
+		}
+
+		// Before it starts its program a child has the signal handlers of its parent. A
+		// shell ends in its handler then, which is not the same as staying around.
+		// [[Fact]]
+		void ChildrenKilledBeforeTheyStart_WithHandler_AreNotReported() {
+			for (int i = 0; i < 5; i++) {
+				auto result =
+					m_context.Run({"kill-starting-child", std::to_string(SIGTERM), "ends"});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
+		// The same when the child gets over the signal and starts its program after all.
+		// [[Fact]]
+		void LeftBehind_StartsAfterSigterm_IsEndedAndReported() {
+			for (int i = 0; i < 5; i++) {
+				auto result =
+					m_context.Run({"kill-starting-child", std::to_string(SIGTERM), "returns"});
+
+				result.VerifyExitCode(0);
+				auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+				VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+				result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+				TestContext::VerifyNotRunning(processIds);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
+		// A child that does not end on SIGTERM is still running and has to be reported.
+		// [[Fact]]
+		void LeftBehind_SurvivesSigterm_IsEndedAndReported() {
+			for (auto mode :
+				 {"wait-sigterm-ignored", "wait-sigterm-caught", "wait-sigterm-blocked"}) {
+				for (int i = 0; i < 5; i++) {
+					auto result = m_context.Run({"kill-child", mode, std::to_string(SIGTERM)});
+
+					result.VerifyExitCode(0);
+					auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+					VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+					result.VerifyLeftBehind(processIds, m_context.GetTargetName());
+					TestContext::VerifyNotRunning(processIds);
+					Platform::VerifyNothingAttached();
+				}
+			}
+		}
+
 	private:
 		const TestContext &m_context;
 	};
@@ -356,6 +462,27 @@ namespace Monitor::Tests {
 		state +=
 			RunMonitorTest(className, "LeftBehind_NonDumpable_IsReportedAsUnidentified", [&]() {
 				testClass->LeftBehind_NonDumpable_IsReportedAsUnidentified();
+			});
+		state +=
+			RunMonitorTest(className, "LeftBehind_NotStartedYet_IsNamedAfterItsProgram", [&]() {
+				testClass->LeftBehind_NotStartedYet_IsNamedAfterItsProgram();
+			});
+		state += RunMonitorTest(className, "LeftBehind_Fork_IsReportedAsUnidentified", [&]() {
+			testClass->LeftBehind_Fork_IsReportedAsUnidentified();
+		});
+		state += RunMonitorTest(className, "ChildrenKilledByTheOperation_AreNotReported", [&]() {
+			testClass->ChildrenKilledByTheOperation_AreNotReported();
+		});
+		state += RunMonitorTest(className, "LeftBehind_SurvivesSigterm_IsEndedAndReported", [&]() {
+			testClass->LeftBehind_SurvivesSigterm_IsEndedAndReported();
+		});
+		state += RunMonitorTest(
+			className, "ChildrenKilledBeforeTheyStart_WithHandler_AreNotReported", [&]() {
+				testClass->ChildrenKilledBeforeTheyStart_WithHandler_AreNotReported();
+			});
+		state +=
+			RunMonitorTest(className, "LeftBehind_StartsAfterSigterm_IsEndedAndReported", [&]() {
+				testClass->LeftBehind_StartsAfterSigterm_IsEndedAndReported();
 			});
 		return state;
 	}

@@ -6,6 +6,7 @@
 // what the monitor reports. Usage: monitor-host-tests <path of monitor-test-target>
 
 #if defined(__linux__)
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #elif defined(_WIN32)

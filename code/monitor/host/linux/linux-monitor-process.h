@@ -34,6 +34,9 @@ namespace Monitor::Linux {
 		std::atomic<bool> m_stopOutputReader;
 		int m_exitCode;
 		std::vector<LeftBehindProcess> m_leftBehindProcesses;
+
+		// The executable name by process id, not set when it could not be identified
+		std::map<pid_t, std::optional<std::string>> m_leftBehind;
 		bool m_isLeftBehindIncomplete;
 
 	public:
@@ -65,6 +68,7 @@ namespace Monitor::Linux {
 			  m_stopOutputReader(false),
 			  m_exitCode(-1),
 			  m_leftBehindProcesses(),
+			  m_leftBehind(),
 			  m_isLeftBehindIncomplete(false) {
 		}
 
@@ -504,6 +508,20 @@ namespace Monitor::Linux {
 			pid_t ProcessId;
 			bool IsRunning;
 			bool InSystemCall;
+
+			// The initial stop of the task was seen
+			bool HasStarted;
+
+			// The process has replaced the program it was forked with. Kept on the main
+			// thread.
+			bool HasExecuted;
+
+			// The process was sent a signal that is meant to end it and has not called exec
+			// since. Kept on the main thread.
+			bool IsSignaled;
+
+			// The task is known to the settle phase
+			bool IsSettling;
 		};
 
 		ProcessTraceState &InitializeProcess(
@@ -512,6 +530,10 @@ namespace Monitor::Linux {
 				{
 					processId,
 					true,
+					false,
+					true,
+					false,
+					false,
 					false,
 				});
 
@@ -538,33 +560,292 @@ namespace Monitor::Linux {
 			});
 		}
 
-		// The executable name by process id, not set when it could not be identified
-		using LeftBehindMap = std::map<pid_t, std::optional<std::string>>;
+		/// <summary>
+		/// What the kernel says about a task
+		/// </summary>
+		struct TaskStatus {
+			pid_t ProcessId;
+			pid_t TracerId;
+			char State;
+			unsigned long long PendingSignals;
+			unsigned long long IgnoredSignals;
+			unsigned long long CaughtSignals;
+
+			bool IsPending(int signal) const {
+				return (PendingSignals & (1ull << (signal - 1))) != 0;
+			}
+
+			bool HasExited() const {
+				return State == 'Z' || State == 'X' || State == 'x';
+			}
+
+			/// <summary>
+			/// The signals that were sent but not delivered yet and that end the process
+			/// when they are, unless it catches them
+			/// </summary>
+			unsigned long long GetTerminatingSignals() const {
+				auto result = PendingSignals & ~IgnoredSignals;
+				for (auto signal :
+					 {SIGCHLD, SIGCONT, SIGURG, SIGWINCH, SIGSTOP, SIGTSTP, SIGTTIN, SIGTTOU})
+					result &= ~(1ull << (signal - 1));
+				return result;
+			}
+
+			/// <summary>
+			/// Check for a signal that ends the process as soon as it is delivered
+			/// </summary>
+			bool HasFatalSignal() const {
+				return (GetTerminatingSignals() & ~CaughtSignals) != 0;
+			}
+		};
 
 		/// <summary>
-		/// Add the process of a traced task when it is still running after the main process
-		/// ended. Threads of the main process and tasks that have already exited are not
-		/// added. Must run before the task is killed, the kernel forgets the executable.
+		/// A process that was still traced when the main process was gone
 		/// </summary>
-		void AddLeftBehindProcess(pid_t taskId, LeftBehindMap &leftBehind) {
-			pid_t processId;
-			char state;
-			if (!TryReadTaskStatus(taskId, processId, state)) {
-				// Only a task that is gone was not left behind, any other failure says
-				// nothing about it
-				bool isGone = kill(taskId, 0) < 0 && errno == ESRCH;
-				if (!isGone)
-					leftBehind.try_emplace(taskId, std::nullopt);
+		struct RemainingProcess {
+			// It was running after everything the operation did to it had taken effect
+			bool WasAlive;
+
+			// It is stopped, and in the list with the name of its program
+			bool IsSettled;
+
+			// The SIGSTOP was seen
+			bool HasStopped;
+		};
+
+		using RemainingProcessMap = std::map<pid_t, RemainingProcess>;
+
+		/// <summary>
+		/// Add the new task of a fork or clone before its first stop is seen. The main
+		/// process can be gone by then and nothing else would tell that there is a task.
+		/// </summary>
+		void AddCreatedTask(std::vector<ProcessTraceState> &activeProcesses, pid_t parentId) {
+			unsigned long taskId = 0;
+			if (ptrace(PTRACE_GETEVENTMSG, parentId, 0, &taskId) != 0 || taskId == 0)
+				return;
+
+			// What a shell starts in the handler of the signal that ends it, before it has
+			// called exec, belongs to its end
+			auto isSignaled = IsSignaled(activeProcesses, parentId);
+			if (HasProcess(activeProcesses, (pid_t)taskId)) {
+				FindProcess(activeProcesses, (pid_t)taskId).IsSignaled = isSignaled;
 				return;
 			}
 
-			bool hasExited = state == 'Z' || state == 'X' || state == 'x';
-			if (processId == m_processId || hasExited)
+			// It can have come and gone before this event was read. The id is then free,
+			// or that of a process that has nothing to do with the operation.
+			auto status = TryReadTaskStatus((pid_t)taskId);
+			if (status.has_value() && status->TracerId == gettid()) {
+				auto &process = InitializeProcess(activeProcesses, (pid_t)taskId);
+				process.HasStarted = false;
+				process.IsSignaled = isSignaled;
+			}
+		}
+
+		/// <summary>
+		/// Find out which processes the operation left running, and what they run.
+		///
+		/// The main process can exit while a signal it sent to a child is still on its way,
+		/// and while a child it forked still runs the program of its parent. So the tasks are
+		/// traced for a little longer, with everything they do still recorded:
+		/// - Every process is sent a SIGSTOP. It never takes effect, the monitor sees it first
+		///   and drops it. A process that gets that far without a fatal signal waiting for it
+		///   was left running. One the operation killed ends instead.
+		/// - A process that has not called exec since its fork goes on until it does. The
+		///   handlers for signals are still those of its parent then. When it was sent a
+		///   signal to end, it counts as left running only if it does not end.
+		/// A process is stopped for good as soon as both are known, before the new program
+		/// has run any code. Only one that never calls exec takes the whole time, it stays
+		/// without a name: nothing tells it from one that is about to.
+		/// </summary>
+		void SettleRemainingProcesses(std::vector<ProcessTraceState> &activeProcesses) {
+			auto remaining = RemainingProcessMap();
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+			while (true) {
+				TrackRemainingProcesses(activeProcesses, remaining);
+				auto isSettled = std::all_of(remaining.begin(), remaining.end(), [](auto &value) {
+					return value.second.IsSettled;
+				});
+				if (isSettled || std::chrono::steady_clock::now() > deadline)
+					break;
+
+				int status;
+				auto taskId = waitpid(-1, &status, __WALL | __WNOTHREAD | WNOHANG);
+				if (taskId == -1) {
+					if (errno == EINTR)
+						continue;
+					if (errno == ECHILD)
+						break;
+					throw std::runtime_error(std::format("Wait failed {0}", errno));
+				}
+
+				if (taskId == 0) {
+					std::this_thread::sleep_for(std::chrono::microseconds(200));
+					continue;
+				}
+
+				if (WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP &&
+					HasProcess(activeProcesses, taskId) &&
+					FindProcess(activeProcesses, taskId).HasStarted) {
+					if (!TrySettle(activeProcesses, taskId, remaining))
+						ContinueTask(taskId, {PTRACE_CONT, 0});
+					continue;
+				}
+
+				auto action = HandleTraceStatus(activeProcesses, taskId, status);
+				if (!action.has_value()) {
+					// The process is gone. One that was seen running stays in the list.
+					remaining.erase(taskId);
+				} else {
+					// After an exec the SIGSTOP can still be on its way, it then stops the
+					// new program before its first instruction
+					auto isExec = WSTOPSIG(status) == SIGTRAP &&
+								  ((unsigned int)status >> 16) == PTRACE_EVENT_EXEC;
+					if (!isExec || !remaining[taskId].HasStopped ||
+						!TrySettle(activeProcesses, taskId, remaining))
+						ContinueTask(taskId, action.value());
+				}
+			}
+
+			AddUnsettledProcesses(activeProcesses, remaining);
+		}
+
+		/// <summary>
+		/// Send the SIGSTOP to each process that is not known yet
+		/// </summary>
+		void TrackRemainingProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, RemainingProcessMap &remaining) {
+			for (auto &process : activeProcesses) {
+				if (process.IsSettling || process.ProcessId == m_processId)
+					continue;
+
+				process.IsSettling = true;
+				auto status = TryReadTaskStatus(process.ProcessId);
+				auto processId = status.has_value() ? status->ProcessId : process.ProcessId;
+				if (remaining.try_emplace(processId, RemainingProcess{false, false, false}).second)
+					kill(processId, SIGSTOP);
+			}
+		}
+
+		/// <summary>
+		/// Keep that a process is about to receive a signal that is meant to end it
+		/// </summary>
+		static void SetSignaled(
+			std::vector<ProcessTraceState> &activeProcesses, pid_t taskId, int signal) {
+			auto status = TryReadTaskStatus(taskId);
+			if (!status.has_value())
 				return;
 
-			auto &name = leftBehind.try_emplace(processId, std::nullopt).first->second;
-			if (!name.has_value())
-				name = TryGetExecutableName(taskId);
+			// The signal is not pending any more once it is about to be delivered
+			status->PendingSignals = 1ull << (signal - 1);
+			if (status->GetTerminatingSignals() == 0)
+				return;
+
+			for (auto &process : activeProcesses) {
+				if (process.ProcessId == status->ProcessId)
+					process.IsSignaled = true;
+			}
+		}
+
+		/// <summary>
+		/// Decide about the process of a task that has seen the SIGSTOP. Returns true when
+		/// everything is known about it, the task must not be continued then.
+		/// </summary>
+		bool TrySettle(
+			std::vector<ProcessTraceState> &activeProcesses,
+			pid_t taskId,
+			RemainingProcessMap &remaining) {
+			auto status = TryReadTaskStatus(taskId);
+			if (!status.has_value())
+				return false;
+
+			auto processId = status->ProcessId;
+			auto hasExecuted = HasExecuted(activeProcesses, processId);
+			auto isSignaled = IsSignaled(activeProcesses, processId);
+			auto &process = remaining[processId];
+			process.HasStopped = true;
+
+			auto isEnding = hasExecuted ? status->HasFatalSignal()
+										: isSignaled || status->GetTerminatingSignals() != 0;
+			if (!isEnding && !process.WasAlive) {
+				// Left behind, whatever happens to it from here on
+				process.WasAlive = true;
+				m_leftBehind.try_emplace(processId, std::nullopt);
+			}
+
+			if (!process.WasAlive || !hasExecuted)
+				return false;
+
+			process.IsSettled = true;
+			m_leftBehind[processId] = TryGetExecutableName(taskId);
+			return true;
+		}
+
+		/// <summary>
+		/// Add the processes that did not get to the SIGSTOP in time. They are stuck in the
+		/// kernel, or hold back a signal that would end them.
+		/// </summary>
+		void AddUnsettledProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, RemainingProcessMap &remaining) {
+			for (auto &task : activeProcesses) {
+				// A task that reported its exit is on its way out already
+				if (!task.IsRunning || task.ProcessId == m_processId)
+					continue;
+
+				auto status = TryReadTaskStatus(task.ProcessId);
+				auto processId = status.has_value() ? status->ProcessId : task.ProcessId;
+				auto process = remaining.find(processId);
+				if (process != remaining.end() && process->second.WasAlive)
+					continue;
+
+				// Any other failure to read it than that it is gone says nothing about it
+				auto isEnding = status.has_value()
+									? status->HasExited() || status->IsPending(SIGKILL)
+									: kill(task.ProcessId, 0) < 0 && errno == ESRCH;
+				if (isEnding)
+					continue;
+
+				auto &name = m_leftBehind.try_emplace(processId, std::nullopt).first->second;
+				if (!name.has_value() && HasExecuted(activeProcesses, processId))
+					name = TryGetExecutableName(task.ProcessId);
+			}
+		}
+
+		static bool HasExecuted(
+			const std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
+			return std::any_of(
+				activeProcesses.begin(),
+				activeProcesses.end(),
+				[processId](const ProcessTraceState &value) {
+					return value.ProcessId == processId && value.HasExecuted;
+				});
+		}
+
+		static bool IsSignaled(
+			const std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
+			return std::any_of(
+				activeProcesses.begin(),
+				activeProcesses.end(),
+				[processId](const ProcessTraceState &value) {
+					return value.ProcessId == processId && value.IsSignaled;
+				});
+		}
+
+		/// <summary>
+		/// Add the process of a task that shows up while the remaining ones are ended. It was
+		/// created in the last moment and has not run anything.
+		/// </summary>
+		void AddLateProcess(const std::vector<ProcessTraceState> &activeProcesses, pid_t taskId) {
+			auto status = TryReadTaskStatus(taskId);
+			auto processId = status.has_value() ? status->ProcessId : taskId;
+			auto isThread = std::any_of(
+				activeProcesses.begin(),
+				activeProcesses.end(),
+				[processId](const ProcessTraceState &value) {
+					return value.ProcessId == processId;
+				});
+			if (!isThread)
+				m_leftBehind.try_emplace(processId, std::nullopt);
 		}
 
 		/// <summary>
@@ -602,30 +883,36 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// Read the process id and the state of a task
+		/// Read the status of a task
 		/// </summary>
-		static bool TryReadTaskStatus(pid_t taskId, pid_t &processId, char &state) {
-			processId = 0;
-			state = '\0';
+		static std::optional<TaskStatus> TryReadTaskStatus(pid_t taskId) {
 			auto file = fopen(std::format("/proc/{}/status", taskId).c_str(), "r");
 			if (file == nullptr)
-				return false;
+				return std::nullopt;
 
+			auto status = TaskStatus();
 			char line[256];
 			while (fgets(line, sizeof(line), file) != nullptr) {
 				auto value = std::string_view(line);
-				if (value.ends_with('\n'))
-					value.remove_suffix(1);
-				if (value.starts_with("State:\t") && value.size() > 7) {
-					state = value[7];
-				} else if (value.starts_with("Tgid:\t")) {
-					processId = (pid_t)atoi(line + 6);
-				}
+				if (value.starts_with("State:\t") && value.size() > 7)
+					status.State = value[7];
+				else if (value.starts_with("Tgid:\t"))
+					status.ProcessId = (pid_t)atoi(line + 6);
+				else if (value.starts_with("TracerPid:\t"))
+					status.TracerId = (pid_t)atoi(line + 11);
+				else if (value.starts_with("SigPnd:\t") || value.starts_with("ShdPnd:\t"))
+					status.PendingSignals |= strtoull(line + 8, nullptr, 16);
+				else if (value.starts_with("SigIgn:\t"))
+					status.IgnoredSignals = strtoull(line + 8, nullptr, 16);
+				else if (value.starts_with("SigCgt:\t"))
+					status.CaughtSignals = strtoull(line + 8, nullptr, 16);
 			}
 
 			fclose(file);
 
-			return processId > 0 && state != '\0';
+			if (status.ProcessId <= 0 || status.State == '\0')
+				return std::nullopt;
+			return status;
 		}
 
 		/// <summary>
@@ -638,12 +925,12 @@ namespace Monitor::Linux {
 		/// </summary>
 		bool StopRemainingProcesses(
 			std::vector<ProcessTraceState> &activeProcesses, bool mainProcessExited) noexcept {
-			// Report processes that outlived a finished operation.
-			auto leftBehind = LeftBehindMap();
-			auto checkLeftBehind = [&](pid_t taskId) noexcept {
+			// The processes that outlived a finished operation are known by now, apart from
+			// one that was created in the last moment
+			auto addLateProcess = [&](pid_t taskId) noexcept {
 				try {
 					if (mainProcessExited)
-						AddLeftBehindProcess(taskId, leftBehind);
+						AddLateProcess(activeProcesses, taskId);
 				} catch (...) {
 					// The cleanup has to finish, the caller fails the operation after it
 					m_isLeftBehindIncomplete = true;
@@ -654,15 +941,8 @@ namespace Monitor::Linux {
 				kill(m_processId, SIGKILL);
 
 			for (auto &process : activeProcesses) {
-				if (process.ProcessId <= 0 || process.ProcessId == m_processId)
-					continue;
-
-				// A task that reported its exit is on its way out already. The others are
-				// described before they are killed, afterwards it can no longer be told
-				// whether a task was still alive.
-				if (process.IsRunning)
-					checkLeftBehind(process.ProcessId);
-				kill(process.ProcessId, SIGKILL);
+				if (process.ProcessId > 0 && process.ProcessId != m_processId)
+					kill(process.ProcessId, SIGKILL);
 			}
 
 			// The tasks that are not collected yet. The main process is only waited for
@@ -727,19 +1007,12 @@ namespace Monitor::Linux {
 					bool isExitStop = WSTOPSIG(status) == SIGTRAP &&
 									  ((unsigned int)status >> 16) == PTRACE_EVENT_EXIT;
 					if (!isExitStop && !HasProcess(activeProcesses, processId))
-						checkLeftBehind(processId);
+						addLateProcess(processId);
 					addRemaining(processId);
 					kill(processId, SIGKILL);
 					ptrace(PTRACE_CONT, processId, 0, 0);
 				} else {
 					removeRemaining(processId);
-
-					// A process that had exited by itself, but whose exit was not seen yet
-					// when it was described, keeps its own final status. Only one that was
-					// ended here was left behind.
-					bool wasKilled = WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL;
-					if (!wasKilled)
-						leftBehind.erase(processId);
 				}
 			}
 
@@ -768,7 +1041,7 @@ namespace Monitor::Linux {
 			}
 
 			try {
-				for (auto &[processId, name] : leftBehind)
+				for (auto &[processId, name] : m_leftBehind)
 					m_leftBehindProcesses.push_back({processId, std::move(name)});
 			} catch (...) {
 				m_isLeftBehindIncomplete = true;
@@ -840,9 +1113,7 @@ namespace Monitor::Linux {
 			if (ptrace(PTRACE_CONT, m_processId, 0, 0) < 0)
 				throw std::runtime_error(std::format("ptrace PTRACE_CONT failed {0}", errno));
 
-			int eventCount = 0;
-			while (true) {
-				eventCount++;
+			while (!mainProcessExited) {
 				DebugTrace("Waiting...");
 				currentProcessId = waitpid(-1, &status, __WALL | __WNOTHREAD);
 				int wait_errno = errno;
@@ -853,207 +1124,236 @@ namespace Monitor::Linux {
 				if (currentProcessId == -1)
 					throw std::runtime_error(std::format("Wait failed {0}", wait_errno));
 
-				if (WIFEXITED(status)) {
-					int exitCode = WEXITSTATUS(status);
-					auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
-					currentProcess.IsRunning = false;
-					if (currentProcessId == m_processId) {
-						m_exitCode = exitCode;
-						DebugTrace("Main exit:", m_exitCode);
-						mainProcessExited = true;
-						return;
-					} else {
-						DebugTrace("Child exit:", currentProcessId);
-						RemoveProcess(activeProcesses, currentProcessId);
+				auto action = HandleTraceStatus(activeProcesses, currentProcessId, status);
+				if (action.has_value())
+					ContinueTask(currentProcessId, action.value());
+				else if (currentProcessId == m_processId)
+					mainProcessExited = true;
+			}
+
+			SettleRemainingProcesses(activeProcesses);
+		}
+
+		/// <summary>
+		/// How a stopped task goes on
+		/// </summary>
+		struct ContinueAction {
+			__ptrace_request Request;
+			int Signal;
+		};
+
+		void ContinueTask(pid_t taskId, ContinueAction action) {
+			DebugTrace("CONTINUE");
+			if (ptrace(action.Request, taskId, 0, (unsigned long)action.Signal) < 0) {
+				// The tracee can be killed between the stop and the continue
+				if (errno != ESRCH)
+					throw std::runtime_error(
+						std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
+			}
+		}
+
+		/// <summary>
+		/// Record what a task reported. Returns how it goes on, or nothing when it is gone.
+		/// </summary>
+		std::optional<ContinueAction> HandleTraceStatus(
+			std::vector<ProcessTraceState> &activeProcesses, pid_t currentProcessId, int status) {
+			if (WIFEXITED(status)) {
+				int exitCode = WEXITSTATUS(status);
+				auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
+				currentProcess.IsRunning = false;
+				if (currentProcessId == m_processId) {
+					m_exitCode = exitCode;
+					DebugTrace("Main exit:", m_exitCode);
+				} else {
+					DebugTrace("Child exit:", currentProcessId);
+					RemoveProcess(activeProcesses, currentProcessId);
+				}
+			} else if (WIFSTOPPED(status)) {
+				__ptrace_request continueRequest = PTRACE_CONT;
+				int continueSignal = 0;
+
+				auto signal = WSTOPSIG(status);
+				DebugTrace("Signal:", signal);
+				switch (signal) {
+					case (SIGTRAP | 0x80): {
+						DebugTrace("TRACESYSGOOD");
+
+						// Complete system call
+						auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
+						if (currentProcess.InSystemCall) {
+							// Process the completed system call
+							try {
+								m_eventListener.ProcessSysCall(currentProcessId);
+							} catch (const TraceeGoneException &) {
+								// Killed by exit_group of another thread, nothing to record
+								DebugTrace("Tracee gone:", currentProcessId);
+							}
+							currentProcess.InSystemCall = false;
+						} else {
+							throw std::runtime_error("Expected to be in a system call");
+						}
+
+						break;
 					}
-				} else if (WIFSTOPPED(status)) {
-					__ptrace_request continueRequest = PTRACE_CONT;
-					int continueSignal = 0;
+					case SIGTRAP: {
+						auto event = (unsigned int)status >> 16;
+						DebugTrace("Event:", event);
 
-					auto signal = WSTOPSIG(status);
-					DebugTrace("Signal:", signal);
-					switch (signal) {
-						case (SIGTRAP | 0x80): {
-							DebugTrace("TRACESYSGOOD");
+						switch (event) {
+							case PTRACE_EVENT_SECCOMP: {
+								DebugTrace("PTRACE_EVENT_SECCOMP");
+								auto &currentProcess =
+									FindProcess(activeProcesses, currentProcessId);
 
-							// Complete system call
-							auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
-							if (currentProcess.InSystemCall) {
-								// Process the completed system call
-								try {
-									m_eventListener.ProcessSysCall(currentProcessId);
-								} catch (const TraceeGoneException &) {
-									// Killed by exit_group of another thread, nothing to record
-									DebugTrace("Tracee gone:", currentProcessId);
+								// Ignore all messages if partial monitor is enabled
+								if (!m_partialMonitor) {
+									if (!currentProcess.InSystemCall) {
+										// Continue to the end of the next system call
+										// so we can monitor the return result
+										continueRequest = PTRACE_SYSCALL;
+										currentProcess.InSystemCall = true;
+									} else {
+										throw std::runtime_error(
+											"Process was already in a system call");
+									}
 								}
-								currentProcess.InSystemCall = false;
-							} else {
-								throw std::runtime_error("Expected to be in a system call");
+
+								break;
 							}
-
-							break;
-						}
-						case SIGTRAP: {
-							auto event = (unsigned int)status >> 16;
-							DebugTrace("Event:", event);
-
-							switch (event) {
-								case PTRACE_EVENT_SECCOMP: {
-									DebugTrace("PTRACE_EVENT_SECCOMP");
-									auto &currentProcess =
-										FindProcess(activeProcesses, currentProcessId);
-
-									// Ignore all messages if partial monitor is enabled
-									if (!m_partialMonitor) {
-										if (!currentProcess.InSystemCall) {
-											// Continue to the end of the next system call
-											// so we can monitor the return result
-											continueRequest = PTRACE_SYSCALL;
-											currentProcess.InSystemCall = true;
-										} else {
-											throw std::runtime_error(
-												"Process was already in a system call");
-										}
-									}
-
-									break;
-								}
-								case PTRACE_EVENT_FORK: {
-									DebugTrace("PTRACE_EVENT_FORK");
-									auto &currentProcess =
-										FindProcess(activeProcesses, currentProcessId);
-									if (currentProcess.InSystemCall) {
-										currentProcess.InSystemCall = false;
-									} else {
-										throw std::runtime_error(
-											"Clone expected to be in a system call");
-									}
-
-									break;
-								}
-								case PTRACE_EVENT_VFORK: {
-									DebugTrace("PTRACE_EVENT_VFORK");
-									auto &currentProcess =
-										FindProcess(activeProcesses, currentProcessId);
-									if (currentProcess.InSystemCall) {
-										currentProcess.InSystemCall = false;
-									} else {
-										throw std::runtime_error(
-											"Clone expected to be in a system call");
-									}
-
-									break;
-								}
-								case PTRACE_EVENT_CLONE: {
-									DebugTrace("PTRACE_EVENT_CLONE");
-									auto &currentProcess =
-										FindProcess(activeProcesses, currentProcessId);
-									if (currentProcess.InSystemCall) {
-										currentProcess.InSystemCall = false;
-									} else {
-										throw std::runtime_error(
-											"Clone expected to be in a system call");
-									}
-
-									break;
-								}
-								case PTRACE_EVENT_EXEC: {
-									DebugTrace("PTRACE_EVENT_EXEC");
-
-									// The task that called exec takes over the thread group id and
-									// every other thread is gone, so no system call is pending
-									unsigned long formerThreadId = 0;
-									if (ptrace(PTRACE_GETEVENTMSG, currentProcessId, 0, &formerThreadId) == 0 &&
-										(pid_t)formerThreadId != currentProcessId) {
-										RemoveProcess(activeProcesses, (pid_t)formerThreadId);
-									}
-
-									// When another thread called exec the former main thread has
-									// reported its exit, the id now belongs to the new program
-									auto &currentProcess =
-										FindProcess(activeProcesses, currentProcessId);
-									currentProcess.IsRunning = true;
+							case PTRACE_EVENT_FORK: {
+								DebugTrace("PTRACE_EVENT_FORK");
+								auto &currentProcess =
+									FindProcess(activeProcesses, currentProcessId);
+								if (currentProcess.InSystemCall) {
 									currentProcess.InSystemCall = false;
-									m_eventListener.ProcessExec(currentProcessId);
-									break;
-								}
-								case PTRACE_EVENT_EXIT: {
-									DebugTrace("PTRACE_EVENT_EXIT");
-									auto &currentProcess =
-										FindProcess(activeProcesses, currentProcessId);
-									currentProcess.IsRunning = false;
-
-									break;
-								}
-								case 0: {
-									// Not a trace event, a real SIGTRAP sent to the tracee
-									DebugTrace("SIGTRAP delivery");
-									continueSignal = signal;
-									break;
-								}
-								default: {
+								} else {
 									throw std::runtime_error(
-										std::format("UNKNOWN PTRACE EVENT: {0}", event));
+										"Clone expected to be in a system call");
 								}
+
+								AddCreatedTask(activeProcesses, currentProcessId);
+								break;
 							}
+							case PTRACE_EVENT_VFORK: {
+								DebugTrace("PTRACE_EVENT_VFORK");
+								auto &currentProcess =
+									FindProcess(activeProcesses, currentProcessId);
+								if (currentProcess.InSystemCall) {
+									currentProcess.InSystemCall = false;
+								} else {
+									throw std::runtime_error(
+										"Clone expected to be in a system call");
+								}
 
-							break;
-						}
-						case SIGSTOP: {
-							DebugTrace("SIGSTOP");
+								AddCreatedTask(activeProcesses, currentProcessId);
+								break;
+							}
+							case PTRACE_EVENT_CLONE: {
+								DebugTrace("PTRACE_EVENT_CLONE");
+								auto &currentProcess =
+									FindProcess(activeProcesses, currentProcessId);
+								if (currentProcess.InSystemCall) {
+									currentProcess.InSystemCall = false;
+								} else {
+									throw std::runtime_error(
+										"Clone expected to be in a system call");
+								}
 
-							// Check if this is the signal that a child process has started
-							if (HasProcess(activeProcesses, currentProcessId)) {
-								// Tracee received or was stopped by a signal
-								// Restart the tracee with that signal
+								AddCreatedTask(activeProcesses, currentProcessId);
+								break;
+							}
+							case PTRACE_EVENT_EXEC: {
+								DebugTrace("PTRACE_EVENT_EXEC");
+
+								// The task that called exec takes over the thread group id and
+								// every other thread is gone, so no system call is pending
+								unsigned long formerThreadId = 0;
+								if (ptrace(
+										PTRACE_GETEVENTMSG, currentProcessId, 0, &formerThreadId) ==
+										0 &&
+									(pid_t)formerThreadId != currentProcessId) {
+									RemoveProcess(activeProcesses, (pid_t)formerThreadId);
+								}
+
+								// When another thread called exec the former main thread has
+								// reported its exit, the id now belongs to the new program
+								auto &currentProcess =
+									FindProcess(activeProcesses, currentProcessId);
+								currentProcess.IsRunning = true;
+								currentProcess.HasExecuted = true;
+								currentProcess.IsSignaled = false;
+								currentProcess.InSystemCall = false;
+								m_eventListener.ProcessExec(currentProcessId);
+								break;
+							}
+							case PTRACE_EVENT_EXIT: {
+								DebugTrace("PTRACE_EVENT_EXIT");
+								auto &currentProcess =
+									FindProcess(activeProcesses, currentProcessId);
+								currentProcess.IsRunning = false;
+
+								break;
+							}
+							case 0: {
+								// Not a trace event, a real SIGTRAP sent to the tracee
+								DebugTrace("SIGTRAP delivery");
 								continueSignal = signal;
-							} else {
-								// Ignore the signal and initialize the new process
-								DebugTrace("Initialize Process");
-								InitializeProcess(activeProcesses, currentProcessId);
+								break;
 							}
-
-							break;
+							default: {
+								throw std::runtime_error(
+									std::format("UNKNOWN PTRACE EVENT: {0}", event));
+							}
 						}
-						default: {
-							DebugTrace("Unknown Signal", signal);
 
+						break;
+					}
+					case SIGSTOP: {
+						DebugTrace("SIGSTOP");
+
+						// Check if this is the signal that a child process has started
+						if (HasProcess(activeProcesses, currentProcessId) &&
+							FindProcess(activeProcesses, currentProcessId).HasStarted) {
 							// Tracee received or was stopped by a signal
 							// Restart the tracee with that signal
 							continueSignal = signal;
-
-							break;
+						} else {
+							// Ignore the signal and initialize the new process
+							DebugTrace("Initialize Process");
+							FindProcess(activeProcesses, currentProcessId).HasStarted = true;
 						}
-					}
 
-					DebugTrace("CONTINUE");
-					if (ptrace(
-							continueRequest, currentProcessId, 0, (unsigned long)continueSignal) <
-						0) {
-						// The tracee can be killed between the stop and the continue
-						if (errno != ESRCH)
-							throw std::runtime_error(
-								std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
+						break;
 					}
+					default: {
+						DebugTrace("Unknown Signal", signal);
 
-				} else if (WIFSIGNALED(status)) {
-					auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
-					currentProcess.IsRunning = false;
-					if (currentProcessId == m_processId) {
-						// Report the conventional shell exit code for a fatal signal
-						m_exitCode = 128 + WTERMSIG(status);
-						DebugTrace("Main signaled:", m_exitCode);
-						mainProcessExited = true;
-						return;
-					} else {
-						DebugTrace("Child signaled:", currentProcessId);
-						RemoveProcess(activeProcesses, currentProcessId);
+						// Tracee received or was stopped by a signal
+						// Restart the tracee with that signal
+						continueSignal = signal;
+						SetSignaled(activeProcesses, currentProcessId, signal);
+
+						break;
 					}
-				} else {
-					Log::Warning("WARNING: Unknown Status {0}", status);
-					break;
 				}
+
+				return ContinueAction{continueRequest, continueSignal};
+			} else if (WIFSIGNALED(status)) {
+				auto &currentProcess = FindProcess(activeProcesses, currentProcessId);
+				currentProcess.IsRunning = false;
+				if (currentProcessId == m_processId) {
+					// Report the conventional shell exit code for a fatal signal
+					m_exitCode = 128 + WTERMSIG(status);
+					DebugTrace("Main signaled:", m_exitCode);
+				} else {
+					DebugTrace("Child signaled:", currentProcessId);
+					RemoveProcess(activeProcesses, currentProcessId);
+				}
+			} else {
+				throw std::runtime_error(std::format("Unknown wait status {0}", status));
 			}
+
+			return std::nullopt;
 		}
 
 		void DebugTrace(std::string_view message, uint32_t value) {

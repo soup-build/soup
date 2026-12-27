@@ -8,6 +8,8 @@
 
 #include <cstdlib>
 #include <string>
+#include <string_view>
+#include <vector>
 
 import Monitor.TestTarget;
 
@@ -47,11 +49,11 @@ int main(int argc, char **argv) {
 	if (mode == "leave-behind")
 		return LeaveBehind(std::atoi(argument));
 	if (mode == "leave-behind-program")
-		return LeaveBehindProgram(argument, "wait-forever");
+		return LeaveBehindProgram(argument, {"wait-forever"});
 	if (mode == "leave-behind-starter")
-		return LeaveBehindStarter(std::atoi(argument));
-	if (mode.starts_with("keep-starting-"))
-		return KeepStartingProcesses(std::atoi(mode.substr(14).c_str()));
+		return LeaveBehindStarter(std::atoi(argument), secondArgument);
+	if (mode == "keep-starting")
+		return KeepStartingProcesses(std::atoi(argument), secondArgument);
 	if (mode == "children-exit-early")
 		return ChildrenExitEarly();
 #endif
@@ -74,9 +76,23 @@ int main(int argc, char **argv) {
 	if (mode == "leave-behind-deleted-program")
 		return LeaveBehindDeletedProgram(argument);
 	if (mode == "leave-behind-non-dumpable")
-		return LeaveBehind(1, false);
+		return LeaveBehindWhenReady("wait-non-dumpable");
+	if (mode == "wait-non-dumpable")
+		return WaitNonDumpable();
 	if (mode == "leave-behind-without-main-thread")
-		return LeaveBehindWithoutMainThread();
+		return LeaveBehindWhenReady("wait-without-main-thread");
+	if (mode == "wait-without-main-thread")
+		return WaitWithoutMainThread();
+	if (mode == "leave-behind-fork")
+		return LeaveBehindFork();
+	if (mode == "leave-behind-starting")
+		return LeaveBehindStarting(argument, std::atoi(secondArgument));
+	if (mode.starts_with("wait-sigterm-"))
+		return WaitWithSignal(std::string_view(mode).substr(13));
+	if (mode == "kill-child")
+		return KillChild(argument, std::atoi(secondArgument));
+	if (mode == "kill-starting-child")
+		return KillStartingChild(std::atoi(argument), secondArgument);
 	if (mode == "leave-behind-thread-exec")
 		return LeaveBehindThreadExec();
 #endif
