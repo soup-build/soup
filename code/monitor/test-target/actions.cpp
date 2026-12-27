@@ -411,7 +411,24 @@ namespace Monitor::TestTarget {
 	}
 
 	/// <summary>
-	/// Stay around whatever SIGTERM does
+	/// Let SIGTERM end the process, but not before the child is gone: a thread takes no
+	/// signal while it waits for the child of a vfork
+	/// </summary>
+	void *TakeSigtermLate(void *signals) {
+		pthread_sigmask(SIG_UNBLOCK, (sigset_t *)signals, nullptr);
+		if (vfork() == 0) {
+			(void)!write(STDIN_FILENO, "x", 1);
+			usleep(200 * 1000);
+			_exit(0);
+		}
+
+		sleep(WaitForeverSeconds);
+		return nullptr;
+	}
+
+	/// <summary>
+	/// Stay around whatever SIGTERM does. "blocked-ends" ends by itself after a moment, and
+	/// "blocked-one-thread" has another thread that takes the signal, which ends the process.
 	/// </summary>
 	export int WaitWithSignal(std::string_view disposition) {
 		if (disposition == "ignored") {
@@ -419,13 +436,26 @@ namespace Monitor::TestTarget {
 		} else if (disposition == "caught") {
 			signal(SIGTERM, HandleSignal);
 		} else {
-			sigset_t signals;
+			static sigset_t signals;
 			sigemptyset(&signals);
 			sigaddset(&signals, SIGTERM);
 			sigprocmask(SIG_BLOCK, &signals, nullptr);
+
+			if (disposition == "blocked-one-thread") {
+				pthread_t thread;
+				if (pthread_create(&thread, nullptr, TakeSigtermLate, &signals) != 0)
+					return Fail("pthread_create failed");
+				sleep(WaitForeverSeconds);
+				return 0;
+			}
 		}
 
 		close(STDIN_FILENO);
+
+		if (disposition == "blocked-ends") {
+			usleep(500 * 1000);
+			return 0;
+		}
 
 		// A handled signal ends the sleep early
 		for (int i = 0; i < 2; i++)

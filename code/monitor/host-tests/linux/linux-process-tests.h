@@ -353,6 +353,19 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
+		// The main thread blocks the signal, but another thread is about to take it.
+		// [[Fact]]
+		void ChildKilledThroughAnotherThread_IsNotReported() {
+			for (int i = 0; i < 5; i++) {
+				auto result = m_context.Run(
+					{"kill-child", "wait-sigterm-blocked-one-thread", std::to_string(SIGTERM)});
+
+				result.VerifyExitCode(0);
+				result.VerifyLeftBehind({}, std::nullopt);
+				Platform::VerifyNothingAttached();
+			}
+		}
+
 		// Before it starts its program a child has the signal handlers of its parent. A
 		// shell ends in its handler then, which is not the same as staying around.
 		// [[Fact]]
@@ -383,11 +396,14 @@ namespace Monitor::Tests {
 			}
 		}
 
-		// A child that does not end on SIGTERM is still running and has to be reported.
+		// A child that does not end on SIGTERM is still running and has to be reported, also
+		// when it ends by itself a moment later.
 		// [[Fact]]
 		void LeftBehind_SurvivesSigterm_IsEndedAndReported() {
-			for (auto mode :
-				 {"wait-sigterm-ignored", "wait-sigterm-caught", "wait-sigterm-blocked"}) {
+			for (auto mode : {"wait-sigterm-ignored",
+							  "wait-sigterm-caught",
+							  "wait-sigterm-blocked",
+							  "wait-sigterm-blocked-ends"}) {
 				for (int i = 0; i < 5; i++) {
 					auto result = m_context.Run({"kill-child", mode, std::to_string(SIGTERM)});
 
@@ -472,6 +488,9 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "ChildrenKilledByTheOperation_AreNotReported", [&]() {
 			testClass->ChildrenKilledByTheOperation_AreNotReported();
+		});
+		state += RunMonitorTest(className, "ChildKilledThroughAnotherThread_IsNotReported", [&]() {
+			testClass->ChildKilledThroughAnotherThread_IsNotReported();
 		});
 		state += RunMonitorTest(className, "LeftBehind_SurvivesSigterm_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_SurvivesSigterm_IsEndedAndReported();
