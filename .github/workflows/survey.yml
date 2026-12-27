@@ -1,5 +1,5 @@
-# Temporary, not for merging. Which processes do real tools leave running when an operation
-# ends? Issue 451, step 2.
+# Temporary, not for merging. Issue 451: do the open pull requests work together with MSVC?
+# The first two surveys are in the history of this branch.
 name: Left behind survey
 on:
   pull_request:
@@ -9,60 +9,35 @@ permissions:
 concurrency:
   group: survey-${{ github.ref }}
   cancel-in-progress: true
+env:
+  SOUP_COMMIT: a108591e29c80f1607e006a8e18fbb7916c3bb63      # soup-build/soup#454
+  SOUP_CPP_COMMIT: 64a03d726756cb5012d8b60aa544a90a6df7ed08  # soup-build/soup-cpp#44
+  SOUP_C_COMMIT: 662106d30b8f8d2368cd7603d9d91c30d2ded970    # soup-build/soup-c#12
+  SOUP_TEST_COMMIT: 129d2c1ad0f87ce4f7274f4dd50a22fd2dd5668f # mwasplund/soup-test#13
 jobs:
-  # The released soup does not have the warning, so build one that does
   build-soup:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ windows-2025 ]
-    name: Build soup ${{matrix.os}}
-    runs-on: ${{matrix.os}}
+    name: Build strict soup
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
     - uses: actions/checkout@v7
       with:
         path: soup
+        ref: ${{ env.SOUP_COMMIT }}
         submodules: true
         persist-credentials: false
     - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
-    - name: Install Clang 23
-      if: runner.os == 'Linux'
-      run: |
-        wget https://apt.llvm.org/llvm.sh
-        chmod +x llvm.sh
-        sudo ./llvm.sh 23
-        sudo apt-get install -y clang-23 lldb-23 lld-23
     - uses: soup-build/setup-soup@v1
       id: released
       with:
-        version: latest
+        version: v0.48.1
     - run: dotnet restore ./soup/code/generate-sharp/generate-sharp.sln
     - run: swhere
-    - name: Restore
-      run: soup restore ./soup/code/client/cli/
-    - name: Build (Linux)
-      if: runner.os == 'Linux'
-      env:
-        RELEASED: ${{ steps.released.outputs.soupPath }}
-      run: |
-        set -e
-        soup build ./soup/code/client/cli/ -flavor Release
-        BIN=$(soup target ./soup/code/client/cli/ -flavor Release)/bin
-        mkdir -p new/bin new/lib/soup
-        cp "$BIN/soup" new/bin/soup
-        cp "$BIN/soup-generate" new/lib/soup/generate
-        cp "$RELEASED/swhere" new/bin/
-        cp "$RELEASED/../lib/soup/package-manager" new/lib/soup/
-        ./new/bin/soup version
-        # The detector text must be in the new binary and not in the released one
-        grep -c "had not exited when the main" new/bin/soup
-        if grep -q "had not exited when the main" "$RELEASED/soup"; then echo "the released soup has it too"; exit 1; fi
-        tar czf soup.tgz -C new .
-    - name: Build (Windows)
-      if: runner.os == 'Windows'
+    - run: soup restore ./soup/code/client/cli/
+    - run: soup restore ./soup/code/monitor/client/
+    - name: Build
       shell: bash
       env:
         RELEASED: ${{ steps.released.outputs.soupPath }}
@@ -80,90 +55,89 @@ jobs:
         cp "$BIN"/*.exe new/Soup/
         cp "$X64/monitor-client.dll" new/Soup/monitor-client.64.dll
         cp "$X86/monitor-client.dll" new/Soup/monitor-client.32.dll
-        ./new/Soup/soup.exe version
-        ls -l new new/Soup
-        grep -c "had not exited when the main" new/Soup/soup.exe
-        if grep -q "had not exited when the main" "$(cygpath -u "$RELEASED")/Soup/soup.exe"; then echo "the released soup has it too"; exit 1; fi
+        grep -c "that is not approved and was ended" new/Soup/soup.exe
         tar czf soup.tgz -C new .
     - uses: actions/upload-artifact@v7
       with:
-        name: soup-${{matrix.os}}
+        name: strict-soup
         path: soup.tgz
         retention-days: 7
 
-  survey:
+  strict:
     needs: build-soup
-    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        # The full survey ran both systems and the areas c-csharp-interop, cpp, self and repeat
-        os: [ windows-2025 ]
-        area: [ detector, opt-out ]
-    name: Survey ${{matrix.area}} ${{matrix.os}}
-    runs-on: ${{matrix.os}}
-    timeout-minutes: 75
+        area: [ baseline-csharp, c-interop, cpp, released, self-Debug, self-Release ]
+    name: Strict ${{matrix.area}}
+    runs-on: windows-2025
+    timeout-minutes: 60
     env:
       SURVEY_LOGS: ${{ github.workspace }}/logs
+      SURVEY_ROOT: ${{ github.workspace }}
+      PYTHONUTF8: 1
     steps:
     - uses: actions/checkout@v7
       with:
+        path: survey
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
         path: soup
+        ref: ${{ env.SOUP_COMMIT }}
         submodules: true
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: soup-build/soup-cpp
+        path: soup-cpp
+        ref: ${{ env.SOUP_CPP_COMMIT }}
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: soup-build/soup-c
+        path: soup-c
+        ref: ${{ env.SOUP_C_COMMIT }}
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: mwasplund/soup-test
+        path: soup-test
+        ref: ${{ env.SOUP_TEST_COMMIT }}
         persist-credentials: false
     - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
-    - name: Install Clang 23
-      if: runner.os == 'Linux'
-      run: |
-        wget https://apt.llvm.org/llvm.sh
-        chmod +x llvm.sh
-        sudo ./llvm.sh 23
-        sudo apt-get install -y clang-23 lldb-23 lld-23
-    - uses: actions/download-artifact@v8
+    - uses: soup-build/setup-soup@v1
+      if: matrix.area == 'released'
+      id: released
       with:
-        name: soup-${{matrix.os}}
-    - name: Use the new soup
+        version: v0.48.1
+    - uses: actions/download-artifact@v8
+      if: matrix.area != 'released'
+      with:
+        name: strict-soup
+    - name: Choose the soup
       shell: bash
+      env:
+        RELEASED: ${{ steps.released.outputs.soupPath }}
       run: |
-        mkdir new && tar xzf soup.tgz -C new
-        if [ "$RUNNER_OS" = Windows ]; then
-          echo "$(cygpath -w "$PWD/new")" >> "$GITHUB_PATH"
-          echo "SURVEY_SOUP=$(cygpath -w "$PWD/new/Soup/soup.exe")" >> "$GITHUB_ENV"
+        if [ -n "$RELEASED" ]; then
+          DIR=$RELEASED
         else
-          echo "$PWD/new/bin" >> "$GITHUB_PATH"
-          echo "SURVEY_SOUP=$PWD/new/bin/soup" >> "$GITHUB_ENV"
+          mkdir new && tar xzf soup.tgz -C new
+          DIR=$(cygpath -w "$PWD/new")
+          echo "$DIR" >> "$GITHUB_PATH"
         fi
+        echo "SURVEY_SOUP=$DIR\\Soup\\soup.exe" >> "$GITHUB_ENV"
+        "$(cygpath -u "$DIR")/Soup/soup.exe" version
     - run: dotnet restore ./soup/code/generate-sharp/generate-sharp.sln
     - run: swhere
-    - name: Record every process start and end
-      if: runner.os == 'Windows'
-      shell: cmd
-      run: |
-        wevtutil sl Security /ms:1000000000
-        auditpol /set /subcategory:{0CCE922B-69AE-11D9-BED3-505054503030} /success:enable
-        auditpol /set /subcategory:{0CCE922C-69AE-11D9-BED3-505054503030} /success:enable
-        reg add HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
-        dir /s /b "C:\Program Files\Microsoft Visual Studio\vctip.exe" "C:\Program Files\Microsoft Visual Studio\mspdbsrv.exe"
-        exit /b 0
     - name: Survey
-      env:
-        PYTHONUTF8: 1
-      run: python3 ./soup/.github/survey/survey.py ${{matrix.area}}
-    # The monitor's own tests, with the leave-behind mode
-    - name: Test Monitor (Linux)
-      if: ${{ !cancelled() && matrix.area == 'repeat' && runner.os == 'Linux' }}
-      timeout-minutes: 10
-      run: ./soup/scripts/linux/test-monitor Release
-    - name: Test Monitor (Windows)
-      if: ${{ !cancelled() && matrix.area == 'repeat' && runner.os == 'Windows' }}
-      timeout-minutes: 15
-      shell: cmd
-      run: .\soup\scripts\windows\test-monitor.cmd Release
+      run: python3 ./survey/.github/survey/strict.py ${{matrix.area}}
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
-        name: logs-${{matrix.area}}-${{matrix.os}}
+        name: strict-logs-${{matrix.area}}
         path: logs
         retention-days: 30
