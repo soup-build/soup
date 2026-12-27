@@ -21,18 +21,23 @@ namespace Soup::Core {
 	export class SystemAccessTracker : public Monitor::ISystemAccessMonitor {
 	private:
 		int _activeProcessCount;
-		// The same directory is reported with and without a trailing separator, so a
-		// path is tracked without it and each set keeps which form it reports
-		std::map<std::string, bool> _input;
-		std::map<std::string, bool> _inputMissing;
-		std::map<std::string, bool> _output;
+		// The forms a path was reported in. The same directory is reported with and
+		// without a trailing separator, a path is tracked without it so that both are
+		// found together and the engine is still given every form that was seen.
+		struct PathForms {
+			bool WithSeparator = false;
+			bool WithoutSeparator = false;
+		};
+
+		std::map<std::string, PathForms> _input;
+		std::map<std::string, PathForms> _inputMissing;
+		std::map<std::string, PathForms> _output;
 		std::set<std::string> _deleteOnClose;
 
 	public:
 		SystemAccessTracker()
 			: _activeProcessCount(0),
 			  _input(),
-			  _inputMissing(),
 			  _output(),
 			  _deleteOnClose() {
 		}
@@ -50,18 +55,18 @@ namespace Soup::Core {
 		}
 
 		std::set<std::string> GetInput() {
-			return ToReportedForm(_input);
+			return ToReportedForms(_input);
 		}
 
 		/// <summary>
 		/// The paths the operation looked for, did not find and never saw exist
 		/// </summary>
 		std::set<std::string> GetInputMissing() {
-			return ToReportedForm(_inputMissing);
+			return ToReportedForms(_inputMissing);
 		}
 
 		std::set<std::string> GetOutput() {
-			return ToReportedForm(_output);
+			return ToReportedForms(_output);
 		}
 
 		virtual void OnCreateProcess(
@@ -86,13 +91,9 @@ namespace Soup::Core {
 				if (exists) {
 					// A path the operation saw exist does not depend on being missing
 					_inputMissing.erase(value);
-
-					// With a separator only the existence of the directory matters,
-					// a read without one depends on its content as well
-					auto [entry, wasInserted] = _input.emplace(std::move(value), hasSeparator);
-					entry->second = entry->second && hasSeparator;
+					AddForm(_input, std::move(value), hasSeparator);
 				} else if (!_input.contains(value) && !_output.contains(value)) {
-					_inputMissing.emplace(std::move(value), hasSeparator);
+					AddForm(_inputMissing, std::move(value), hasSeparator);
 				}
 			}
 		}
@@ -111,7 +112,7 @@ namespace Soup::Core {
 
 				// A path the operation created does not depend on being missing
 				_inputMissing.erase(value);
-				_output.insert_or_assign(std::move(value), hasSeparator);
+				AddForm(_output, std::move(value), hasSeparator);
 			}
 		}
 
@@ -163,10 +164,27 @@ namespace Soup::Core {
 			return hasSeparator;
 		}
 
-		static std::set<std::string> ToReportedForm(const std::map<std::string, bool> &values) {
+		static void AddForm(
+			std::map<std::string, PathForms> &values, std::string value, bool hasSeparator) {
+			auto &forms = values[std::move(value)];
+			if (hasSeparator) {
+				forms.WithSeparator = true;
+			} else {
+				forms.WithoutSeparator = true;
+			}
+		}
+
+		static std::set<std::string> ToReportedForms(
+			const std::map<std::string, PathForms> &values) {
 			auto result = std::set<std::string>();
-			for (auto &[value, hasSeparator] : values) {
-				result.insert(hasSeparator ? value + "/" : value);
+			for (auto &[value, forms] : values) {
+				if (forms.WithSeparator) {
+					result.insert(value + "/");
+				}
+
+				if (forms.WithoutSeparator) {
+					result.insert(value);
+				}
 			}
 
 			return result;
