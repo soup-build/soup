@@ -48,13 +48,7 @@ namespace Monitor::Tests {
 		// [[Fact]]
 		void CreateDirectory_IsReportedAsSpelled() {
 			auto templateDirectory = MakeDirectory("make-template");
-			for (auto call :
-				 {"CreateDirectoryA",
-				  "CreateDirectoryW",
-				  "CreateDirectoryExA",
-				  "CreateDirectoryExW",
-				  "CreateDirectoryTransactedA",
-				  "CreateDirectoryTransactedW"}) {
+			for (auto call : CreateDirectoryCalls) {
 				auto name = std::format("make-{}", call);
 				auto directory = m_context.GetFile(name);
 				// Wrong, a directory has a trailing separator: #469
@@ -83,31 +77,41 @@ namespace Monitor::Tests {
 		// The directory was there before, the call did not make it.
 		// [[Fact]]
 		void CreateDirectory_Existing_IsReportedAsWrite() {
-			for (auto call :
-				 {"CreateDirectoryA", "CreateDirectoryW", "CreateDirectoryTransactedW"}) {
+			auto templateDirectory = MakeDirectory("make-existing-template");
+			for (auto call : CreateDirectoryCalls) {
 				auto name = std::format("make-existing-{}", call);
 				auto directory = MakeDirectory(name);
 				// Wrong, a call that failed writes nothing: #461
 				VerifyFailedCall(
-					{call, directory}, ERROR_ALREADY_EXISTS, name, {"write: " + directory});
+					{call, directory, templateDirectory},
+					ERROR_ALREADY_EXISTS,
+					name,
+					{"write: " + directory});
 			}
 		}
 
 		// The calls the monitor does not implement fail the operation.
 		// [[Fact]]
 		void RemoveDirectory_FailsOperation() {
-			for (auto call :
-				 {"RemoveDirectoryA",
-				  "RemoveDirectoryW",
-				  "RemoveDirectoryTransactedA",
-				  "RemoveDirectoryTransactedW"}) {
+			for (auto call : {"RemoveDirectoryA", "RemoveDirectoryW"}) {
+				auto name = std::format("remove-{}", call);
+				auto directory = MakeDirectory(name);
+				// Wrong, this is a delete of the directory: #466
+				VerifyFailsOperation({call, directory}, "OnRemoveDirectory", "Not implemented");
+				Assert::IsFalse(m_context.Exists(name), "Verify directory is removed");
+			}
+
+			// The operation fails before the transaction is committed, so what the call
+			// did cannot be checked here
+			for (auto call : {"RemoveDirectoryTransactedA", "RemoveDirectoryTransactedW"}) {
 				auto directory = MakeDirectory(std::format("remove-{}", call));
 				// Wrong, this is a delete of the directory: #466
 				VerifyFailsOperation({call, directory}, "OnRemoveDirectory", "Not implemented");
 			}
 		}
 
-		// The same for the other calls of the kinds covered here.
+		// The same for the other calls of the kinds covered here. The operation fails
+		// before the program can tell if the call succeeded, so that is not checked.
 		// [[Fact]]
 		void NotImplementedTransactedCalls_FailOperation() {
 			m_context.WriteFile("not-implemented.txt");
@@ -437,7 +441,7 @@ namespace Monitor::Tests {
 				VerifyCall(
 					{call, file, "write,create,delete-on-close"},
 					name,
-					{"delete: " + file, "write: " + file});
+					{"delete-on-close: " + file, "write: " + file});
 				Assert::IsFalse(m_context.Exists(name), "Verify file is deleted");
 			}
 
@@ -560,6 +564,7 @@ namespace Monitor::Tests {
 		void ListDirectoryByHandle_IsReportedAsRead() {
 			auto directory = MakeDirectory("list-handle");
 			// Wrong, the directory is listed: #467
+			// Wrong, a directory has a trailing separator: #469
 			VerifyCall(
 				{"GetFileInformationByHandleEx", directory},
 				"list-handle",
@@ -567,6 +572,13 @@ namespace Monitor::Tests {
 		}
 
 	private:
+		static constexpr auto CreateDirectoryCalls = std::to_array<const char *>(
+			{"CreateDirectoryA",
+			 "CreateDirectoryW",
+			 "CreateDirectoryExA",
+			 "CreateDirectoryExW",
+			 "CreateDirectoryTransactedA",
+			 "CreateDirectoryTransactedW"});
 		static constexpr auto CopyCalls = std::to_array<const char *>(
 			{"CopyFileA",
 			 "CopyFileW",
