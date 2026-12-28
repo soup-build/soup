@@ -430,9 +430,23 @@ namespace Soup::Core {
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 
-				for (auto &value : monitor->GetRemoved()) {
-					removed.push_back(_fileSystemState.ToFileId(
-						Path::Parse(value), operationInfo.Command.WorkingDirectory));
+				// Deleting what was there before the operation ran is only expected of
+				// an operation that cleans up what an earlier run of it left behind
+				auto deleted = monitor->GetDeleted();
+				for (auto &value : deleted) {
+					Log::Warning(
+						"File \"{}\" deleted by operation \"{}\" was not written by it",
+						value,
+						operationInfo.Title);
+				}
+
+				// Either way an entry of the directory is gone
+				auto transient = monitor->GetTransient();
+				for (auto *values : {&deleted, &transient}) {
+					for (auto &value : *values) {
+						removed.push_back(_fileSystemState.ToFileId(
+							Path::Parse(value), operationInfo.Command.WorkingDirectory));
+					}
 				}
 
 				// Mark this operation as successful to enable future

@@ -206,6 +206,25 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
+		"Execute_TwoOperations_EntryDeletedFromListedDirectoryByUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_EntryDeletedFromListedDirectoryByUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_DeletedFileNotWritten_Warns", [&testClass]() {
+			testClass->Execute_OneOperation_DeletedFileNotWritten_Warns();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_DeletedFileWrittenAgain_DoesNotWarn", [&testClass]() {
+			testClass->Execute_OneOperation_DeletedFileWrittenAgain_DoesNotWarn();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_TransientFile_DoesNotWarn", [&testClass]() {
+			testClass->Execute_OneOperation_TransientFile_DoesNotWarn();
+		});
+	state += Soup::Test::RunTest(
+		className,
 		"Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate",
 		[&testClass]() {
 			testClass->Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate();

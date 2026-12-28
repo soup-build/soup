@@ -267,23 +267,112 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
-		// What was deleted is kept apart, its directory was changed by the operation
+		// What the operation wrote and deleted was never there for anything else
 		// [[Fact]]
-		void TouchFileDelete_IsReportedAsRemoved() {
-			// Register the test listener
+		void TouchFileDelete_Written_IsTransient() {
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
+			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/File.tmp"}),
+				uut.GetTransient(),
+				"Verify transient matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+		}
+
+		// What the operation deleted without writing it was there before it ran
+		// [[Fact]]
+		void TouchFileDelete_NotWritten_IsDeleted() {
+			auto uut = SystemAccessTracker();
+			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/File.tmp"}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}),
+				uut.GetTransient(),
+				"Verify transient matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+		}
+
+		// A delete that was blocked changed nothing
+		// [[Fact]]
+		void TouchFileDelete_Blocked_IsNotDeleted() {
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDelete(Path("C:/Root/Blocked.txt"), true);
+			uut.TouchFileDelete(Path("C:/Root/File.tmp"), true);
 
-			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}),
+				uut.GetTransient(),
+				"Verify transient matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+		}
+
+		// Deleting a file to write it again is how a tool replaces its output
+		// [[Fact]]
+		void TouchFileDelete_ThenWritten_IsOutput() {
+			auto uut = SystemAccessTracker();
+			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
+
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}),
+				uut.GetTransient(),
+				"Verify transient matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({"C:/Root/File.tmp"}),
-				uut.GetRemoved(),
-				"Verify removed matches expected.");
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
+		// A monitor that cannot tell a file from a directory reports both forms
+		// [[Fact]]
+		void TouchFileDelete_BothForms_IsDeletedOnce() {
+			auto uut = SystemAccessTracker();
+			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+			uut.TouchFileDelete(Path("C:/Root/File.tmp/"), false);
+
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/File.tmp"}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}),
+				uut.GetTransient(),
+				"Verify transient matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+		}
+
+		// The second form of a path that was written is not a second file that was there before
+		// [[Fact]]
+		void TouchFileDelete_WrittenBothForms_IsTransientOnce() {
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
+			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+			uut.TouchFileDelete(Path("C:/Root/File.tmp/"), false);
+
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/File.tmp"}),
+				uut.GetTransient(),
+				"Verify transient matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 		}

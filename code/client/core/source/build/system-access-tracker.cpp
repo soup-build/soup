@@ -4,6 +4,7 @@
 
 module;
 
+#include <array>
 #include <set>
 #include <sstream>
 #include <string>
@@ -23,7 +24,8 @@ namespace Soup::Core {
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
 		std::set<std::string> _listedDirectory;
-		std::set<std::string> _removed;
+		std::set<std::string> _deleted;
+		std::set<std::string> _transient;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
@@ -59,11 +61,18 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// What was removed, also when it was written again afterwards. Its directory
-		/// was changed by the operation.
+		/// What the operation deleted without having written it, and did not write
+		/// afterwards. It was there before the operation ran.
 		/// </summary>
-		std::set<std::string> GetRemoved() {
-			return _removed;
+		std::set<std::string> GetDeleted() {
+			return _deleted;
+		}
+
+		/// <summary>
+		/// What the operation wrote and then deleted
+		/// </summary>
+		std::set<std::string> GetTransient() {
+			return _transient;
 		}
 
 		virtual void OnCreateProcess(
@@ -123,6 +132,10 @@ namespace Soup::Core {
 				Log::Diag("TouchFileWrite {}", value);
 #endif
 
+				// Deleted to be written again, which makes it an output
+				for (auto &form : ToForms(value))
+					_deleted.erase(form);
+
 				_output.insert(std::move(value));
 			}
 		}
@@ -161,13 +174,37 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// Forget a path that was deleted
+		/// A path as a file and as a directory. A monitor that cannot tell which one
+		/// was deleted reports either form, or both.
+		/// </summary>
+		static std::array<std::string, 2> ToForms(const std::string &value) {
+			auto file = value;
+			if (file.size() > 1 && file.ends_with('/'))
+				file.pop_back();
+
+			auto directory = file + "/";
+			return {std::move(file), std::move(directory)};
+		}
+
+		/// <summary>
+		/// Forget a path that was deleted, and keep whether the operation wrote it
 		/// </summary>
 		void Remove(const std::string &value) {
-			_input.erase(value);
-			_listedDirectory.erase(value);
-			_output.erase(value);
-			_removed.insert(value);
+			auto wasOutput = false;
+			auto isKnown = false;
+			for (auto &form : ToForms(value)) {
+				_input.erase(form);
+				_listedDirectory.erase(form);
+				wasOutput |= _output.erase(form) > 0;
+				isKnown |= _deleted.contains(form) || _transient.contains(form);
+			}
+
+			if (!isKnown) {
+				if (wasOutput)
+					_transient.insert(value);
+				else
+					_deleted.insert(value);
+			}
 		}
 	};
 }
