@@ -14,7 +14,7 @@ namespace Soup.Build.Utilities;
 internal static class OperationResultsReader
 {
 	// Binary Operation Results file format
-	private static uint FileVersion => 3;
+	private static uint FileVersion => 4;
 
 	public static OperationResults Deserialize(System.IO.BinaryReader reader)
 	{
@@ -98,6 +98,9 @@ internal static class OperationResultsReader
 		// Read the observed input files
 		var observedInput = ReadFileIdList(reader);
 
+		// Read the opened directories
+		var observedOpenedDirectory = ReadFileIdList(reader);
+
 		// Read the observed output files
 		var observedOutput = ReadFileIdList(reader);
 
@@ -113,6 +116,7 @@ internal static class OperationResultsReader
 			wasSuccessfulRun,
 			evaluateTime,
 			observedInput,
+			observedOpenedDirectory,
 			observedOutput,
 			observedValues));
 	}

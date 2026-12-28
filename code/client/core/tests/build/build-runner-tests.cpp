@@ -123,7 +123,7 @@ namespace Soup::Core::Build::UnitTests {
 			auto resultsFile =
 				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor");
 			auto previousResult = OperationResult(
-				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, std::nullopt);
+				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, {}, std::nullopt);
 
 			auto steps = std::vector<std::function<
 				bool(MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>();
@@ -176,7 +176,7 @@ namespace Soup::Core::Build::UnitTests {
 			auto phase2GraphFile = soupDirectory + Path("./generate-phase2.bog");
 			auto phase2ResultsFile = soupDirectory + Path("./evaluate-phase2.bor");
 			auto previousResult = OperationResult(
-				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, std::nullopt);
+				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, {}, std::nullopt);
 
 			auto steps = std::vector<std::function<
 				bool(MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>();
@@ -255,7 +255,7 @@ namespace Soup::Core::Build::UnitTests {
 				std::make_shared<MockDirectory>(std::vector<Path>({})));
 
 			auto previousResult = OperationResult(
-				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, std::nullopt);
+				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, {}, std::nullopt);
 
 			fileSystem->CreateMockFile(
 				generateResultsFile,
@@ -354,7 +354,7 @@ namespace Soup::Core::Build::UnitTests {
 		// [[Fact]]
 		void Execute_PreviousResults_OlderThanGraph_Discarded() {
 			auto newResult = OperationResult(
-				true, ToFileTime(sys_days{January / 9 / 2024} + 14h), {}, {}, std::nullopt);
+				true, ToFileTime(sys_days{January / 9 / 2024} + 14h), {}, {}, {}, std::nullopt);
 
 			// The graph was written after the results were saved
 			auto scenario = RunResultsScenario(
@@ -477,6 +477,7 @@ namespace Soup::Core::Build::UnitTests {
 							 ToFileTime(sys_days{January / 9 / 2024} + 12h),
 							 {},
 							 {},
+							 {},
 							 std::nullopt)},
 					}),
 				scenario.SavedResults.value(),
@@ -486,7 +487,7 @@ namespace Soup::Core::Build::UnitTests {
 		// [[Fact]]
 		void Execute_EvaluateFails_PartialResultsSaved() {
 			auto newResult = OperationResult(
-				true, ToFileTime(sys_days{January / 9 / 2024} + 14h), {}, {}, std::nullopt);
+				true, ToFileTime(sys_days{January / 9 / 2024} + 14h), {}, {}, {}, std::nullopt);
 
 			// One operation finishes, then the build fails
 			auto scenario = RunResultsScenario(
@@ -813,7 +814,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				myPackageGenerateResults,
 				"Verify generate results content match expected.");
@@ -1107,7 +1108,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				myPackageGenerateResults,
 				"Verify generate results content match expected.");
@@ -1491,7 +1492,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				testBuildGenerateResults,
 				"Verify test build generate results content match expected.");
@@ -1608,7 +1609,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				myPackageGenerateResults,
 				"Verify my package generate results content match expected.");
@@ -2189,7 +2190,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				packageAGenerateResults,
 				"Verify package A generate results content match expected.");
@@ -2265,7 +2266,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				packageBGenerateResults,
 				"Verify package B generate results content match expected.");
@@ -2415,7 +2416,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				myPackageGenerateResults,
 				"Verify my package generate results content match expected.");
@@ -2834,7 +2835,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				testBuildGenerateResults,
 				"Verify test build generate results content match expected.");
@@ -2951,7 +2952,7 @@ namespace Soup::Core::Build::UnitTests {
 			Assert::AreEqual(
 				OperationResults(
 					{
-						{1, OperationResult(true, GetEpochTime(), {}, {}, std::nullopt)},
+						{1, OperationResult(true, GetEpochTime(), {}, {}, {}, std::nullopt)},
 					}),
 				myPackageGenerateResults,
 				"Verify my package generate results content match expected.");

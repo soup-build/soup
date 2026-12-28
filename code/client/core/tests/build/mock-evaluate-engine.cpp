@@ -71,7 +71,7 @@ namespace Soup::Core {
 			for (auto &operation : operationGraph.GetOperations()) {
 				auto &operationInfo = operation.second;
 				operationResults.AddOrUpdateOperationResult(
-					operationInfo.Id, OperationResult(true, time, {}, {}, std::nullopt));
+					operationInfo.Id, OperationResult(true, time, {}, {}, {}, std::nullopt));
 			}
 
 			return true;
