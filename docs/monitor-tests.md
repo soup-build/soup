@@ -43,7 +43,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `exists-write <file>` | Asks whether the file exists and then writes it |
 | `non-dumpable-exists <path>` | Linux. Makes its memory unreadable to the monitor and asks whether the path exists |
 | `symlink-exists <target> <name>` | Linux. Makes a symbolic link and asks whether it exists |
-| `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat`, `symlinkat`, `open`, `openat`, `openat2`, `openat-read-write`, `openat-write`, `openat-directory`, `openat-create-exclusive`, `openat-unnamed`, `openat-unnamed-link`, `mkdir-open`, `rename`, `renameat`, `renameat2`, `renameat2-exchange`, `rmdir`, `unlink`, `unlinkat` or `unlinkat-directory` |
+| `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat`, `symlinkat`, `open`, `openat`, `openat2`, `openat-read-write`, `openat-write`, `openat-directory`, `openat-create-exclusive`, `openat-unnamed`, `openat-unnamed-link`, `mkdir-open`, `getdents64`, `mkdir-getdents64`, `rename`, `renameat`, `renameat2`, `renameat2-exchange`, `rmdir`, `unlink`, `unlinkat` or `unlinkat-directory` |
 | `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
 | `access <path>` | Linux. Calls `access`, exit code 1 when it fails |
 | `readlink <path>` | Linux. Calls `readlink`, exit code 1 when it fails |

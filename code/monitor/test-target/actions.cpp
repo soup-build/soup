@@ -199,6 +199,15 @@ namespace Monitor::TestTarget {
 			result = syscall(SYS_mkdir, path, 0700);
 			if (result != -1)
 				result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_DIRECTORY);
+		} else if (call == "getdents64" || call == "mkdir-getdents64") {
+			// Read the entries of a directory, that is made first when asked for
+			result = call == "getdents64" ? 0 : syscall(SYS_mkdir, path, 0700);
+			if (result != -1)
+				result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_DIRECTORY);
+			if (result != -1) {
+				char entries[4096];
+				result = syscall(SYS_getdents64, result, entries, sizeof(entries));
+			}
 		} else if (call == "rename")
 			result = syscall(SYS_rename, path, secondPath);
 		else if (call == "renameat")

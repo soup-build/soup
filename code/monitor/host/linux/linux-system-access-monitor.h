@@ -161,6 +161,12 @@ namespace Monitor::Linux {
 				TouchDirectoryDelete(pathname, wasBlocked);
 		}
 
+		void OnGetDents(std::string_view directory, int32_t result) override final {
+			bool wasBlocked = false;
+			if (result != -1)
+				TouchDirectoryList(directory, wasBlocked);
+		}
+
 		void OnStat(
 			std::string_view pathname,
 			bool followSymlinks,
@@ -272,7 +278,9 @@ namespace Monitor::Linux {
 				// A link that gives it one is reported as a write of that name.
 				TouchPathQuery(fileName, true, 0, PathQueryTarget::Directory);
 			} else if (target == PathQueryTarget::Directory) {
-				TouchDirectoryOpen(fileName, wasBlocked);
+				// Opening a directory only says that it is there, its entries are an
+				// input once they are read
+				TouchPathQuery(fileName, true, 0, PathQueryTarget::Directory);
 			} else {
 				// TODO: Warn about RW
 				if (isWriteOnly || isReadWrite)
@@ -284,15 +292,15 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// The entries of an opened directory are an input, not only that it exists
+		/// The entries of a listed directory are an input, not only that it exists
 		/// </summary>
-		void TouchDirectoryOpen(std::string_view directory, bool wasBlocked) {
+		void TouchDirectoryList(std::string_view directory, bool wasBlocked) {
 			if (!IsSpecialFile(directory)) {
 				auto path = ToDirectoryPath(directory);
 				auto key = GetKey(path);
 				_queried.erase(key);
 				_opened.insert(std::move(key));
-				_monitor->TouchDirectoryOpen(std::move(path), wasBlocked);
+				_monitor->TouchDirectoryList(std::move(path), wasBlocked);
 			}
 		}
 

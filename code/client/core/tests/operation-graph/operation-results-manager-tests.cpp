@@ -216,7 +216,7 @@ namespace Soup::Core::UnitTests {
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
 
-			// A valid file from before the opened directories were added
+			// A valid file from before the listed directories were added
 			auto binaryFileContent = std::vector<uint8_t>({
 				'B',  'O',	'R',  '\0', 0x03, 0x00, 0x00, 0x00, 'F',  'I',	'S',  '\0', 0x00,
 				0x00, 0x00, 0x00, 'R',	'T',  'S',	'\0', 0x01, 0x00, 0x00, 0x00, 0x05, 0x00,
@@ -250,7 +250,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void SaveState_ObservedOpenedDirectory_RoundTrip() {
+		void SaveState_ObservedListedDirectory_RoundTrip() {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
@@ -260,7 +260,7 @@ namespace Soup::Core::UnitTests {
 				{
 					{1, Path("C:/Input")},
 					{2, Path("C:/Output")},
-					{3, Path("C:/Opened/")},
+					{3, Path("C:/Listed/")},
 				});
 			auto filePath = Path("./TestFiles/.soup/OperationResults.bor");
 			auto operationResults = OperationResults(
@@ -283,13 +283,13 @@ namespace Soup::Core::UnitTests {
 				});
 			OperationResultsManager::SaveState(filePath, operationResults, fileSystemState);
 
-			// Verify the file content, the opened directory must be in the set of files
+			// Verify the file content, the listed directory must be in the set of files
 			auto binaryFileContent = std::vector<uint8_t>({
 				'B',  'O',	'R',  '\0', 0x04, 0x00, 0x00, 0x00, 'F',  'I',	'S',  '\0', 0x03, 0x00,
 				0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 'C',  ':',	'/',  'I',
 				'n',  'p',	'u',  't',	0x02, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 'C',  ':',
 				'/',  'O',	'u',  't',	'p',  'u',	't',  0x03, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00,
-				0x00, 'C',	':',  '/',	'O',  'p',	'e',  'n',	'e',  'd',	'/',  'R',	'T',  'S',
+				0x00, 'C',	':',  '/',	'L',  'i',	's',  't',	'e',  'd',	'/',  'R',	'T',  'S',
 				'\0', 0x01, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x10,
 				0x16, 0x62, 0xbb, 0x0b, 0x41, 0x38, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
 				0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02,
@@ -306,7 +306,7 @@ namespace Soup::Core::UnitTests {
 			auto loadFileSystemState = FileSystemState(
 				20,
 				{
-					{11, Path("C:/Opened/")},
+					{11, Path("C:/Listed/")},
 				});
 			auto content = std::stringstream(fileContent);
 			auto actual = OperationResultsReader::Deserialize(content, loadFileSystemState);

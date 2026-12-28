@@ -130,6 +130,10 @@ namespace Monitor::Linux {
 			m_stream << "rmdir(" << pathname << ") = " << result << std::endl;
 		}
 
+		void OnGetDents(std::string_view directory, int32_t result) override final {
+			m_stream << "getdents(" << directory << ") = " << result << std::endl;
+		}
+
 		void OnStat(
 			std::string_view pathname,
 			bool followSymlinks,

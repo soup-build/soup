@@ -215,6 +215,15 @@ namespace Monitor::Linux {
 						m_monitor->OnRmdir(pathname, result);
 					break;
 				}
+				case SCMP_SYS(getdents):
+				case SCMP_SYS(getdents64): {
+					// getdents64(fd, dirp, count)
+					if (result != -1) {
+						auto fd = (int32_t)args[0];
+						m_monitor->OnGetDents(FindListedDirectory(pid, fd), result);
+					}
+					break;
+				}
 				case SCMP_SYS(stat):
 				case SCMP_SYS(lstat): {
 					// stat(path, buf)
@@ -535,6 +544,21 @@ namespace Monitor::Linux {
 			}
 
 			return target;
+		}
+
+		/// <summary>
+		/// The directory behind a file descriptor whose entries were read
+		/// </summary>
+		std::string FindListedDirectory(pid_t pid, int32_t fd) {
+			auto descriptorPath = std::format("/proc/{}/fd/{}", pid, fd);
+			char buffer[4096];
+			auto length = readlink(descriptorPath.c_str(), buffer, sizeof(buffer) - 1);
+			if (length <= 0) {
+				throw std::runtime_error(
+					"Failed to find the directory a system call that succeeded listed");
+			}
+
+			return std::string(buffer, length);
 		}
 
 		/// <summary>

@@ -89,7 +89,7 @@ namespace Monitor::Tests {
 		}
 
 		// A directory is reported with a trailing separator. Asking about it does not
-		// depend on what is in it, so it is not reported as opened.
+		// depend on what is in it, so it is not reported as listed.
 		// Linux only: the Windows monitor does not tell a directory from a file here.
 		// [[Fact]]
 		void Exists_Directory_IsReportedAsDirectory() {
@@ -101,8 +101,8 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
 			result.Verify(
-				!result.HasEvent(std::format("open: {}/", directory)),
-				"Verify the directory is not reported as opened");
+				!result.HasEvent(std::format("list: {}/", directory)),
+				"Verify the directory is not reported as listed");
 		}
 
 		// A file the operation wrote is an output, asking about it afterwards must
@@ -233,13 +233,13 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", file));
 			result.Verify(
-				!result.HasEvent(std::format("open: {}/", file)) &&
+				!result.HasEvent(std::format("list: {}/", file)) &&
 					!result.HasEvent(std::format("read: {}/ exists", file)),
 				"Verify the file is not reported as a directory");
 		}
 
 		// An opened directory is reported with a trailing separator however the
-		// program spelled it, and as opened since its entries can be read
+		// program spelled it. Opening it only says that it is there.
 		// [[Theory]]
 		// [[InlineData("open", "")]]
 		// [[InlineData("open", "/")]]
@@ -247,17 +247,33 @@ namespace Monitor::Tests {
 		// [[InlineData("openat", "/")]]
 		// [[InlineData("openat2", "")]]
 		// [[InlineData("openat2", "/")]]
-		void Open_Directory_IsReportedAsOpenedDirectory(std::string call, std::string separator) {
+		void Open_Directory_IsReportedAsDirectory(std::string call, std::string separator) {
 			std::filesystem::create_directory(m_context.GetRoot() / "open-directory");
 			auto directory = m_context.GetFile("open-directory");
 
 			auto result = m_context.Run({"syscall", call, directory + separator});
 
 			result.VerifyExitCode(0);
-			result.VerifyEvent(std::format("open: {}/", directory));
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
 			result.Verify(
 				!result.HasEvent(std::format("read: {} exists", directory)),
 				"Verify the directory is not reported as a file");
+			result.Verify(
+				!result.HasEvent(std::format("list: {}/", directory)),
+				"Verify the directory is not reported as listed");
+		}
+
+		// Reading the entries of a directory is what makes them an input
+		// [[Fact]]
+		void List_Directory_IsReportedAsListed() {
+			std::filesystem::create_directory(m_context.GetRoot() / "list-directory");
+			auto directory = m_context.GetFile("list-directory");
+
+			auto result = m_context.Run({"syscall", "getdents64", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyEvent(std::format("list: {}/", directory));
 		}
 
 		// [[Theory]]
@@ -381,17 +397,32 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("write: {}", file));
 		}
 
-		// A directory the operation made and then opened is reported as both, what is
-		// an input is left to the access tracker
+		// A directory the operation made is its output, opening it afterwards does
+		// not make it an input
 		// [[Fact]]
-		void Open_OwnDirectory_IsReportedAsWrittenAndOpened() {
+		void Open_OwnDirectory_IsNotReportedAsRead() {
 			auto directory = m_context.GetFile("open-own-directory");
 
 			auto result = m_context.Run({"syscall", "mkdir-open", directory});
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}/", directory));
-			result.VerifyEvent(std::format("open: {}/", directory));
+			result.Verify(
+				!result.HasEvent(std::format("read: {}/ exists", directory)),
+				"Verify the directory is not reported as read");
+		}
+
+		// A directory the operation made and then listed is reported as both, what is
+		// an input is left to the access tracker
+		// [[Fact]]
+		void List_OwnDirectory_IsReportedAsWrittenAndListed() {
+			auto directory = m_context.GetFile("list-own-directory");
+
+			auto result = m_context.Run({"syscall", "mkdir-getdents64", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}/", directory));
+			result.VerifyEvent(std::format("list: {}/", directory));
 		}
 
 		// A link to a directory is a directory wherever it is reported, and is removed
@@ -413,7 +444,7 @@ namespace Monitor::Tests {
 				!createResult.HasEvent(std::format("write: {}", link)),
 				"Verify the link is not reported as a file");
 			openResult.VerifyExitCode(0);
-			openResult.VerifyEvent(std::format("open: {}/", link));
+			openResult.VerifyEvent(std::format("read: {}/ exists", link));
 			statResult.VerifyExitCode(0);
 			statResult.VerifyEvent(std::format("read: {}/ exists", link));
 			deleteResult.VerifyExitCode(0);
@@ -598,28 +629,28 @@ namespace Monitor::Tests {
 			testClass->Open_File_IsReportedAsFile("openat2");
 		});
 		state += RunMonitorTest(
-			className, "Open_Directory_IsReportedAsOpenedDirectory(\"open\", \"\")", [&]() {
-				testClass->Open_Directory_IsReportedAsOpenedDirectory("open", "");
+			className, "Open_Directory_IsReportedAsDirectory(\"open\", \"\")", [&]() {
+				testClass->Open_Directory_IsReportedAsDirectory("open", "");
 			});
 		state += RunMonitorTest(
-			className, "Open_Directory_IsReportedAsOpenedDirectory(\"open\", \"/\")", [&]() {
-				testClass->Open_Directory_IsReportedAsOpenedDirectory("open", "/");
+			className, "Open_Directory_IsReportedAsDirectory(\"open\", \"/\")", [&]() {
+				testClass->Open_Directory_IsReportedAsDirectory("open", "/");
 			});
 		state += RunMonitorTest(
-			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat\", \"\")", [&]() {
-				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat", "");
+			className, "Open_Directory_IsReportedAsDirectory(\"openat\", \"\")", [&]() {
+				testClass->Open_Directory_IsReportedAsDirectory("openat", "");
 			});
 		state += RunMonitorTest(
-			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat\", \"/\")", [&]() {
-				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat", "/");
+			className, "Open_Directory_IsReportedAsDirectory(\"openat\", \"/\")", [&]() {
+				testClass->Open_Directory_IsReportedAsDirectory("openat", "/");
 			});
 		state += RunMonitorTest(
-			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat2\", \"\")", [&]() {
-				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat2", "");
+			className, "Open_Directory_IsReportedAsDirectory(\"openat2\", \"\")", [&]() {
+				testClass->Open_Directory_IsReportedAsDirectory("openat2", "");
 			});
 		state += RunMonitorTest(
-			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat2\", \"/\")", [&]() {
-				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat2", "/");
+			className, "Open_Directory_IsReportedAsDirectory(\"openat2\", \"/\")", [&]() {
+				testClass->Open_Directory_IsReportedAsDirectory("openat2", "/");
 			});
 		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"open\")", [&]() {
 			testClass->Open_MissingPath_IsReportedMissing("open");
@@ -657,8 +688,14 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Open_UnnamedFile_ThenLinked_IsAnOutput", [&]() {
 			testClass->Open_UnnamedFile_ThenLinked_IsAnOutput();
 		});
-		state += RunMonitorTest(className, "Open_OwnDirectory_IsReportedAsWrittenAndOpened", [&]() {
-			testClass->Open_OwnDirectory_IsReportedAsWrittenAndOpened();
+		state += RunMonitorTest(className, "Open_OwnDirectory_IsNotReportedAsRead", [&]() {
+			testClass->Open_OwnDirectory_IsNotReportedAsRead();
+		});
+		state += RunMonitorTest(className, "List_Directory_IsReportedAsListed", [&]() {
+			testClass->List_Directory_IsReportedAsListed();
+		});
+		state += RunMonitorTest(className, "List_OwnDirectory_IsReportedAsWrittenAndListed", [&]() {
+			testClass->List_OwnDirectory_IsReportedAsWrittenAndListed();
 		});
 		state += RunMonitorTest(className, "SymbolicLink_ToDirectory_IsReportedAsDirectory", [&]() {
 			testClass->SymbolicLink_ToDirectory_IsReportedAsDirectory();
