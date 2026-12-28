@@ -11,7 +11,8 @@ namespace Monitor::Linux {
 		// make it an input
 		std::unordered_set<std::string> _written;
 
-		// What the operation opened, an input that stays one when it is also asked about
+		// The files the operation read and the directories it listed, inputs that stay
+		// one when they are also asked about
 		std::unordered_set<std::string> _opened;
 
 		// What the operation only asked about, with the name it was recorded under.

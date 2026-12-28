@@ -264,12 +264,14 @@ namespace Monitor::Tests {
 		}
 
 		// Reading the entries of a directory is what makes them an input
-		// [[Fact]]
-		void List_Directory_IsReportedAsListed() {
+		// [[Theory]]
+		// [[InlineData("getdents")]]
+		// [[InlineData("getdents64")]]
+		void List_Directory_IsReportedAsListed(std::string call) {
 			std::filesystem::create_directory(m_context.GetRoot() / "list-directory");
 			auto directory = m_context.GetFile("list-directory");
 
-			auto result = m_context.Run({"syscall", "getdents64", directory});
+			auto result = m_context.Run({"syscall", call, directory});
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
@@ -395,6 +397,42 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", file));
+		}
+
+		// A listing is reported by the path the directory was opened by, the same path
+		// as the open, and not by where a link on the way leads
+		// [[Fact]]
+		void List_DirectoryThroughLink_IsReportedByThePathOpened() {
+			std::filesystem::create_directory(m_context.GetRoot() / "list-link-target");
+			std::filesystem::create_directory_symlink(
+				m_context.GetRoot() / "list-link-target", m_context.GetRoot() / "list-link");
+			auto target = m_context.GetFile("list-link-target");
+			auto link = m_context.GetFile("list-link");
+
+			auto result = m_context.Run({"syscall", "getdents64", link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", link));
+			result.VerifyEvent(std::format("list: {}/", link));
+			result.Verify(
+				!result.HasEvent(std::format("list: {}/", target)),
+				"Verify the directory is not listed by a second path");
+		}
+
+		// A file has no entries, the call fails and nothing is listed
+		// [[Fact]]
+		void List_File_IsNotReported() {
+			m_context.WriteFile("list-file.txt");
+			auto file = m_context.GetFile("list-file.txt");
+
+			auto result = m_context.Run({"syscall", "getdents64-any", file});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.Verify(
+				!result.HasEvent(std::format("list: {}", file)) &&
+					!result.HasEvent(std::format("list: {}/", file)),
+				"Verify the file is not reported as listed");
 		}
 
 		// A directory the operation made is its output, opening it afterwards does
@@ -691,9 +729,20 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Open_OwnDirectory_IsNotReportedAsRead", [&]() {
 			testClass->Open_OwnDirectory_IsNotReportedAsRead();
 		});
-		state += RunMonitorTest(className, "List_Directory_IsReportedAsListed", [&]() {
-			testClass->List_Directory_IsReportedAsListed();
-		});
+		state +=
+			RunMonitorTest(className, "List_Directory_IsReportedAsListed(\"getdents\")", [&]() {
+				testClass->List_Directory_IsReportedAsListed("getdents");
+			});
+		state +=
+			RunMonitorTest(className, "List_Directory_IsReportedAsListed(\"getdents64\")", [&]() {
+				testClass->List_Directory_IsReportedAsListed("getdents64");
+			});
+		state +=
+			RunMonitorTest(className, "List_DirectoryThroughLink_IsReportedByThePathOpened", [&]() {
+				testClass->List_DirectoryThroughLink_IsReportedByThePathOpened();
+			});
+		state += RunMonitorTest(
+			className, "List_File_IsNotReported", [&]() { testClass->List_File_IsNotReported(); });
 		state += RunMonitorTest(className, "List_OwnDirectory_IsReportedAsWrittenAndListed", [&]() {
 			testClass->List_OwnDirectory_IsReportedAsWrittenAndListed();
 		});

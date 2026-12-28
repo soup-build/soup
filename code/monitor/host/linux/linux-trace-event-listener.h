@@ -32,6 +32,11 @@ namespace Monitor::Linux {
 		// Input
 		std::shared_ptr<ILinuxSystemMonitor> m_monitor;
 
+		// The path a directory was opened by, found by the path the kernel has for it.
+		// A listing is reported by the first so that it is the same path as the open,
+		// which differs from the second when a link is on the way.
+		std::unordered_map<std::string, std::string> m_openedDirectoryPaths;
+
 	public:
 		/// <summary>
 		/// Initializes a new instance of the <see cref='LinuxTraceEventListener'/> class.
@@ -547,18 +552,43 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
+		/// The path the kernel has for an open file descriptor of the traced task
+		/// </summary>
+		bool TryReadDescriptorPath(pid_t pid, int32_t fd, std::string &path) {
+			auto descriptorPath = std::format("/proc/{}/fd/{}", pid, fd);
+			char buffer[PATH_MAX + 1];
+			auto length = readlink(descriptorPath.c_str(), buffer, sizeof(buffer));
+			if (length == (ssize_t)sizeof(buffer))
+				throw std::runtime_error("The path of a file descriptor is too long to read");
+
+			auto isRead = length > 0;
+			if (isRead)
+				path = std::string(buffer, length);
+
+			return isRead;
+		}
+
+		/// <summary>
 		/// The directory behind a file descriptor whose entries were read
 		/// </summary>
 		std::string FindListedDirectory(pid_t pid, int32_t fd) {
-			auto descriptorPath = std::format("/proc/{}/fd/{}", pid, fd);
-			char buffer[4096];
-			auto length = readlink(descriptorPath.c_str(), buffer, sizeof(buffer) - 1);
-			if (length <= 0) {
+			auto directory = std::string();
+			if (!TryReadDescriptorPath(pid, fd, directory)) {
+				// Another thread can end the process while this one is stopped
+				errno = 0;
+				ptrace(PTRACE_PEEKUSER, pid, 0, 0);
+				if (errno == ESRCH)
+					throw TraceeGoneException();
+
 				throw std::runtime_error(
 					"Failed to find the directory a system call that succeeded listed");
 			}
 
-			return std::string(buffer, length);
+			auto findOpened = m_openedDirectoryPaths.find(directory);
+			if (findOpened != m_openedDirectoryPaths.end())
+				directory = findOpened->second;
+
+			return directory;
 		}
 
 		/// <summary>
@@ -576,6 +606,12 @@ namespace Monitor::Linux {
 				if (stat(descriptorPath.c_str(), &opened) == 0) {
 					target = S_ISDIR(opened.st_mode) ? PathQueryTarget::Directory
 													 : PathQueryTarget::File;
+
+					auto openedPath = std::string();
+					if (target == PathQueryTarget::Directory &&
+						TryReadDescriptorPath(pid, status.Return, openedPath)) {
+						m_openedDirectoryPaths.insert_or_assign(std::move(openedPath), path);
+					}
 				} else {
 					// Another thread can close the file descriptor
 					target = FindExistingTarget(pid, path, followSymlinks);
