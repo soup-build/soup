@@ -48,14 +48,23 @@ namespace Soup::Core {
 			}
 		}
 
+		/// <summary>
+		/// What the operation read that was there
+		/// </summary>
 		std::set<std::string> GetInput() {
 			return _input;
 		}
 
+		/// <summary>
+		/// The directories whose entries the operation read
+		/// </summary>
 		std::set<std::string> GetListedDirectory() {
 			return _listedDirectory;
 		}
 
+		/// <summary>
+		/// What the operation wrote and left behind
+		/// </summary>
 		std::set<std::string> GetOutput() {
 			return _output;
 		}
