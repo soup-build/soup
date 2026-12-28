@@ -80,63 +80,27 @@ namespace Monitor::Linux {
 				TouchDirectoryWrite(path, wasBlocked);
 		}
 
-		void OnOpen(std::string_view path, int32_t oflag, int32_t result) override final {
-			bool isWriteOnly = (oflag & O_ACCMODE) == O_WRONLY;
-			bool isReadWrite = (oflag & O_ACCMODE) == O_RDWR;
-			bool isReadOnly = (oflag & O_ACCMODE) == O_RDONLY;
-			bool wasBlocked = false;
-			bool exists = result != -1;
-
-			// TODO: Warn about RW
-
-			// Treat a RW that does not exist as a read only for now
-			if (exists && (isWriteOnly || isReadWrite)) {
-				TouchFileWrite(path, wasBlocked);
-			}
-
-			if (isReadWrite || isReadOnly) {
-				TouchFileRead(path, exists, wasBlocked);
-			}
+		void OnOpen(
+			std::string_view path, int32_t oflag, int32_t result, int32_t error) override final {
+			TouchOpen(path, oflag, result, error);
 		}
 
-		void OnOpenAt(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			bool isWriteOnly = (flags & O_ACCMODE) == O_WRONLY;
-			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
-			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
-			bool wasBlocked = false;
-			bool exists = result != -1;
-
-			// TODO: Warn about RW
-
-			// Treat a RW that does not exist as a read only for now
-			if (exists && (isWriteOnly || isReadWrite)) {
-				TouchFileWrite(pathname, wasBlocked);
-			}
-
-			if (isReadWrite || isReadOnly) {
-				TouchFileRead(pathname, exists, wasBlocked);
-			}
+		void OnOpenAt(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error) override final {
+			TouchOpen(pathname, flags, result, error);
 		}
 
-		void OnOpenAt2(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			bool isWriteOnly = (flags & O_ACCMODE) == O_WRONLY;
-			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
-			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
-			bool wasBlocked = false;
-			bool exists = result != -1;
-
-			// TODO: Warn about RW
-
-			// Treat a RW that does not exist as a read only for now
-			if (exists && (isWriteOnly || isReadWrite)) {
-				TouchFileWrite(pathname, wasBlocked);
-			}
-
-			if (isReadWrite || isReadOnly) {
-				TouchFileRead(pathname, exists, wasBlocked);
-			}
+		void OnOpenAt2(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error) override final {
+			TouchOpen(pathname, flags, result, error);
 		}
 
 		void OnRemove(std::string_view pathname, int32_t result) override final {
@@ -264,6 +228,33 @@ namespace Monitor::Linux {
 				}
 
 				_monitor->TouchFileRead(std::move(path), exists, wasBlocked);
+			}
+		}
+
+		/// <summary>
+		/// Record what an open call did
+		/// </summary>
+		void TouchOpen(std::string_view fileName, int32_t flags, int32_t result, int32_t error) {
+			bool isWriteOnly = (flags & O_ACCMODE) == O_WRONLY;
+			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
+			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
+			bool isUnnamed = (flags & O_TMPFILE) == O_TMPFILE;
+			bool wasBlocked = false;
+
+			if (result == -1) {
+				// Other failures (permissions, a file that is in the way) say nothing
+				// about existence
+				if ((isReadWrite || isReadOnly) && (error == ENOENT || error == ENOTDIR))
+					TouchFileRead(fileName, false, wasBlocked);
+			} else if (isUnnamed) {
+				// The path is the directory of a file that never gets a name
+			} else {
+				// TODO: Warn about RW
+				if (isWriteOnly || isReadWrite)
+					TouchFileWrite(fileName, wasBlocked);
+
+				if (isReadWrite || isReadOnly)
+					TouchFileRead(fileName, true, wasBlocked);
 			}
 		}
 

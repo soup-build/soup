@@ -112,7 +112,7 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					auto oflag = (int32_t)args[1];
 					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path))
-						m_monitor->OnOpen(path, oflag, result);
+						m_monitor->OnOpen(path, oflag, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(openat): {
@@ -121,7 +121,7 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					auto oflag = (int32_t)args[2];
 					if (TryReadPath(pid, dirfd, args[1], registers, path))
-						m_monitor->OnOpenAt(dirfd, path, oflag, result);
+						m_monitor->OnOpenAt(dirfd, path, oflag, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(openat2): {
@@ -131,7 +131,7 @@ namespace Monitor::Linux {
 					int32_t oflag = 0;
 					if (TryReadPath(pid, dirfd, args[1], registers, path) &&
 						TryReadOpenHowFlags(pid, args[2], registers, oflag))
-						m_monitor->OnOpenAt2(dirfd, path, oflag, result);
+						m_monitor->OnOpenAt2(dirfd, path, oflag, result, registers.Error);
 					break;
 				}
 				case SCMP_SYS(rename): {

@@ -68,21 +68,30 @@ namespace Monitor::Linux {
 			_monitor2->OnMkdirAt(dirfd, path, mode, result);
 		}
 
-		void OnOpen(std::string_view path, int32_t oflag, int32_t result) override final {
-			_monitor1->OnOpen(path, oflag, result);
-			_monitor2->OnOpen(path, oflag, result);
+		void OnOpen(
+			std::string_view path, int32_t oflag, int32_t result, int32_t error) override final {
+			_monitor1->OnOpen(path, oflag, result, error);
+			_monitor2->OnOpen(path, oflag, result, error);
 		}
 
-		void OnOpenAt(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			_monitor1->OnOpenAt(dirfd, pathname, flags, result);
-			_monitor2->OnOpenAt(dirfd, pathname, flags, result);
+		void OnOpenAt(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error) override final {
+			_monitor1->OnOpenAt(dirfd, pathname, flags, result, error);
+			_monitor2->OnOpenAt(dirfd, pathname, flags, result, error);
 		}
 
-		void OnOpenAt2(int32_t dirfd, std::string_view pathname, int32_t flags, int32_t result)
-			override final {
-			_monitor1->OnOpenAt2(dirfd, pathname, flags, result);
-			_monitor2->OnOpenAt2(dirfd, pathname, flags, result);
+		void OnOpenAt2(
+			int32_t dirfd,
+			std::string_view pathname,
+			int32_t flags,
+			int32_t result,
+			int32_t error) override final {
+			_monitor1->OnOpenAt2(dirfd, pathname, flags, result, error);
+			_monitor2->OnOpenAt2(dirfd, pathname, flags, result, error);
 		}
 
 		void OnRemove(std::string_view pathname, int32_t result) override final {

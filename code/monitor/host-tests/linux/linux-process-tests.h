@@ -204,6 +204,44 @@ namespace Monitor::Tests {
 		}
 
 		// [[Fact]]
+		void Open_MissingPath_IsReportedMissing() {
+			auto file = m_context.GetFile("open-missing.txt");
+
+			for (auto call : {"open", "openat", "openat2"}) {
+				auto result = m_context.Run({"syscall", call, file});
+
+				result.VerifyExitCode(1);
+				result.VerifyEvent(std::format("read: {} missing", file));
+			}
+		}
+
+		// An open that fails for another reason than a missing path says nothing
+		// about the path. A directory cannot be opened for writing.
+		// [[Fact]]
+		void Open_FailsOnExistingPath_IsNotReported() {
+			std::filesystem::create_directory(m_context.GetRoot() / "open-fails");
+			auto directory = m_context.GetFile("open-fails");
+
+			auto result = m_context.Run({"syscall", "openat-read-write", directory});
+
+			result.VerifyExitCode(1);
+			result.VerifyNoEventContaining(directory);
+		}
+
+		// A file without a name is opened by the path of its directory, which is
+		// not written
+		// [[Fact]]
+		void Open_UnnamedFile_IsNotReported() {
+			std::filesystem::create_directory(m_context.GetRoot() / "open-unnamed");
+			auto directory = m_context.GetFile("open-unnamed");
+
+			auto result = m_context.Run({"syscall", "openat-unnamed", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyNoEventContaining(directory);
+		}
+
+		// [[Fact]]
 		void SystemCall_LinkCalls_AreReported() {
 			m_context.WriteFile("syscall-link-source.txt");
 			auto source = m_context.GetFile("syscall-link-source.txt");
@@ -280,6 +318,15 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory", [&]() {
 			testClass->SystemCall_Directory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing", [&]() {
+			testClass->Open_MissingPath_IsReportedMissing();
+		});
+		state += RunMonitorTest(className, "Open_FailsOnExistingPath_IsNotReported", [&]() {
+			testClass->Open_FailsOnExistingPath_IsNotReported();
+		});
+		state += RunMonitorTest(className, "Open_UnnamedFile_IsNotReported", [&]() {
+			testClass->Open_UnnamedFile_IsNotReported();
 		});
 		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
 			testClass->SystemCall_LinkCalls_AreReported();
