@@ -33,7 +33,6 @@ A search for one name, such as `FindFirstFile` without a wildcard, asks about th
 * An operation that lists a directory which later operations of the same build add to is run again in the next build, once.
 * Listing a directory another operation fills is not ordered after that operation by this. The rule for a directory with a declared file under it only says the directory exists.
 * The write time of a directory does not change when the content of a file in it does. That is covered by the read of the file.
-* A listing that goes through a call the monitor does not report is missed without an error. On Linux `getdents` and `getdents64` are reported, which covers `readdir` of the C library. Calls made through `io_uring` are not seen at all. On Windows `NtQueryDirectoryFile` is not detoured, so a tool that calls it directly is seen only by its open. Each call that is reported has a monitor test.
 
 ## Revisit
 * A tool that depends on the entries of a directory without a call the monitor reports as a listing, shown with a trace.
