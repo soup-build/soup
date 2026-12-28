@@ -415,7 +415,7 @@ namespace Soup::Core {
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 
-				// A file that is gone changed its directory as one that was written did
+				// Deleted and transient files are both considered changes to a directory
 				auto removed = std::vector<FileId>();
 				auto transient = monitor->GetTransient();
 				for (auto &value : monitor->GetDeleted())
