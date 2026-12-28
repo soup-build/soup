@@ -284,17 +284,16 @@ namespace Monitor::Tests {
 			result.VerifyNoEventContaining("write: ");
 		}
 
-		// A link that leads back to itself cannot be opened or looked at, which says
-		// nothing about the path
+		// A link that leads nowhere is missing, as it is when it is asked about
 		// [[Fact]]
-		void Open_FailsOnLinkLoop_IsNotReported() {
+		void Open_FailsOnLinkLoop_IsReportedMissing() {
 			auto link = m_context.GetFile("open-link-loop");
 			std::filesystem::create_symlink(link, link);
 
 			auto result = m_context.Run({"syscall", "openat", link});
 
 			result.VerifyExitCode(1);
-			result.VerifyNoEventContaining(link);
+			result.VerifyEvent(std::format("read: {} missing", link));
 		}
 
 		// A file without a name is opened by the path of its directory. The directory
@@ -422,8 +421,8 @@ namespace Monitor::Tests {
 			RunMonitorTest(className, "Open_FailsToCreateExistingFile_IsReportedAsExisting", [&]() {
 				testClass->Open_FailsToCreateExistingFile_IsReportedAsExisting();
 			});
-		state += RunMonitorTest(className, "Open_FailsOnLinkLoop_IsNotReported", [&]() {
-			testClass->Open_FailsOnLinkLoop_IsNotReported();
+		state += RunMonitorTest(className, "Open_FailsOnLinkLoop_IsReportedMissing", [&]() {
+			testClass->Open_FailsOnLinkLoop_IsReportedMissing();
 		});
 		state += RunMonitorTest(className, "Open_UnnamedFile_DirectoryIsNotWritten", [&]() {
 			testClass->Open_UnnamedFile_DirectoryIsNotWritten();

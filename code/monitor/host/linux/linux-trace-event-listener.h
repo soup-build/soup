@@ -520,11 +520,9 @@ namespace Monitor::Linux {
 				auto traceePath = GetTraceePath(pid, path);
 				auto followSymlinks = (flags & O_NOFOLLOW) == 0;
 				struct stat found;
-				auto isFound = followSymlinks ? stat(traceePath.c_str(), &found) == 0
-											  : lstat(traceePath.c_str(), &found) == 0;
-				if (isFound) {
+				if (lstat(traceePath.c_str(), &found) == 0) {
 					if (S_ISLNK(found.st_mode))
-						target = FindLinkTarget(pid, path);
+						target = followSymlinks ? FindLinkTarget(pid, path) : PathQueryTarget::File;
 					else if (S_ISDIR(found.st_mode))
 						target = PathQueryTarget::Directory;
 					else
