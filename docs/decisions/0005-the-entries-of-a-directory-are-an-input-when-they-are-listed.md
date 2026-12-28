@@ -1,6 +1,6 @@
 # 5. The entries of a directory are an input when they are listed
 
-Status: Decided, not yet implemented
+Status: In effect
 
 ## Context
 An operation can learn three things about a directory.
