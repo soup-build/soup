@@ -92,18 +92,11 @@ namespace Soup::Core {
 				auto evaluateState = BuildEvaluateGraphState(
 					operationGraph,
 					operationResults,
+					_fileSystemState,
 					temporaryDirectory,
 					globalAllowedReadAccess,
 					globalAllowedWriteAccess,
 					processStdOut);
-
-				for (const auto &[operationId, operationInfo] : operationGraph.GetOperations()) {
-					for (auto fileId : operationInfo.DeclaredOutput) {
-						auto directory = _fileSystemState.GetFilePath(fileId).GetParent();
-						evaluateState.AddDeclaredDirectoryEntry(
-							directory.ToString(), fileId, operationId);
-					}
-				}
 
 				// Initialize the ready set from the root operations
 				evaluateState.AddReadyOperations(rootOperations);

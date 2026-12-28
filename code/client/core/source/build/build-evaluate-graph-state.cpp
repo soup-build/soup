@@ -64,8 +64,10 @@ namespace Soup::Core {
 		std::unordered_map<FileId, OperationId> OutputFileLookup;
 
 		// The declared outputs by directory, what an operation that lists the directory
-		// depends on. Not changed once the operations start.
-		std::unordered_map<std::string, std::vector<std::pair<FileId, OperationId>>>
+		// depends on. Loaded when first asked for, a build that is up to date never asks.
+		FileSystemState &_fileSystemState;
+		mutable std::once_flag _isDeclaredDirectoryEntryLookupLoaded;
+		mutable std::unordered_map<std::string, std::vector<std::pair<FileId, OperationId>>>
 			DeclaredDirectoryEntryLookup;
 
 	public:
@@ -80,6 +82,7 @@ namespace Soup::Core {
 		BuildEvaluateGraphState(
 			OperationGraph &graph,
 			OperationResults &results,
+			FileSystemState &fileSystemState,
 			const Path &temporaryDirectory,
 			const std::vector<Path> &globalAllowedReadAccess,
 			const std::vector<Path> &globalAllowedWriteAccess,
@@ -98,7 +101,8 @@ namespace Soup::Core {
 			  ReadyOperations(),
 			  _didAnyEvaluate(false),
 			  InputFileLookup(),
-			  OutputFileLookup() {
+			  OutputFileLookup(),
+			  _fileSystemState(fileSystemState) {
 			LoadOperationLookup();
 		}
 
@@ -244,14 +248,19 @@ namespace Soup::Core {
 			}
 		}
 
-		void AddDeclaredDirectoryEntry(
-			const std::string &directory, FileId fileId, OperationId operationId) {
-			DeclaredDirectoryEntryLookup[directory].emplace_back(fileId, operationId);
-		}
-
 		bool TryGetDeclaredDirectoryEntries(
 			const std::string &directory,
 			const std::vector<std::pair<FileId, OperationId>> *&result) const {
+			std::call_once(_isDeclaredDirectoryEntryLookupLoaded, [this]() {
+				for (const auto &[operationId, operationInfo] : Graph.GetOperations()) {
+					for (auto fileId : operationInfo.DeclaredOutput) {
+						auto parent = _fileSystemState.GetFilePath(fileId).GetParent();
+						DeclaredDirectoryEntryLookup[parent.ToString()].emplace_back(
+							fileId, operationId);
+					}
+				}
+			});
+
 			auto findResult = DeclaredDirectoryEntryLookup.find(directory);
 			auto isFound = findResult != DeclaredDirectoryEntryLookup.end();
 			if (isFound)
