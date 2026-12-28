@@ -17,7 +17,7 @@ import :FormatUtils;
 using namespace Opal;
 
 namespace Soup::Core {
-	class SystemAccessTracker : public Monitor::ISystemAccessMonitor {
+	export class SystemAccessTracker : public Monitor::ISystemAccessMonitor {
 	private:
 		int _activeProcessCount;
 		std::set<std::string> _input;
