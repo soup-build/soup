@@ -153,6 +153,20 @@ export namespace Soup::Core {
 		}
 
 		/// <summary>
+		/// Invalidate the write time of the directories the files are in, which changes
+		/// when a file is added or removed
+		/// </summary>
+		void InvalidateParentDirectoryWriteTimes(const std::vector<FileId> &files) {
+			auto lock = std::unique_lock<std::shared_mutex>(_mutex);
+			for (auto file : files) {
+				// A directory nothing has asked about has no write time to forget
+				FileId directory;
+				if (TryFindFileIdUnsafe(GetFilePathUnsafe(file).GetParent(), directory))
+					InvalidateFileWriteTime(directory);
+			}
+		}
+
+		/// <summary>
 		/// Find the write time for a given file id
 		/// </summary>
 		std::optional<std::chrono::time_point<std::chrono::file_clock>> GetLastWriteTime(
