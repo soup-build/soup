@@ -63,6 +63,11 @@ namespace Soup::Core {
 		std::unordered_map<FileId, std::set<OperationId>> InputFileLookup;
 		std::unordered_map<FileId, OperationId> OutputFileLookup;
 
+		// The declared outputs by directory, what an operation that lists the directory
+		// depends on. Not changed once the operations start.
+		std::unordered_map<std::string, std::vector<std::pair<FileId, OperationId>>>
+			DeclaredDirectoryEntryLookup;
+
 	public:
 		// TODO: Verify operation graph is an immutable initial state
 		::Soup::Core::OperationGraph &Graph;
@@ -70,14 +75,6 @@ namespace Soup::Core {
 		const std::vector<Path> &GlobalAllowedReadAccess;
 		const std::vector<Path> &GlobalAllowedWriteAccess;
 		std::optional<std::function<ValueTable(std::string_view)>> ProcessStdOut;
-
-		// By directory, the entries an operation changes and the operations that list
-		// it. Holds the declared outputs and what the operations that are done in this
-		// build were seen to do. Filled with the declared outputs before the threads start,
-		// and after that only used from a verify callback, which holds the lock.
-		std::unordered_map<std::string, std::set<std::pair<FileId, OperationId>>>
-			DirectoryEntryLookup;
-		std::unordered_map<std::string, std::set<OperationId>> DirectoryListerLookup;
 
 	public:
 		BuildEvaluateGraphState(
@@ -160,38 +157,13 @@ namespace Soup::Core {
 			_conditionalVariable.notify_all();
 		}
 
-		/// <summary>
-		/// Store the result of an operation that was built. The verify callback runs
-		/// first and under the same lock, so that of two operations that finish together
-		/// the second one sees the first.
-		/// </summary>
-		void UpdateOperationResult(
-			OperationId operationId,
-			OperationResult &&operationResult,
-			const std::function<void(const OperationResult &)> &verify) {
+		void UpdateOperationResult(OperationId operationId, OperationResult &&operationResult) {
 			std::unique_lock lock(_mutex);
-
-			verify(operationResult);
 
 			// This is only called when an operation was built
 			_didAnyEvaluate |= true;
 
 			Results.AddOrUpdateOperationResult(operationId, std::move(operationResult));
-		}
-
-		/// <summary>
-		/// Run the verify callback on the result an up to date operation keeps, under
-		/// the same lock as for one that was built
-		/// </summary>
-		void VerifyOperationResult(
-			OperationId operationId, const std::function<void(const OperationResult &)> &verify) {
-			std::unique_lock lock(_mutex);
-
-			OperationResult *operationResult;
-			if (!Results.TryFindResult(operationId, operationResult))
-				throw std::runtime_error("An up to date operation has no result");
-
-			verify(*operationResult);
 		}
 
 		/// <summary>
@@ -270,6 +242,22 @@ namespace Soup::Core {
 			} else {
 				return false;
 			}
+		}
+
+		void AddDeclaredDirectoryEntry(
+			const std::string &directory, FileId fileId, OperationId operationId) {
+			DeclaredDirectoryEntryLookup[directory].emplace_back(fileId, operationId);
+		}
+
+		bool TryGetDeclaredDirectoryEntries(
+			const std::string &directory,
+			const std::vector<std::pair<FileId, OperationId>> *&result) const {
+			auto findResult = DeclaredDirectoryEntryLookup.find(directory);
+			auto isFound = findResult != DeclaredDirectoryEntryLookup.end();
+			if (isFound)
+				result = &findResult->second;
+
+			return isFound;
 		}
 
 	private:

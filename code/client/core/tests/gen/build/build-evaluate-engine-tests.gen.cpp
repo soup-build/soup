@@ -121,13 +121,6 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"Execute_TwoOperations_UndeclaredOutputInListedDirectoryOfUnorderedOperation_Fails",
-		[&testClass]() {
-			testClass
-				->Execute_TwoOperations_UndeclaredOutputInListedDirectoryOfUnorderedOperation_Fails();
-		});
-	state += Soup::Test::RunTest(
-		className,
 		"Execute_TwoOperations_ListedDirectoryWithOutputFurtherDown_Succeeds",
 		[&testClass]() {
 			testClass->Execute_TwoOperations_ListedDirectoryWithOutputFurtherDown_Succeeds();
@@ -135,19 +128,6 @@ export TestState RunBuildEvaluateEngineTests() {
 	state += Soup::Test::RunTest(
 		className, "Execute_OneOperation_ListedDirectoryWithOwnOutput_Succeeds", [&testClass]() {
 			testClass->Execute_OneOperation_ListedDirectoryWithOwnOutput_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Execute_TwoOperations_UndeclaredOutputThenListedByUnorderedOperation_Fails",
-		[&testClass]() {
-			testClass->Execute_TwoOperations_UndeclaredOutputThenListedByUnorderedOperation_Fails();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Execute_TwoOperations_EntryRemovedFromListedDirectoryByUnorderedOperation_Fails",
-		[&testClass]() {
-			testClass
-				->Execute_TwoOperations_EntryRemovedFromListedDirectoryByUnorderedOperation_Fails();
 		});
 	state += Soup::Test::RunTest(
 		className,
@@ -170,25 +150,6 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"Evaluate_TwoOperations_UndeclaredOutputInDirectoryListedByUpToDateOperation_Fails",
-		[&testClass]() {
-			testClass
-				->Evaluate_TwoOperations_UndeclaredOutputInDirectoryListedByUpToDateOperation_Fails();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Evaluate_TwoOperations_UndeclaredOutputInDirectoryNoLongerListed_Succeeds",
-		[&testClass]() {
-			testClass->Evaluate_TwoOperations_UndeclaredOutputInDirectoryNoLongerListed_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Execute_TwoOperations_EntryRemovedFromListedDirectoryByDependency_Succeeds",
-		[&testClass]() {
-			testClass->Execute_TwoOperations_EntryRemovedFromListedDirectoryByDependency_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
 		"Execute_TwoOperations_ListedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails",
 		[&testClass]() {
 			testClass
@@ -197,19 +158,6 @@ export TestState RunBuildEvaluateEngineTests() {
 	state += Soup::Test::RunTest(
 		className, "Execute_OneOperation_ListedDirectoryWithoutSeparator_Fails", [&testClass]() {
 			testClass->Execute_OneOperation_ListedDirectoryWithoutSeparator_Fails();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Evaluate_TwoOperations_ListedDirectoryWithOutputOfUpToDateOperation_Fails",
-		[&testClass]() {
-			testClass->Evaluate_TwoOperations_ListedDirectoryWithOutputOfUpToDateOperation_Fails();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Execute_TwoOperations_EntryDeletedFromListedDirectoryByUnorderedOperation_Fails",
-		[&testClass]() {
-			testClass
-				->Execute_TwoOperations_EntryDeletedFromListedDirectoryByUnorderedOperation_Fails();
 		});
 	state += Soup::Test::RunTest(
 		className, "Execute_OneOperation_DeletedFileNotWritten_Warns", [&testClass]() {

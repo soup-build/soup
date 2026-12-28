@@ -97,10 +97,12 @@ namespace Soup::Core {
 					globalAllowedWriteAccess,
 					processStdOut);
 
-				// What every operation says it writes is known before any of them runs
 				for (const auto &[operationId, operationInfo] : operationGraph.GetOperations()) {
-					for (auto fileId : operationInfo.DeclaredOutput)
-						AddDirectoryEntry(evaluateState, fileId, operationId);
+					for (auto fileId : operationInfo.DeclaredOutput) {
+						auto directory = _fileSystemState.GetFilePath(fileId).GetParent();
+						evaluateState.AddDeclaredDirectoryEntry(
+							directory.ToString(), fileId, operationId);
+					}
 				}
 
 				// Initialize the ready set from the root operations
@@ -201,13 +203,6 @@ namespace Soup::Core {
 						buildRequired = true;
 					} else {
 						Log::Info("Up to date");
-
-						// What it listed and wrote last time still holds for this build
-						evaluateState.VerifyOperationResult(
-							operationInfo.Id, [&](const OperationResult &previousResult) {
-								VerifyListedDirectoryOrder(
-									evaluateState, operationInfo, previousResult, {});
-							});
 					}
 				}
 			} else {
@@ -228,7 +223,7 @@ namespace Soup::Core {
 				Log::Diag(messageBuilder.str());
 
 				auto operationResult = OperationResult();
-				auto removed = std::vector<FileId>();
+				auto deleted = std::vector<std::string>();
 
 				// An earlier successful result must not survive a run that fails
 				evaluateState.RemoveOperationResult(operationInfo.Id);
@@ -244,19 +239,13 @@ namespace Soup::Core {
 						evaluateState.ProcessStdOut,
 						operationInfo,
 						operationResult,
-						removed);
+						deleted);
 				}
 
 				// Ensure there are no new dependencies
-				VerifyObservedState(evaluateState, operationInfo, operationResult);
+				VerifyObservedState(evaluateState, operationInfo, operationResult, deleted);
 
-				evaluateState.UpdateOperationResult(
-					operationInfo.Id,
-					std::move(operationResult),
-					[&](const OperationResult &newResult) {
-						VerifyListedDirectoryOrder(
-							evaluateState, operationInfo, newResult, removed);
-					});
+				evaluateState.UpdateOperationResult(operationInfo.Id, std::move(operationResult));
 			} else {
 				Log::Info(operationInfo.Title);
 			}
@@ -316,7 +305,7 @@ namespace Soup::Core {
 			std::optional<std::function<ValueTable(std::string_view)>> processStdOut,
 			const OperationInfo &operationInfo,
 			OperationResult &operationResult,
-			std::vector<FileId> &removed) {
+			std::vector<std::string> &deleted) {
 			auto monitor = std::make_shared<SystemAccessTracker>();
 
 			// Add the temp folder to the environment
@@ -430,23 +419,20 @@ namespace Soup::Core {
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 
-				// Deleting what was there before the operation ran is only expected of
-				// an operation that cleans up what an earlier run of it left behind
-				auto deleted = monitor->GetDeleted();
+				// A file that is gone changed its directory as one that was written did
+				auto removed = std::vector<FileId>();
+				auto transient = monitor->GetTransient();
+				for (auto &value : monitor->GetDeleted())
+					deleted.push_back(value);
+
 				for (auto &value : deleted) {
-					Log::Warning(
-						"File \"{}\" deleted by operation \"{}\" was not written by it",
-						value,
-						operationInfo.Title);
+					removed.push_back(_fileSystemState.ToFileId(
+						Path::Parse(value), operationInfo.Command.WorkingDirectory));
 				}
 
-				// Either way an entry of the directory is gone
-				auto transient = monitor->GetTransient();
-				for (auto *values : {&deleted, &transient}) {
-					for (auto &value : *values) {
-						removed.push_back(_fileSystemState.ToFileId(
-							Path::Parse(value), operationInfo.Command.WorkingDirectory));
-					}
+				for (auto &value : transient) {
+					removed.push_back(_fileSystemState.ToFileId(
+						Path::Parse(value), operationInfo.Command.WorkingDirectory));
 				}
 
 				// Mark this operation as successful to enable future
@@ -512,28 +498,27 @@ namespace Soup::Core {
 			return isFound;
 		}
 
-		void AddDirectoryEntry(
-			BuildEvaluateGraphState &evaluateState, FileId fileId, OperationId operationId) {
-			auto directory = _fileSystemState.GetFilePath(fileId).GetParent();
-			evaluateState.DirectoryEntryLookup[directory.ToString()].emplace(fileId, operationId);
-		}
-
-		/// <summary>
-		/// An operation that lists a directory depends on every entry another operation
-		/// adds to it or removes from it, so it has to run after that operation. When
-		/// it does not, what it lists depends on the order the two happen to run in,
-		/// and the change that comes afterwards runs it again in the next build.
-		/// Called for every operation that is done, built or up to date.
-		/// </summary>
-		void VerifyListedDirectoryOrder(
-			BuildEvaluateGraphState &evaluateState,
+		void VerifyObservedState(
+			const BuildEvaluateGraphState &evaluateState,
 			const OperationInfo &operationInfo,
-			const OperationResult &operationResult,
-			const std::vector<FileId> &removed) {
-			// One walk of the graph for each other operation, however many entries it has
-			auto isOrderedAfter = std::map<std::pair<OperationId, OperationId>, bool>();
+			OperationResult &operationResult,
+			const std::vector<std::string> &deleted) {
+			// TODO: Should generate NEW input/output lookup to check for
+			// entirely observed dependencies
 
-			// What other operations change in the directories this operation listed
+			// Deleting what was there before the operation ran is only expected of
+			// an operation that cleans up what an earlier run of it left behind
+			for (auto &value : deleted) {
+				Log::Warning(
+					"File \"{}\" deleted by operation \"{}\" was not written by it",
+					value,
+					operationInfo.Title);
+			}
+
+			// An operation that lists a directory depends on every entry another
+			// operation adds to it, so it has to run after that operation. When it does
+			// not, what it lists depends on the order the two happen to run in, and
+			// the entry that comes afterwards runs it again in the next build.
 			for (auto directoryId : operationResult.ObservedListedDirectory) {
 				auto directory = _fileSystemState.GetFilePath(directoryId);
 				if (directory.HasFileName()) {
@@ -544,87 +529,49 @@ namespace Soup::Core {
 							directory.ToString()));
 				}
 
-				auto findEntries = evaluateState.DirectoryEntryLookup.find(directory.ToString());
-				if (findEntries != evaluateState.DirectoryEntryLookup.end()) {
-					for (const auto &[fileId, writerId] : findEntries->second) {
-						VerifyListedEntryOrder(
-							evaluateState.Graph,
-							isOrderedAfter,
-							directory,
-							operationInfo.Id,
-							fileId,
-							writerId);
+				const std::vector<std::pair<FileId, OperationId>> *entries;
+				if (evaluateState.TryGetDeclaredDirectoryEntries(directory.ToString(), entries)) {
+					// One walk of the graph for each other operation, however many
+					// entries it has
+					auto isOrderedAfter = std::map<OperationId, bool>();
+					for (const auto &[fileId, writerId] : *entries) {
+						auto [order, isNew] =
+							isOrderedAfter.try_emplace(writerId, writerId == operationInfo.Id);
+						if (isNew && !order->second) {
+							order->second =
+								IsOrderedAfter(evaluateState.Graph, writerId, operationInfo.Id);
+						}
+
+						if (!order->second) {
+							const auto &writer =
+								evaluateState.Graph.GetOperationInfo(writerId).Title;
+
+							// Telling an operation to run after one that depends on it is
+							// no help
+							auto advice =
+								IsOrderedAfter(evaluateState.Graph, operationInfo.Id, writerId)
+									? std::format(
+										  "\"{}\" runs after \"{}\" and must not change a "
+										  "directory it listed",
+										  writer,
+										  operationInfo.Title)
+									: std::format(
+										  "\"{}\" must run after \"{}\"",
+										  operationInfo.Title,
+										  writer);
+							auto message = std::format(
+								"Directory \"{}\" listed by operation \"{}\" has entry \"{}\" "
+								"changed by operation \"{}\", {}",
+								directory.ToString(),
+								operationInfo.Title,
+								_fileSystemState.GetFilePath(fileId).ToString(),
+								writer,
+								advice);
+							throw std::runtime_error(message);
+						}
 					}
 				}
-
-				evaluateState.DirectoryListerLookup[directory.ToString()].insert(operationInfo.Id);
 			}
-
-			// What this operation changes in the directories other operations listed
-			auto changed = operationResult.ObservedOutput;
-			changed.insert(changed.end(), removed.begin(), removed.end());
-			for (auto fileId : changed) {
-				auto directory = _fileSystemState.GetFilePath(fileId).GetParent();
-				auto findListers = evaluateState.DirectoryListerLookup.find(directory.ToString());
-				if (findListers != evaluateState.DirectoryListerLookup.end()) {
-					for (auto listerId : findListers->second) {
-						VerifyListedEntryOrder(
-							evaluateState.Graph,
-							isOrderedAfter,
-							directory,
-							listerId,
-							fileId,
-							operationInfo.Id);
-					}
-				}
-
-				AddDirectoryEntry(evaluateState, fileId, operationInfo.Id);
-			}
-		}
-
-		void VerifyListedEntryOrder(
-			const OperationGraph &graph,
-			std::map<std::pair<OperationId, OperationId>, bool> &isOrderedAfter,
-			const Path &directory,
-			OperationId listerId,
-			FileId fileId,
-			OperationId writerId) {
-			if (listerId != writerId) {
-				auto [order, isNew] = isOrderedAfter.try_emplace({writerId, listerId}, false);
-				if (isNew)
-					order->second = IsOrderedAfter(graph, writerId, listerId);
-
-				if (!order->second) {
-					const auto &lister = graph.GetOperationInfo(listerId).Title;
-					const auto &writer = graph.GetOperationInfo(writerId).Title;
-
-					// Telling an operation to run after one that depends on it is no help
-					auto advice = IsOrderedAfter(graph, listerId, writerId)
-									  ? std::format(
-											"\"{}\" runs after \"{}\" and must not change a "
-											"directory it listed",
-											writer,
-											lister)
-									  : std::format("\"{}\" must run after \"{}\"", lister, writer);
-					auto message = std::format(
-						"Directory \"{}\" listed by operation \"{}\" has entry \"{}\" changed by "
-						"operation \"{}\", {}",
-						directory.ToString(),
-						lister,
-						_fileSystemState.GetFilePath(fileId).ToString(),
-						writer,
-						advice);
-					throw std::runtime_error(message);
-				}
-			}
-		}
-
-		void VerifyObservedState(
-			const BuildEvaluateGraphState &evaluateState,
-			const OperationInfo &operationInfo,
-			OperationResult &operationResult) {
-			// TODO: Should generate NEW input/output lookup to check for
-			// entirely observed dependencies
 
 			// Verify new inputs
 			for (auto fileId : operationResult.ObservedInput) {
