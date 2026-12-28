@@ -451,6 +451,7 @@ namespace Soup::Core {
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
 				_fileSystemState.InvalidateParentDirectoryWriteTimes(
 					operationResult.ObservedOutput);
+				_fileSystemState.InvalidateParentDirectoryWriteTimes(removed);
 			} else {
 				// Abandon the remaining operations, the previous result was
 				// removed before the run
