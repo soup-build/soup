@@ -24,6 +24,7 @@ namespace Soup::Core {
 		std::set<std::string> _inputMissing;
 		// Directories whose entries are an input
 		std::set<std::string> _listedDirectory;
+		std::set<std::string> _removed;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
@@ -56,6 +57,13 @@ namespace Soup::Core {
 
 		std::set<std::string> GetOutput() {
 			return _output;
+		}
+
+		/// <summary>
+		/// What was deleted. It is no input or output, but its directory was changed.
+		/// </summary>
+		std::set<std::string> GetRemoved() {
+			return _removed;
 		}
 
 		virtual void OnCreateProcess(
@@ -159,6 +167,7 @@ namespace Soup::Core {
 			_input.erase(value);
 			_listedDirectory.erase(value);
 			_output.erase(value);
+			_removed.insert(value);
 		}
 	};
 }

@@ -267,6 +267,27 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
+		// What was deleted is kept apart, its directory was changed by the operation
+		// [[Fact]]
+		void TouchFileDelete_IsReportedAsRemoved() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
+			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+			uut.TouchFileDelete(Path("C:/Root/Blocked.txt"), true);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/File.tmp"}),
+				uut.GetRemoved(),
+				"Verify removed matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+		}
+
 		// A file that was written and deleted is temporary and not an output
 		// [[Fact]]
 		void TouchFileDelete_Output_IsRemoved() {

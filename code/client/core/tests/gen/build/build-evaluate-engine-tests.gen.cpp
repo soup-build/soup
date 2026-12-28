@@ -138,6 +138,51 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
+		"Execute_TwoOperations_UndeclaredOutputThenListedByUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_UndeclaredOutputThenListedByUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_EntryRemovedFromListedDirectoryByUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_EntryRemovedFromListedDirectoryByUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependent_Fails",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependent_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_ThreeOperations_ListedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds",
+		[&testClass]() {
+			testClass
+				->Execute_ThreeOperations_ListedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_ListedDirectoryWithOutputNextToIt_Succeeds",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_ListedDirectoryWithOutputNextToIt_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_TwoOperations_UndeclaredOutputInDirectoryListedByUpToDateOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Evaluate_TwoOperations_UndeclaredOutputInDirectoryListedByUpToDateOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_TwoOperations_UndeclaredOutputInDirectoryNoLongerListed_Succeeds",
+		[&testClass]() {
+			testClass->Evaluate_TwoOperations_UndeclaredOutputInDirectoryNoLongerListed_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
 		"Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate",
 		[&testClass]() {
 			testClass->Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate();

@@ -17,6 +17,7 @@ module;
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 export module Soup.Core:BuildEvaluateGraphState;
@@ -69,6 +70,13 @@ namespace Soup::Core {
 		const std::vector<Path> &GlobalAllowedReadAccess;
 		const std::vector<Path> &GlobalAllowedWriteAccess;
 		std::optional<std::function<ValueTable(std::string_view)>> ProcessStdOut;
+
+		// By directory, the entries an operation changes and the operations that list
+		// it. Holds the declared outputs and what the operations that are done in this
+		// build were seen to do. Only used from a verify callback, which holds the lock.
+		std::unordered_map<std::string, std::set<std::pair<FileId, OperationId>>>
+			DirectoryEntryLookup;
+		std::unordered_map<std::string, std::set<OperationId>> DirectoryListerLookup;
 
 	public:
 		BuildEvaluateGraphState(
@@ -152,22 +160,35 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Store the result of an operation that was built. The verify callback is given
-		/// the results of the other operations and runs under the same lock, so that of
-		/// two operations that finish together the second one sees the first.
+		/// Store the result of an operation that was built. The verify callback runs
+		/// first and under the same lock, so that of two operations that finish together
+		/// the second one sees the first.
 		/// </summary>
 		void UpdateOperationResult(
 			OperationId operationId,
 			OperationResult &&operationResult,
-			const std::function<void(const ::Soup::Core::OperationResults &)> &verify) {
+			const std::function<void(const OperationResult &)> &verify) {
 			std::unique_lock lock(_mutex);
 
-			verify(Results);
+			verify(operationResult);
 
 			// This is only called when an operation was built
 			_didAnyEvaluate |= true;
 
 			Results.AddOrUpdateOperationResult(operationId, std::move(operationResult));
+		}
+
+		/// <summary>
+		/// Run the verify callback on the result an up to date operation keeps, under
+		/// the same lock as for one that was built
+		/// </summary>
+		void VerifyOperationResult(
+			OperationId operationId, const std::function<void(const OperationResult &)> &verify) {
+			std::unique_lock lock(_mutex);
+
+			OperationResult *operationResult;
+			if (Results.TryFindResult(operationId, operationResult))
+				verify(*operationResult);
 		}
 
 		/// <summary>
@@ -236,10 +257,6 @@ namespace Soup::Core {
 			} else {
 				return false;
 			}
-		}
-
-		const std::unordered_map<FileId, OperationId> &GetOutputFiles() const {
-			return OutputFileLookup;
 		}
 
 		bool TryGetOutputFileOperation(FileId fileId, OperationId &result) const {

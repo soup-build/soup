@@ -42,6 +42,9 @@ export TestState RunSystemAccessTrackerTests() {
 		className, "TouchFileWrite_ReadThenWritten_IsInputAndOutput", [&testClass]() {
 			testClass->TouchFileWrite_ReadThenWritten_IsInputAndOutput();
 		});
+	state += Soup::Test::RunTest(className, "TouchFileDelete_IsReportedAsRemoved", [&testClass]() {
+		testClass->TouchFileDelete_IsReportedAsRemoved();
+	});
 	state += Soup::Test::RunTest(className, "TouchFileDelete_Output_IsRemoved", [&testClass]() {
 		testClass->TouchFileDelete_Output_IsRemoved();
 	});
