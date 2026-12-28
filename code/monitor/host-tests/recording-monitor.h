@@ -22,8 +22,8 @@ namespace Monitor::Tests {
 			Add(std::format("read: {} {}", filePath.ToString(), exists ? "exists" : "missing"));
 		}
 
-		void TouchDirectoryOpen(Path directoryPath, bool) override final {
-			Add(std::format("open: {}", directoryPath.ToString()));
+		void TouchDirectoryList(Path directoryPath, bool) override final {
+			Add(std::format("list: {}", directoryPath.ToString()));
 		}
 
 		void TouchFileWrite(Path filePath, bool) override final {

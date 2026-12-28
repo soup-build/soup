@@ -23,7 +23,7 @@ namespace Soup::Core {
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
 		// Directories whose entries are an input
-		std::set<std::string> _openedDirectory;
+		std::set<std::string> _listedDirectory;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
@@ -50,8 +50,8 @@ namespace Soup::Core {
 			return _input;
 		}
 
-		std::set<std::string> GetOpenedDirectory() {
-			return _openedDirectory;
+		std::set<std::string> GetListedDirectory() {
+			return _listedDirectory;
 		}
 
 		std::set<std::string> GetOutput() {
@@ -84,14 +84,14 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchDirectoryOpen(Path directoryPath, bool wasBlocked) override final {
+		virtual void TouchDirectoryList(Path directoryPath, bool wasBlocked) override final {
 			if (wasBlocked) {
-				Log::Warning("DirectoryOpenBlocked: {}", directoryPath.ToString());
+				Log::Warning("DirectoryListBlocked: {}", directoryPath.ToString());
 			} else {
 				auto value = directoryPath.ToString();
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchDirectoryOpen {}", value);
+				Log::Diag("TouchDirectoryList {}", value);
 #endif
 
 				// A directory the operation made is its output, what is put in it later
@@ -100,7 +100,7 @@ namespace Soup::Core {
 					_input.insert(value);
 				}
 
-				_openedDirectory.insert(std::move(value));
+				_listedDirectory.insert(std::move(value));
 			}
 		}
 
@@ -157,7 +157,7 @@ namespace Soup::Core {
 		/// </summary>
 		void Remove(const std::string &value) {
 			_input.erase(value);
-			_openedDirectory.erase(value);
+			_listedDirectory.erase(value);
 			_output.erase(value);
 		}
 	};
