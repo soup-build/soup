@@ -1,4 +1,4 @@
-# 5. The entries of a directory are an input when they are listed
+# 5. Only listing a directory depends on its entries
 
 Status: In effect
 
