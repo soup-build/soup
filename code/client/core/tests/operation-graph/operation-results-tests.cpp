@@ -49,6 +49,7 @@ namespace Soup::Core::UnitTests {
 							 std::chrono::time_point<std::chrono::system_clock>()),
 						 {},
 						 {},
+						 {},
 						 std::nullopt)},
 				});
 
@@ -59,6 +60,7 @@ namespace Soup::Core::UnitTests {
 						 false,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -89,6 +91,7 @@ namespace Soup::Core::UnitTests {
 							 std::chrono::time_point<std::chrono::system_clock>()),
 						 {},
 						 {},
+						 {},
 						 std::nullopt)},
 				});
 
@@ -102,6 +105,7 @@ namespace Soup::Core::UnitTests {
 					false,
 					std::chrono::clock_cast<std::chrono::file_clock>(
 						std::chrono::time_point<std::chrono::system_clock>()),
+					{},
 					{},
 					{},
 					std::nullopt),
@@ -121,6 +125,7 @@ namespace Soup::Core::UnitTests {
 						std::chrono::time_point<std::chrono::system_clock>()),
 					{},
 					{},
+					{},
 					std::nullopt));
 
 			Assert::AreEqual(
@@ -131,6 +136,7 @@ namespace Soup::Core::UnitTests {
 							false,
 							std::chrono::clock_cast<std::chrono::file_clock>(
 								std::chrono::time_point<std::chrono::system_clock>()),
+							{},
 							{},
 							{},
 							std::nullopt),

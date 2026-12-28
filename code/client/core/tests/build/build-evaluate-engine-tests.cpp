@@ -193,6 +193,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 4,
 						 },
+						 {},
 						 {
 							 5,
 						 },
@@ -321,6 +322,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {
 							 2,
@@ -461,6 +463,7 @@ namespace Soup::Core::UnitTests {
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
 						 {},
+						 {},
 						 {
 							 1,
 						 },
@@ -590,6 +593,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -616,6 +620,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -748,6 +753,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -774,6 +780,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -906,6 +913,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -932,6 +940,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -1064,6 +1073,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -1090,6 +1100,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -1218,6 +1229,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -1247,6 +1259,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -2129,6 +2142,7 @@ namespace Soup::Core::UnitTests {
 						 {
 							 1,
 						 },
+						 {},
 						 {
 							 2,
 						 },
@@ -2203,6 +2217,7 @@ namespace Soup::Core::UnitTests {
 						 true,
 						 std::chrono::clock_cast<std::chrono::file_clock>(
 							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
 						 {},
 						 {},
 						 std::nullopt)},
@@ -2284,8 +2299,8 @@ namespace Soup::Core::UnitTests {
 				});
 			auto operationResults = OperationResults(
 				{
-					{1, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
-					{2, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
+					{1, OperationResult(true, evaluateTime, {}, {}, {}, std::nullopt)},
+					{2, OperationResult(true, evaluateTime, {}, {}, {}, std::nullopt)},
 				});
 			auto temporaryDirectory = Path();
 			auto globalAllowedReadAccess = std::vector<Path>();
@@ -2325,7 +2340,7 @@ namespace Soup::Core::UnitTests {
 			Assert::IsFalse(
 				currentTime == evaluateTime, "Verify the previous evaluate time is not the current time.");
 			Assert::IsTrue(
-				OperationResult(true, currentTime, {}, {}, std::nullopt) ==
+				OperationResult(true, currentTime, {}, {}, {}, std::nullopt) ==
 					operationResults.GetResults().at(2),
 				"Verify the other operation has its new successful result.");
 		}
@@ -2415,7 +2430,7 @@ namespace Soup::Core::UnitTests {
 			// The first operation succeeded before and nothing changed since
 			auto operationResults = OperationResults(
 				{
-					{1, OperationResult(true, evaluateTime, {}, {}, std::nullopt)},
+					{1, OperationResult(true, evaluateTime, {}, {}, {}, std::nullopt)},
 				});
 			auto temporaryDirectory = Path();
 			auto globalAllowedReadAccess = std::vector<Path>();

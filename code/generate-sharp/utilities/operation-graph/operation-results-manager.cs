@@ -59,6 +59,7 @@ public static class OperationResultsManager
 			{
 				var operation = operationReference.Value;
 				UpdateFileIds(operation.ObservedInput, activeFileIdMap);
+				UpdateFileIds(operation.ObservedOpenedDirectory, activeFileIdMap);
 				UpdateFileIds(operation.ObservedOutput, activeFileIdMap);
 			}
 
