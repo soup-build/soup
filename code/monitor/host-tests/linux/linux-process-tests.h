@@ -203,16 +203,17 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
 		}
 
-		// [[Fact]]
-		void Open_MissingPath_IsReportedMissing() {
+		// [[Theory]]
+		// [[InlineData("open")]]
+		// [[InlineData("openat")]]
+		// [[InlineData("openat2")]]
+		void Open_MissingPath_IsReportedMissing(std::string call) {
 			auto file = m_context.GetFile("open-missing.txt");
 
-			for (auto call : {"open", "openat", "openat2"}) {
-				auto result = m_context.Run({"syscall", call, file});
+			auto result = m_context.Run({"syscall", call, file});
 
-				result.VerifyExitCode(1);
-				result.VerifyEvent(std::format("read: {} missing", file));
-			}
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} missing", file));
 		}
 
 		// A path under a file cannot exist
@@ -401,9 +402,16 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory", [&]() {
 			testClass->SystemCall_Directory_IsReportedAsDirectory();
 		});
-		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing", [&]() {
-			testClass->Open_MissingPath_IsReportedMissing();
+		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"open\")", [&]() {
+			testClass->Open_MissingPath_IsReportedMissing("open");
 		});
+		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"openat\")", [&]() {
+			testClass->Open_MissingPath_IsReportedMissing("openat");
+		});
+		state +=
+			RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"openat2\")", [&]() {
+				testClass->Open_MissingPath_IsReportedMissing("openat2");
+			});
 		state += RunMonitorTest(className, "Open_PathUnderFile_IsReportedMissing", [&]() {
 			testClass->Open_PathUnderFile_IsReportedMissing();
 		});
