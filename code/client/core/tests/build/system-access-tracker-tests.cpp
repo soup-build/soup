@@ -340,43 +340,6 @@ namespace Soup::Core::UnitTests {
 				"Verify output matches expected.");
 		}
 
-		// A monitor that cannot tell a file from a directory reports both forms
-		// [[Fact]]
-		void TouchFileDelete_BothForms_IsDeletedOnce() {
-			auto uut = SystemAccessTracker();
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.tmp/"), false);
-
-			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
-				uut.GetDeleted(),
-				"Verify deleted matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({}),
-				uut.GetTransient(),
-				"Verify transient matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
-		}
-
-		// The second form of a path that was written is not a second file that was there before
-		// [[Fact]]
-		void TouchFileDelete_WrittenBothForms_IsTransientOnce() {
-			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.tmp/"), false);
-
-			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
-				uut.GetTransient(),
-				"Verify transient matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
-		}
-
 		// A file that was written and deleted is temporary and not an output
 		// [[Fact]]
 		void TouchFileDelete_Output_IsRemoved() {

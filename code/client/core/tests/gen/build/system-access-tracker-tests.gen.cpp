@@ -54,14 +54,6 @@ export TestState RunSystemAccessTrackerTests() {
 	state += Soup::Test::RunTest(className, "TouchFileDelete_ThenWritten_IsOutput", [&testClass]() {
 		testClass->TouchFileDelete_ThenWritten_IsOutput();
 	});
-	state +=
-		Soup::Test::RunTest(className, "TouchFileDelete_BothForms_IsDeletedOnce", [&testClass]() {
-			testClass->TouchFileDelete_BothForms_IsDeletedOnce();
-		});
-	state += Soup::Test::RunTest(
-		className, "TouchFileDelete_WrittenBothForms_IsTransientOnce", [&testClass]() {
-			testClass->TouchFileDelete_WrittenBothForms_IsTransientOnce();
-		});
 	state += Soup::Test::RunTest(className, "TouchFileDelete_Output_IsRemoved", [&testClass]() {
 		testClass->TouchFileDelete_Output_IsRemoved();
 	});

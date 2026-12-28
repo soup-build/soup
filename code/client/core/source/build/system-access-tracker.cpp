@@ -4,7 +4,6 @@
 
 module;
 
-#include <array>
 #include <set>
 #include <sstream>
 #include <string>
@@ -142,8 +141,7 @@ namespace Soup::Core {
 #endif
 
 				// Deleted to be written again, which makes it an output
-				for (auto &form : ToForms(value))
-					_deleted.erase(form);
+				_deleted.erase(value);
 
 				_output.insert(std::move(value));
 			}
@@ -183,30 +181,13 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// A path as a file and as a directory. A monitor that cannot tell which one
-		/// was deleted reports either form, or both.
-		/// </summary>
-		static std::array<std::string, 2> ToForms(const std::string &value) {
-			auto file = value;
-			if (file.size() > 1 && file.ends_with('/'))
-				file.pop_back();
-
-			auto directory = file + "/";
-			return {std::move(file), std::move(directory)};
-		}
-
-		/// <summary>
 		/// Forget a path that was deleted, and keep whether the operation wrote it
 		/// </summary>
 		void Remove(const std::string &value) {
-			auto wasOutput = false;
-			auto isKnown = false;
-			for (auto &form : ToForms(value)) {
-				_input.erase(form);
-				_listedDirectory.erase(form);
-				wasOutput |= _output.erase(form) > 0;
-				isKnown |= _deleted.contains(form) || _transient.contains(form);
-			}
+			_input.erase(value);
+			_listedDirectory.erase(value);
+			auto wasOutput = _output.erase(value) > 0;
+			auto isKnown = _deleted.contains(value) || _transient.contains(value);
 
 			if (!isKnown) {
 				if (wasOutput)
