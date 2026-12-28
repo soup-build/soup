@@ -10,7 +10,7 @@ The monitor decides the form of every path it reports, and nothing above it comp
 
 * A path that exists is reported with a trailing separator when it is a directory and without one when it is a file. What it is comes from the call that touched it or from a look at what the call left behind, not from how the program spelled it. When the monitor cannot tell, the operation fails.
 * A symbolic link is reported as what it leads to, also when it is the link that is created or moved, so that one operation making a link to a directory and another reading through it name the same path. A link that leads nowhere is a file.
-* That the entries of a directory matter is reported separately, when the program lists it. This is [record 5](./0005-the-entries-of-a-directory-are-an-input-when-they-are-listed.md).
+* That the entries of a directory matter is reported separately, when the program lists it. This is [record 5](./0005-only-listing-a-directory-depends-on-its-entries.md).
 * A path that does not exist is neither. It is reported as the program asked for it.
 * A delete removes what was recorded under the name in either form, since a link to a directory is recorded as a directory and removed as a file. The access tracker does this for every monitor.
 
