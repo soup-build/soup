@@ -27,8 +27,8 @@ export TestState RunOperationResultsManagerTests() {
 		testClass->TryLoadFromFile_PreviousVersion();
 	});
 	state += Soup::Test::RunTest(
-		className, "SaveState_ObservedOpenedDirectory_RoundTrip", [&testClass]() {
-			testClass->SaveState_ObservedOpenedDirectory_RoundTrip();
+		className, "SaveState_ObservedListedDirectory_RoundTrip", [&testClass]() {
+			testClass->SaveState_ObservedListedDirectory_RoundTrip();
 		});
 
 	return state;

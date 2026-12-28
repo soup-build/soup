@@ -310,7 +310,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void Deserialize_SingleOpenedDirectory() {
+		void Deserialize_SingleListedDirectory() {
 			auto fileSystemState = FileSystemState(
 				20,
 				{
@@ -368,7 +368,7 @@ namespace Soup::Core::UnitTests {
 
 		// [[Fact]]
 		void Deserialize_PreviousFileVersionThrows() {
-			// A valid file from before the opened directories were added
+			// A valid file from before the listed directories were added
 			auto fileSystemState = FileSystemState();
 			auto binaryFileContent = std::vector<uint8_t>({
 				'B',  'O',	'R',  '\0', 0x03, 0x00, 0x00, 0x00, 'F',  'I',	'S',  '\0', 0x00,

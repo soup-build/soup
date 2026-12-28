@@ -17,14 +17,14 @@ public class OperationResult : IEquatable<OperationResult>
 		bool wasSuccessfulRun,
 		DateTime evaluateTime,
 		IList<FileId> observedInput,
-		IList<FileId> observedOpenedDirectory,
+		IList<FileId> observedListedDirectory,
 		IList<FileId> observedOutput,
 		ValueTable? observedValues)
 	{
 		this.WasSuccessfulRun = wasSuccessfulRun;
 		this.EvaluateTime = evaluateTime;
 		this.ObservedInput = observedInput;
-		this.ObservedOpenedDirectory = observedOpenedDirectory;
+		this.ObservedListedDirectory = observedListedDirectory;
 		this.ObservedOutput = observedOutput;
 		this.ObservedValues = observedValues;
 	}
@@ -37,7 +37,7 @@ public class OperationResult : IEquatable<OperationResult>
 		var result = this.WasSuccessfulRun == other.WasSuccessfulRun &&
 			this.EvaluateTime == other.EvaluateTime &&
 			Enumerable.SequenceEqual(this.ObservedInput, other.ObservedInput) &&
-			Enumerable.SequenceEqual(this.ObservedOpenedDirectory, other.ObservedOpenedDirectory) &&
+			Enumerable.SequenceEqual(this.ObservedListedDirectory, other.ObservedListedDirectory) &&
 			Enumerable.SequenceEqual(this.ObservedOutput, other.ObservedOutput);
 
 		return result;
@@ -68,7 +68,7 @@ public class OperationResult : IEquatable<OperationResult>
 	public bool WasSuccessfulRun { get; init; }
 	public DateTime EvaluateTime { get; init; }
 	public IList<FileId> ObservedInput { get; init; }
-	public IList<FileId> ObservedOpenedDirectory { get; init; }
+	public IList<FileId> ObservedListedDirectory { get; init; }
 	public IList<FileId> ObservedOutput { get; init; }
 	public ValueTable? ObservedValues { get; init; }
 }

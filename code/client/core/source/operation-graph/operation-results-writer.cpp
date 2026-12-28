@@ -88,8 +88,8 @@ namespace Soup::Core {
 			// Write out the observed input files
 			WriteValues(stream, result.ObservedInput);
 
-			// Write out the opened directories
-			WriteValues(stream, result.ObservedOpenedDirectory);
+			// Write out the listed directories
+			WriteValues(stream, result.ObservedListedDirectory);
 
 			// Write out the observed output files
 			WriteValues(stream, result.ObservedOutput);

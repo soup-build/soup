@@ -55,15 +55,15 @@ public class OperationDetailsViewModel : ViewModelBase
 			this.Properties.Add(new PropertyValueViewModel("WasSuccessfulRun", operationResult.WasSuccessfulRun.ToString()));
 			this.Properties.Add(new PropertyValueViewModel("EvaluateTime", operationResult.EvaluateTime.ToString(CultureInfo.InvariantCulture)));
 			var observedInputFiles = fileSystemState.GetFilePaths(operationResult.ObservedInput);
-			var observedOpenedDirectoryFiles = fileSystemState.GetFilePaths(operationResult.ObservedOpenedDirectory);
+			var observedListedDirectoryFiles = fileSystemState.GetFilePaths(operationResult.ObservedListedDirectory);
 			var observedOutputFiles = fileSystemState.GetFilePaths(operationResult.ObservedOutput);
 			this.Properties.Add(new PropertyValueViewModel("ObservedInput", null)
 			{
 				Children = [.. observedInputFiles.Select(value => new PropertyValueViewModel(string.Empty, value.ToString()))],
 			});
-			this.Properties.Add(new PropertyValueViewModel("ObservedOpenedDirectory", null)
+			this.Properties.Add(new PropertyValueViewModel("ObservedListedDirectory", null)
 			{
-				Children = [.. observedOpenedDirectoryFiles.Select(value => new PropertyValueViewModel(string.Empty, value.ToString()))],
+				Children = [.. observedListedDirectoryFiles.Select(value => new PropertyValueViewModel(string.Empty, value.ToString()))],
 			});
 			this.Properties.Add(new PropertyValueViewModel("ObservedOutput", null)
 			{
