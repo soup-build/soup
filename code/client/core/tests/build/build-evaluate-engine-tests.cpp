@@ -2732,7 +2732,6 @@ namespace Soup::Core::UnitTests {
 					{1, inputTime},
 					{2, outputTime},
 					{3, executableInputTime},
-					{4, directoryTime},
 				}));
 
 			// Register the test process manager
@@ -2859,10 +2858,7 @@ namespace Soup::Core::UnitTests {
 			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 7min);
 
-			// An entry was added or removed after the operation ran, and after the write
-			// time of the directory was read at the start of this build
-			auto cachedDirectoryTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 6min);
+			// An entry was added or removed after the operation ran
 			auto directoryTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -2889,7 +2885,6 @@ namespace Soup::Core::UnitTests {
 					{1, inputTime},
 					{2, outputTime},
 					{3, executableInputTime},
-					{4, cachedDirectoryTime},
 				}));
 
 			// Register the test process manager

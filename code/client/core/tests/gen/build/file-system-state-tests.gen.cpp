@@ -29,6 +29,10 @@ export TestState RunFileSystemStateTests() {
 		testClass->GetLastWriteTime_Found();
 	});
 	state += Soup::Test::RunTest(
+		className, "InvalidateParentDirectoryWriteTimes_ReadsDirectoryAgain", [&testClass]() {
+			testClass->InvalidateParentDirectoryWriteTimes_ReadsDirectoryAgain();
+		});
+	state += Soup::Test::RunTest(
 		className, "TryFindFileId_Missing", [&testClass]() { testClass->TryFindFileId_Missing(); });
 	state += Soup::Test::RunTest(
 		className, "TryFindFileId_Found", [&testClass]() { testClass->TryFindFileId_Found(); });
