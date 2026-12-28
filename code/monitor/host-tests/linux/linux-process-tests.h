@@ -203,6 +203,127 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
 		}
 
+		// [[Theory]]
+		// [[InlineData("open")]]
+		// [[InlineData("openat")]]
+		// [[InlineData("openat2")]]
+		void Open_MissingPath_IsReportedMissing(std::string call) {
+			auto file = m_context.GetFile("open-missing.txt");
+
+			auto result = m_context.Run({"syscall", call, file});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} missing", file));
+		}
+
+		// A path under a file cannot exist
+		// [[Fact]]
+		void Open_PathUnderFile_IsReportedMissing() {
+			m_context.WriteFile("open-under-file.txt");
+			auto file = m_context.GetFile("open-under-file.txt") + "/child.txt";
+
+			auto result = m_context.Run({"syscall", "openat", file});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} missing", file));
+		}
+
+		// An open for writing that fails writes nothing and a missing file is not an
+		// input of it
+		// [[Fact]]
+		void Open_MissingPathForWrite_IsNotReported() {
+			auto file = m_context.GetFile("open-missing-write.txt");
+
+			auto result = m_context.Run({"syscall", "openat-write", file});
+
+			result.VerifyExitCode(1);
+			result.VerifyNoEventContaining(file);
+		}
+
+		// An open that fails on a path that is there tells the operation that it is
+		// there. A directory cannot be opened for writing.
+		// [[Fact]]
+		void Open_FailsOnDirectory_IsReportedAsExisting() {
+			std::filesystem::create_directory(m_context.GetRoot() / "open-fails-directory");
+			auto directory = m_context.GetFile("open-fails-directory");
+
+			auto result = m_context.Run({"syscall", "openat-read-write", directory});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoEventContaining("write: ");
+			result.Verify(
+				!result.HasEvent(std::format("read: {} missing", directory)),
+				"Verify the directory is not reported as missing");
+		}
+
+		// A file cannot be opened as a directory
+		// [[Fact]]
+		void Open_FailsOnFileAsDirectory_IsReportedAsExisting() {
+			m_context.WriteFile("open-fails-file.txt");
+			auto file = m_context.GetFile("open-fails-file.txt");
+
+			auto result = m_context.Run({"syscall", "openat-directory", file});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.Verify(
+				!result.HasEvent(std::format("read: {} missing", file)),
+				"Verify the file is not reported as missing");
+		}
+
+		// A file that is there cannot be created
+		// [[Fact]]
+		void Open_FailsToCreateExistingFile_IsReportedAsExisting() {
+			m_context.WriteFile("open-fails-create.txt");
+			auto file = m_context.GetFile("open-fails-create.txt");
+
+			auto result = m_context.Run({"syscall", "openat-create-exclusive", file});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyNoEventContaining("write: ");
+		}
+
+		// A link that leads nowhere is missing, as it is when it is asked about
+		// [[Fact]]
+		void Open_FailsOnLinkLoop_IsReportedMissing() {
+			auto link = m_context.GetFile("open-link-loop");
+			std::filesystem::create_symlink(link, link);
+
+			auto result = m_context.Run({"syscall", "openat", link});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} missing", link));
+		}
+
+		// A file without a name is opened by the path of its directory. The directory
+		// is there and is not written.
+		// [[Fact]]
+		void Open_UnnamedFile_DirectoryIsNotWritten() {
+			std::filesystem::create_directory(m_context.GetRoot() / "open-unnamed");
+			auto directory = m_context.GetFile("open-unnamed");
+
+			auto result = m_context.Run({"syscall", "openat-unnamed", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoEventContaining("write: ");
+		}
+
+		// The name a file without a name is given later is an output
+		// [[Fact]]
+		void Open_UnnamedFile_ThenLinked_IsAnOutput() {
+			std::filesystem::create_directory(m_context.GetRoot() / "open-unnamed-link");
+			auto directory = m_context.GetFile("open-unnamed-link");
+			auto file = directory + "/named.txt";
+
+			auto result = m_context.Run({"syscall", "openat-unnamed-link", directory, file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", file));
+		}
+
 		// [[Fact]]
 		void SystemCall_LinkCalls_AreReported() {
 			m_context.WriteFile("syscall-link-source.txt");
@@ -280,6 +401,42 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory", [&]() {
 			testClass->SystemCall_Directory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"open\")", [&]() {
+			testClass->Open_MissingPath_IsReportedMissing("open");
+		});
+		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"openat\")", [&]() {
+			testClass->Open_MissingPath_IsReportedMissing("openat");
+		});
+		state +=
+			RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"openat2\")", [&]() {
+				testClass->Open_MissingPath_IsReportedMissing("openat2");
+			});
+		state += RunMonitorTest(className, "Open_PathUnderFile_IsReportedMissing", [&]() {
+			testClass->Open_PathUnderFile_IsReportedMissing();
+		});
+		state += RunMonitorTest(className, "Open_MissingPathForWrite_IsNotReported", [&]() {
+			testClass->Open_MissingPathForWrite_IsNotReported();
+		});
+		state += RunMonitorTest(className, "Open_FailsOnDirectory_IsReportedAsExisting", [&]() {
+			testClass->Open_FailsOnDirectory_IsReportedAsExisting();
+		});
+		state +=
+			RunMonitorTest(className, "Open_FailsOnFileAsDirectory_IsReportedAsExisting", [&]() {
+				testClass->Open_FailsOnFileAsDirectory_IsReportedAsExisting();
+			});
+		state +=
+			RunMonitorTest(className, "Open_FailsToCreateExistingFile_IsReportedAsExisting", [&]() {
+				testClass->Open_FailsToCreateExistingFile_IsReportedAsExisting();
+			});
+		state += RunMonitorTest(className, "Open_FailsOnLinkLoop_IsReportedMissing", [&]() {
+			testClass->Open_FailsOnLinkLoop_IsReportedMissing();
+		});
+		state += RunMonitorTest(className, "Open_UnnamedFile_DirectoryIsNotWritten", [&]() {
+			testClass->Open_UnnamedFile_DirectoryIsNotWritten();
+		});
+		state += RunMonitorTest(className, "Open_UnnamedFile_ThenLinked_IsAnOutput", [&]() {
+			testClass->Open_UnnamedFile_ThenLinked_IsAnOutput();
 		});
 		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
 			testClass->SystemCall_LinkCalls_AreReported();
