@@ -61,10 +61,10 @@ namespace Monitor::Linux {
 				TouchLink(oldpath, newpath);
 		}
 
-		void OnSymlink(std::string_view linkpath, int32_t result) override final {
-			bool wasBlocked = false;
+		void OnSymlink(
+			std::string_view linkpath, int32_t result, PathQueryTarget target) override final {
 			if (result != -1)
-				TouchFileWrite(linkpath, wasBlocked);
+				TouchWrite(linkpath, target);
 		}
 
 		void OnMkdir(std::string_view path, uint32_t mode, int32_t result) override final {
@@ -140,10 +140,19 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
+			uint32_t flags,
 			int32_t result,
-			PathQueryTarget target) override final {
-			if (result != -1)
-				TouchRename(oldpath, newpath, target);
+			PathQueryTarget target,
+			PathQueryTarget exchangedTarget) override final {
+			if (result != -1) {
+				if (exchangedTarget != PathQueryTarget::None) {
+					// Both names are still there, each with what the other had
+					TouchWrite(oldpath, exchangedTarget);
+					TouchWrite(newpath, target);
+				} else {
+					TouchRename(oldpath, newpath, target);
+				}
+			}
 		}
 
 		void OnRmdir(std::string_view pathname, int32_t result) override final {
@@ -251,12 +260,17 @@ namespace Monitor::Linux {
 			bool wasBlocked = false;
 
 			if (result == -1) {
-				// Other failures (permissions, a file that is in the way) say nothing
-				// about existence
-				if ((isReadWrite || isReadOnly) && (error == ENOENT || error == ENOTDIR))
+				if (target != PathQueryTarget::None) {
+					// The open failed on something that is there, which the operation
+					// now knows about
+					TouchPathQuery(fileName, true, 0, target);
+				} else if ((isReadWrite || isReadOnly) && (error == ENOENT || error == ENOTDIR)) {
 					TouchFileRead(fileName, false, wasBlocked);
+				}
 			} else if (isUnnamed) {
-				// The path is the directory of a file that never gets a name
+				// The path is the directory the file is made in, the file has no name.
+				// A link that gives it one is reported as a write of that name.
+				TouchPathQuery(fileName, true, 0, PathQueryTarget::Directory);
 			} else if (target == PathQueryTarget::Directory) {
 				TouchDirectoryOpen(fileName, wasBlocked);
 			} else {
@@ -288,13 +302,23 @@ namespace Monitor::Linux {
 		void TouchRename(
 			std::string_view oldpath, std::string_view newpath, PathQueryTarget target) {
 			bool wasBlocked = false;
-			if (target == PathQueryTarget::Directory) {
+			if (target == PathQueryTarget::Directory)
 				TouchDirectoryDelete(oldpath, wasBlocked);
-				TouchDirectoryWrite(newpath, wasBlocked);
-			} else {
+			else
 				TouchFileDelete(oldpath, wasBlocked);
-				TouchFileWrite(newpath, wasBlocked);
-			}
+
+			TouchWrite(newpath, target);
+		}
+
+		/// <summary>
+		/// Record an output in the form of what it is
+		/// </summary>
+		void TouchWrite(std::string_view fileName, PathQueryTarget target) {
+			bool wasBlocked = false;
+			if (target == PathQueryTarget::Directory)
+				TouchDirectoryWrite(fileName, wasBlocked);
+			else
+				TouchFileWrite(fileName, wasBlocked);
 		}
 
 		/// <summary>

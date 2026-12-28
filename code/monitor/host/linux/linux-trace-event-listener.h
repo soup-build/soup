@@ -113,7 +113,11 @@ namespace Monitor::Linux {
 					auto oflag = (int32_t)args[1];
 					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path)) {
 						m_monitor->OnOpen(
-							path, oflag, result, registers.Error, FindOpenedTarget(pid, result));
+							path,
+							oflag,
+							result,
+							registers.Error,
+							FindOpenTarget(pid, path, oflag, registers));
 					}
 					break;
 				}
@@ -129,7 +133,7 @@ namespace Monitor::Linux {
 							oflag,
 							result,
 							registers.Error,
-							FindOpenedTarget(pid, result));
+							FindOpenTarget(pid, path, oflag, registers));
 					}
 					break;
 				}
@@ -146,7 +150,7 @@ namespace Monitor::Linux {
 							oflag,
 							result,
 							registers.Error,
-							FindOpenedTarget(pid, result));
+							FindOpenTarget(pid, path, oflag, registers));
 					}
 					break;
 				}
@@ -185,15 +189,22 @@ namespace Monitor::Linux {
 					auto oldpath = std::string();
 					auto newfd = (int32_t)args[2];
 					auto newpath = std::string();
+					auto flags = (uint32_t)args[4];
 					if (TryReadPath(pid, oldfd, args[1], registers, oldpath) &&
 						TryReadPath(pid, newfd, args[3], registers, newpath)) {
+						// After an exchange the old name is what the new name was
+						auto exchangedTarget = (flags & RenameExchange) != 0
+												   ? FindRenamedTarget(pid, oldpath, result)
+												   : PathQueryTarget::None;
 						m_monitor->OnRenameAt2(
 							oldfd,
 							oldpath,
 							newfd,
 							newpath,
+							flags,
 							result,
-							FindRenamedTarget(pid, newpath, result));
+							FindRenamedTarget(pid, newpath, result),
+							exchangedTarget);
 					}
 					break;
 				}
@@ -284,8 +295,10 @@ namespace Monitor::Linux {
 					bool isAt = registers.Command == SCMP_SYS(symlinkat);
 					auto newdirfd = isAt ? (int32_t)args[1] : AT_FDCWD;
 					auto linkpath = std::string();
-					if (TryReadPath(pid, newdirfd, isAt ? args[2] : args[1], registers, linkpath))
-						m_monitor->OnSymlink(linkpath, result);
+					if (TryReadPath(pid, newdirfd, isAt ? args[2] : args[1], registers, linkpath)) {
+						m_monitor->OnSymlink(
+							linkpath, result, FindRenamedTarget(pid, linkpath, result));
+					}
 					break;
 				}
 				case SCMP_SYS(unlink): {
@@ -346,6 +359,9 @@ namespace Monitor::Linux {
 		}
 
 	private:
+		// RENAME_EXCHANGE of renameat2
+		static constexpr uint32_t RenameExchange = 1 << 1;
+
 		/// <summary>
 		/// Read a path argument that is relative to a directory file descriptor or to the
 		/// working directory of the traced task.
@@ -522,31 +538,69 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// What a successful open call opened, asked of the file descriptor so that the
-		/// answer is about the opened file even when the path was replaced since
+		/// What an open call opened, or what is in the way of one that failed
 		/// </summary>
-		PathQueryTarget FindOpenedTarget(pid_t pid, int32_t fileDescriptor) {
-			auto target = PathQueryTarget::File;
-			if (fileDescriptor >= 0) {
-				auto descriptorPath = std::format("/proc/{}/fd/{}", pid, fileDescriptor);
-				struct stat status;
-				if (stat(descriptorPath.c_str(), &status) == 0 && S_ISDIR(status.st_mode))
-					target = PathQueryTarget::Directory;
+		PathQueryTarget FindOpenTarget(
+			pid_t pid, const std::string &path, int32_t flags, const SysCallStatus &status) {
+			auto followSymlinks = (flags & O_NOFOLLOW) == 0;
+			auto target = PathQueryTarget::None;
+			if (status.Return != -1) {
+				// Asked of the file descriptor so that the answer is about the opened
+				// file even when the path was replaced since
+				auto descriptorPath = std::format("/proc/{}/fd/{}", pid, status.Return);
+				struct stat opened;
+				if (stat(descriptorPath.c_str(), &opened) == 0) {
+					target = S_ISDIR(opened.st_mode) ? PathQueryTarget::Directory
+													 : PathQueryTarget::File;
+				} else {
+					// Another thread can close the file descriptor
+					target = FindExistingTarget(pid, path, followSymlinks);
+				}
+
+				if (target == PathQueryTarget::None) {
+					throw std::runtime_error(
+						"Failed to find what a system call that succeeded opened");
+				}
+			} else if (status.Error != ENOENT) {
+				// Nothing for a path that cannot be looked at either
+				target = FindExistingTarget(pid, path, followSymlinks);
 			}
 
 			return target;
 		}
 
 		/// <summary>
-		/// What a successful rename call moved. A symbolic link is moved itself.
+		/// What a successful rename or symlink call left at a path. A link is what it
+		/// leads to, as it is when it is read.
 		/// </summary>
-		PathQueryTarget FindRenamedTarget(pid_t pid, const std::string &newpath, int32_t result) {
-			auto target = PathQueryTarget::File;
+		PathQueryTarget FindRenamedTarget(pid_t pid, const std::string &path, int32_t result) {
+			auto target = PathQueryTarget::None;
 			if (result != -1) {
-				auto traceePath = GetTraceePath(pid, newpath);
-				struct stat status;
-				if (lstat(traceePath.c_str(), &status) == 0 && S_ISDIR(status.st_mode))
+				target = FindExistingTarget(pid, path, true);
+				if (target == PathQueryTarget::None) {
+					throw std::runtime_error(
+						"Failed to find what a system call that succeeded created");
+				}
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// What is at a path, nothing when it cannot be looked at
+		/// </summary>
+		PathQueryTarget FindExistingTarget(
+			pid_t pid, const std::string &path, bool followSymlinks) {
+			auto traceePath = GetTraceePath(pid, path);
+			auto target = PathQueryTarget::None;
+			struct stat found;
+			if (lstat(traceePath.c_str(), &found) == 0) {
+				if (S_ISLNK(found.st_mode))
+					target = followSymlinks ? FindLinkTarget(pid, path) : PathQueryTarget::File;
+				else if (S_ISDIR(found.st_mode))
 					target = PathQueryTarget::Directory;
+				else
+					target = PathQueryTarget::File;
 			}
 
 			return target;

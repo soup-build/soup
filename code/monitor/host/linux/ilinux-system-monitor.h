@@ -6,6 +6,7 @@ namespace Monitor::Linux {
 	/// a file without one and a dangling link as missing.
 	/// </summary>
 	enum class PathQueryTarget {
+		None,
 		File,
 		Directory,
 		DanglingLink,
@@ -68,10 +69,13 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
+			uint32_t flags,
 			int32_t result,
-			PathQueryTarget target) = 0;
+			PathQueryTarget target,
+			PathQueryTarget exchangedTarget) = 0;
 		virtual void OnRmdir(std::string_view pathname, int32_t result) = 0;
-		virtual void OnSymlink(std::string_view linkpath, int32_t result) = 0;
+		virtual void OnSymlink(
+			std::string_view linkpath, int32_t result, PathQueryTarget target) = 0;
 
 		virtual void OnStat(
 			std::string_view pathname,

@@ -35,9 +35,10 @@ namespace Monitor::Linux {
 			_monitor2->OnCreat(pathname, result);
 		}
 
-		void OnSymlink(std::string_view linkpath, int32_t result) override final {
-			_monitor1->OnSymlink(linkpath, result);
-			_monitor2->OnSymlink(linkpath, result);
+		void OnSymlink(
+			std::string_view linkpath, int32_t result, PathQueryTarget target) override final {
+			_monitor1->OnSymlink(linkpath, result, target);
+			_monitor2->OnSymlink(linkpath, result, target);
 		}
 
 		void OnLink(
@@ -130,10 +131,14 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
+			uint32_t flags,
 			int32_t result,
-			PathQueryTarget target) override final {
-			_monitor1->OnRenameAt2(oldfd, oldpath, newfd, newpath, result, target);
-			_monitor2->OnRenameAt2(oldfd, oldpath, newfd, newpath, result, target);
+			PathQueryTarget target,
+			PathQueryTarget exchangedTarget) override final {
+			_monitor1->OnRenameAt2(
+				oldfd, oldpath, newfd, newpath, flags, result, target, exchangedTarget);
+			_monitor2->OnRenameAt2(
+				oldfd, oldpath, newfd, newpath, flags, result, target, exchangedTarget);
 		}
 
 		void OnRmdir(std::string_view pathname, int32_t result) override final {

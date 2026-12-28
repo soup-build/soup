@@ -28,7 +28,8 @@ namespace Monitor::Linux {
 			m_stream << "creat(" << pathname << ") = " << result << std::endl;
 		}
 
-		void OnSymlink(std::string_view linkpath, int32_t result) override final {
+		void OnSymlink(
+			std::string_view linkpath, int32_t result, PathQueryTarget target) override final {
 			m_stream << "symlink(" << linkpath << ") = " << result << std::endl;
 		}
 
@@ -117,8 +118,10 @@ namespace Monitor::Linux {
 			std::string_view oldpath,
 			int32_t newfd,
 			std::string_view newpath,
+			uint32_t flags,
 			int32_t result,
-			PathQueryTarget target) override final {
+			PathQueryTarget target,
+			PathQueryTarget exchangedTarget) override final {
 			m_stream << "renameat2(" << oldfd << ", " << oldpath << ", " << newfd << ", " << newpath
 					 << ") = " << result << std::endl;
 		}

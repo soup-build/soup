@@ -173,14 +173,40 @@ namespace Monitor::TestTarget {
 			result = syscall(SYS_openat2, AT_FDCWD, path, &how, sizeof(how));
 		} else if (call == "openat-read-write")
 			result = syscall(SYS_openat, AT_FDCWD, path, O_RDWR);
+		else if (call == "openat-write")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_WRONLY);
+		else if (call == "openat-directory")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_DIRECTORY);
+		else if (call == "openat-create-exclusive")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_RDWR | O_CREAT | O_EXCL, 0600);
 		else if (call == "openat-unnamed")
 			result = syscall(SYS_openat, AT_FDCWD, path, O_TMPFILE | O_RDWR, 0600);
-		else if (call == "rename")
+		else if (call == "openat-unnamed-link") {
+			// Make a file without a name and then give it one
+			result = syscall(SYS_openat, AT_FDCWD, path, O_TMPFILE | O_RDWR, 0600);
+			if (result != -1) {
+				auto descriptorPath = std::string("/proc/self/fd/") + std::to_string(result);
+				result = syscall(
+					SYS_linkat,
+					AT_FDCWD,
+					descriptorPath.c_str(),
+					AT_FDCWD,
+					secondPath,
+					AT_SYMLINK_FOLLOW);
+			}
+		} else if (call == "mkdir-open") {
+			// Make a directory and then open it
+			result = syscall(SYS_mkdir, path, 0700);
+			if (result != -1)
+				result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_DIRECTORY);
+		} else if (call == "rename")
 			result = syscall(SYS_rename, path, secondPath);
 		else if (call == "renameat")
 			result = syscall(SYS_renameat, AT_FDCWD, path, AT_FDCWD, secondPath);
 		else if (call == "renameat2")
 			result = syscall(SYS_renameat2, AT_FDCWD, path, AT_FDCWD, secondPath, 0);
+		else if (call == "renameat2-exchange")
+			result = syscall(SYS_renameat2, AT_FDCWD, path, AT_FDCWD, secondPath, 1 << 1);
 		else if (call == "rmdir")
 			result = syscall(SYS_rmdir, path);
 		else if (call == "unlink")

@@ -100,7 +100,9 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
-			result.VerifyNoEventContaining("open: ");
+			result.Verify(
+				!result.HasEvent(std::format("open: {}/", directory)),
+				"Verify the directory is not reported as opened");
 		}
 
 		// A file the operation wrote is an output, asking about it afterwards must
@@ -228,7 +230,10 @@ namespace Monitor::Tests {
 
 				result.VerifyExitCode(0);
 				result.VerifyEvent(std::format("read: {} exists", file));
-				result.VerifyNoEventContaining("open: ");
+				result.Verify(
+					!result.HasEvent(std::format("open: {}/", file)) &&
+						!result.HasEvent(std::format("read: {}/ exists", file)),
+					"Verify the file is not reported as a directory");
 			}
 		}
 
@@ -371,6 +376,61 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", file));
+		}
+
+		// A directory the operation made and then opened is reported as both, what is
+		// an input is left to the access tracker
+		// [[Fact]]
+		void Open_OwnDirectory_IsReportedAsWrittenAndOpened() {
+			auto directory = m_context.GetFile("open-own-directory");
+
+			auto result = m_context.Run({"syscall", "mkdir-open", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}/", directory));
+			result.VerifyEvent(std::format("open: {}/", directory));
+		}
+
+		// A link to a directory is a directory wherever it is reported, and is removed
+		// as the file it is
+		// [[Fact]]
+		void SymbolicLink_ToDirectory_IsReportedAsDirectory() {
+			std::filesystem::create_directory(m_context.GetRoot() / "link-target-directory");
+			auto directory = m_context.GetFile("link-target-directory");
+			auto link = m_context.GetFile("link-to-directory");
+
+			auto createResult = m_context.Run({"syscall", "symlinkat", directory, link});
+			auto openResult = m_context.Run({"syscall", "openat", link});
+			auto statResult = m_context.Run({"syscall", "stat", link});
+			auto deleteResult = m_context.Run({"syscall", "unlink", link});
+
+			createResult.VerifyExitCode(0);
+			createResult.VerifyEvent(std::format("write: {}/", link));
+			createResult.Verify(
+				!createResult.HasEvent(std::format("write: {}", link)),
+				"Verify the link is not reported as a file");
+			openResult.VerifyExitCode(0);
+			openResult.VerifyEvent(std::format("open: {}/", link));
+			statResult.VerifyExitCode(0);
+			statResult.VerifyEvent(std::format("read: {}/ exists", link));
+			deleteResult.VerifyExitCode(0);
+			deleteResult.VerifyEvent(std::format("delete: {}", link));
+		}
+
+		// After an exchange both names are still there, each with what the other had
+		// [[Fact]]
+		void Rename_Exchange_BothNamesAreWritten() {
+			m_context.WriteFile("exchange-first");
+			std::filesystem::create_directory(m_context.GetRoot() / "exchange-second");
+			auto first = m_context.GetFile("exchange-first");
+			auto second = m_context.GetFile("exchange-second");
+
+			auto result = m_context.Run({"syscall", "renameat2-exchange", first, second});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}/", first));
+			result.VerifyEvent(std::format("write: {}", second));
+			result.VerifyNoEventContaining("delete: ");
 		}
 
 		// [[Fact]]
@@ -557,6 +617,15 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "Open_UnnamedFile_ThenLinked_IsAnOutput", [&]() {
 			testClass->Open_UnnamedFile_ThenLinked_IsAnOutput();
+		});
+		state += RunMonitorTest(className, "Open_OwnDirectory_IsReportedAsWrittenAndOpened", [&]() {
+			testClass->Open_OwnDirectory_IsReportedAsWrittenAndOpened();
+		});
+		state += RunMonitorTest(className, "SymbolicLink_ToDirectory_IsReportedAsDirectory", [&]() {
+			testClass->SymbolicLink_ToDirectory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "Rename_Exchange_BothNamesAreWritten", [&]() {
+			testClass->Rename_Exchange_BothNamesAreWritten();
 		});
 		state += RunMonitorTest(className, "Rename_File_IsReportedAsFile", [&]() {
 			testClass->Rename_File_IsReportedAsFile();
