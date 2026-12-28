@@ -73,7 +73,8 @@ namespace Soup::Core {
 
 		// By directory, the entries an operation changes and the operations that list
 		// it. Holds the declared outputs and what the operations that are done in this
-		// build were seen to do. Only used from a verify callback, which holds the lock.
+		// build were seen to do. Filled with the declared outputs before the threads start,
+		// and after that only used from a verify callback, which holds the lock.
 		std::unordered_map<std::string, std::set<std::pair<FileId, OperationId>>>
 			DirectoryEntryLookup;
 		std::unordered_map<std::string, std::set<OperationId>> DirectoryListerLookup;
@@ -187,8 +188,10 @@ namespace Soup::Core {
 			std::unique_lock lock(_mutex);
 
 			OperationResult *operationResult;
-			if (Results.TryFindResult(operationId, operationResult))
-				verify(*operationResult);
+			if (!Results.TryFindResult(operationId, operationResult))
+				throw std::runtime_error("An up to date operation has no result");
+
+			verify(*operationResult);
 		}
 
 		/// <summary>

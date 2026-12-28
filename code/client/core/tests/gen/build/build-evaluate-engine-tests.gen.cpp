@@ -183,6 +183,29 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
+		"Execute_TwoOperations_EntryRemovedFromListedDirectoryByDependency_Succeeds",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_EntryRemovedFromListedDirectoryByDependency_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_ListedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_ListedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_ListedDirectoryWithoutSeparator_Fails", [&testClass]() {
+			testClass->Execute_OneOperation_ListedDirectoryWithoutSeparator_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_TwoOperations_ListedDirectoryWithOutputOfUpToDateOperation_Fails",
+		[&testClass]() {
+			testClass->Evaluate_TwoOperations_ListedDirectoryWithOutputOfUpToDateOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
 		"Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate",
 		[&testClass]() {
 			testClass->Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate();

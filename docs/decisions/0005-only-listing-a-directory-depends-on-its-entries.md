@@ -34,6 +34,8 @@ An operation that lists a directory depends on every entry another operation add
 * A listed directory runs the operation again for every added or removed entry, also one the program would have filtered out. On Linux the pattern is applied inside the tool and the monitor never sees it. On Windows it is an argument of `FindFirstFile`, and is not used yet.
 * A build in which an operation lists a directory that an operation it does not run after changes fails, and the error names both. Before, it passed and the listing operation was run again in the next build. The entry has to be declared as an output of the one and an input of the other.
 * This holds for a file that is made and removed again, such as a temporary file, where no declaration helps. The first build that shows it is the case to look at.
+* What counts as a change is what an operation says it writes, what it was seen to write and what it was seen to remove. A declared output counts when it is never written, and the result an up to date operation keeps from an earlier build counts as well, so the first build with this check can fail with nothing changed.
+* On Windows a delete that failed is reported like one that succeeded, so it counts as a change until the monitor reports the result.
 * The order is only checked between the operations of one graph. A directory that is listed in one package and changed by another is not covered.
 * The write time of a directory does not change when the content of a file in it does. That is covered by the read of the file.
 

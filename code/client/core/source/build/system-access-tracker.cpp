@@ -60,7 +60,8 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// What was deleted. It is no input or output, but its directory was changed.
+		/// What was removed, also when it was written again afterwards. Its directory
+		/// was changed by the operation.
 		/// </summary>
 		std::set<std::string> GetRemoved() {
 			return _removed;

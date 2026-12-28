@@ -17,6 +17,7 @@ module;
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 export module Soup.Core:BuildEvaluateEngine;
@@ -511,6 +512,9 @@ namespace Soup::Core {
 			const OperationInfo &operationInfo,
 			const OperationResult &operationResult,
 			const std::vector<FileId> &removed) {
+			// One walk of the graph for each other operation, however many entries it has
+			auto isOrderedAfter = std::map<std::pair<OperationId, OperationId>, bool>();
+
 			// What other operations change in the directories this operation listed
 			for (auto directoryId : operationResult.ObservedListedDirectory) {
 				auto directory = _fileSystemState.GetFilePath(directoryId);
@@ -526,7 +530,12 @@ namespace Soup::Core {
 				if (findEntries != evaluateState.DirectoryEntryLookup.end()) {
 					for (const auto &[fileId, writerId] : findEntries->second) {
 						VerifyListedEntryOrder(
-							evaluateState.Graph, directory, operationInfo.Id, fileId, writerId);
+							evaluateState.Graph,
+							isOrderedAfter,
+							directory,
+							operationInfo.Id,
+							fileId,
+							writerId);
 					}
 				}
 
@@ -542,7 +551,12 @@ namespace Soup::Core {
 				if (findListers != evaluateState.DirectoryListerLookup.end()) {
 					for (auto listerId : findListers->second) {
 						VerifyListedEntryOrder(
-							evaluateState.Graph, directory, listerId, fileId, operationInfo.Id);
+							evaluateState.Graph,
+							isOrderedAfter,
+							directory,
+							listerId,
+							fileId,
+							operationInfo.Id);
 					}
 				}
 
@@ -552,23 +566,38 @@ namespace Soup::Core {
 
 		void VerifyListedEntryOrder(
 			const OperationGraph &graph,
+			std::map<std::pair<OperationId, OperationId>, bool> &isOrderedAfter,
 			const Path &directory,
 			OperationId listerId,
 			FileId fileId,
 			OperationId writerId) {
-			if (listerId != writerId && !IsOrderedAfter(graph, writerId, listerId)) {
-				const auto &lister = graph.GetOperationInfo(listerId).Title;
-				const auto &writer = graph.GetOperationInfo(writerId).Title;
-				auto message = std::format(
-					"Directory \"{}\" listed by operation \"{}\" has entry \"{}\" changed by "
-					"operation \"{}\", \"{}\" must run after \"{}\"",
-					directory.ToString(),
-					lister,
-					_fileSystemState.GetFilePath(fileId).ToString(),
-					writer,
-					lister,
-					writer);
-				throw std::runtime_error(message);
+			if (listerId != writerId) {
+				auto [order, isNew] = isOrderedAfter.try_emplace({writerId, listerId}, false);
+				if (isNew)
+					order->second = IsOrderedAfter(graph, writerId, listerId);
+
+				if (!order->second) {
+					const auto &lister = graph.GetOperationInfo(listerId).Title;
+					const auto &writer = graph.GetOperationInfo(writerId).Title;
+
+					// Telling an operation to run after one that depends on it is no help
+					auto advice = IsOrderedAfter(graph, listerId, writerId)
+									  ? std::format(
+											"\"{}\" runs after \"{}\" and must not change a "
+											"directory it listed",
+											writer,
+											lister)
+									  : std::format("\"{}\" must run after \"{}\"", lister, writer);
+					auto message = std::format(
+						"Directory \"{}\" listed by operation \"{}\" has entry \"{}\" changed by "
+						"operation \"{}\", {}",
+						directory.ToString(),
+						lister,
+						_fileSystemState.GetFilePath(fileId).ToString(),
+						writer,
+						advice);
+					throw std::runtime_error(message);
+				}
 			}
 		}
 
