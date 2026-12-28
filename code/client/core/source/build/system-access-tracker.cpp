@@ -22,6 +22,8 @@ namespace Soup::Core {
 		int _activeProcessCount;
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
+		// Directories whose entries are an input, each one is also in the input
+		std::set<std::string> _openedDirectory;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
@@ -40,13 +42,16 @@ namespace Soup::Core {
 
 			// Cleanup on close delete files
 			for (auto &file : _deleteOnClose) {
-				auto extractOutputResult = _output.extract(file);
-				auto extractInputResult = _input.extract(file);
+				Remove(file);
 			}
 		}
 
 		std::set<std::string> GetInput() {
 			return _input;
+		}
+
+		std::set<std::string> GetOpenedDirectory() {
+			return _openedDirectory;
 		}
 
 		std::set<std::string> GetOutput() {
@@ -79,6 +84,21 @@ namespace Soup::Core {
 			}
 		}
 
+		virtual void TouchDirectoryOpen(Path directoryPath, bool wasBlocked) override final {
+			if (wasBlocked) {
+				Log::Warning("DirectoryOpenBlocked: {}", directoryPath.ToString());
+			} else {
+				auto value = directoryPath.ToString();
+
+#ifdef TRACE_SYSTEM_ACCESS
+				Log::Diag("TouchDirectoryOpen {}", value);
+#endif
+
+				_input.insert(value);
+				_openedDirectory.insert(std::move(value));
+			}
+		}
+
 		virtual void TouchFileWrite(Path filePath, bool wasBlocked) override final {
 			if (wasBlocked) {
 				// TODO: Warning
@@ -108,8 +128,7 @@ namespace Soup::Core {
 				// If this was an output file extract it as it was a transient
 				// file
 				// TODO: May want to track if we created the file
-				auto extractOutputResult = _output.extract(value);
-				auto extractInputResult = _input.extract(value);
+				Remove(value);
 			}
 		}
 
@@ -125,6 +144,16 @@ namespace Soup::Core {
 
 		virtual void SearchPath(std::string_view path, std::string_view filename) override final {
 			Log::Warning("Search Path encountered: {} - {}", path, filename);
+		}
+
+	private:
+		/// <summary>
+		/// Forget a path that was deleted
+		/// </summary>
+		void Remove(const std::string &value) {
+			_input.erase(value);
+			_openedDirectory.erase(value);
+			_output.erase(value);
 		}
 	};
 }

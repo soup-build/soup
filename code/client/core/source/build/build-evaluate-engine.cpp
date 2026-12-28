@@ -181,6 +181,9 @@ namespace Soup::Core {
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedInput) ||
+					_stateChecker.IsAnyDirectoryAltered(
+						operationState.PreviousResult->EvaluateTime,
+						operationState.PreviousResult->ObservedOpenedDirectory) ||
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedOutput)) {
@@ -379,6 +382,15 @@ namespace Soup::Core {
 					input.push_back(std::move(path));
 				}
 
+				auto openedDirectory = std::vector<Path>();
+				for (auto &value : monitor->GetOpenedDirectory()) {
+					auto path = Path::Parse(value);
+#ifdef TRACE_FILE_SYSTEM_STATE
+					Log::Diag("ObservedOpenedDirectory: {}", path.ToString());
+#endif
+					openedDirectory.push_back(std::move(path));
+				}
+
 				auto output = std::vector<Path>();
 				for (auto &value : monitor->GetOutput()) {
 					auto path = Path::Parse(value);
@@ -390,6 +402,8 @@ namespace Soup::Core {
 
 				operationResult.ObservedInput =
 					_fileSystemState.ToFileIds(input, operationInfo.Command.WorkingDirectory);
+				operationResult.ObservedOpenedDirectory = _fileSystemState.ToFileIds(
+					openedDirectory, operationInfo.Command.WorkingDirectory);
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 

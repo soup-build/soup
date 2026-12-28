@@ -83,5 +83,29 @@ export TestState RunSystemAccessTrackerTests() {
 	state += Soup::Test::RunTest(
 		className, "SearchPath_IsWarning", [&testClass]() { testClass->SearchPath_IsWarning(); });
 
+	state += Soup::Test::RunTest(
+		className, "TouchDirectoryOpen_IsInputAndOpenedDirectory", [&testClass]() {
+			testClass->TouchDirectoryOpen_IsInputAndOpenedDirectory();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchFileRead_ExistsDirectory_IsNotOpenedDirectory", [&testClass]() {
+			testClass->TouchFileRead_ExistsDirectory_IsNotOpenedDirectory();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryOpen_AlsoRead_IsOneInput", [&testClass]() {
+			testClass->TouchDirectoryOpen_AlsoRead_IsOneInput();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryOpen_Blocked_IsNotRecorded", [&testClass]() {
+			testClass->TouchDirectoryOpen_Blocked_IsNotRecorded();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchFileDelete_OpenedDirectory_IsRemoved", [&testClass]() {
+			testClass->TouchFileDelete_OpenedDirectory_IsRemoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "VerifyResult_DeleteOnCloseOpenedDirectory_IsRemoved", [&testClass]() {
+			testClass->VerifyResult_DeleteOnCloseOpenedDirectory_IsRemoved();
+		});
 	return state;
 }
