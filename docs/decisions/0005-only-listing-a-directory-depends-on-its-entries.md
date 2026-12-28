@@ -13,8 +13,6 @@ An operation can learn three things about a directory.
 
 Only the last one makes the operation depend on which files are in the directory. A tool that globs for sources has to be run again when a file is added, a tool that opens a directory to reach one known file does not.
 
-The monitor used to tell asking from opening and could not tell opening from listing. An opened directory was checked by its write time, so every operation that opened a directory was run again when any entry was added or removed, listed or not.
-
 ## Decision
 A directory is observed in two ways, and they are recorded apart.
 
