@@ -223,12 +223,16 @@ namespace Soup::Core::Build::UnitTests {
 		/// <param name="setupFiles">Creates the saved graphs and results.</param>
 		/// <param name="steps">What each evaluate request does, in order.</param>
 		/// <param name="resultsFile">The results file to read back after the build.</param>
+		/// <param name="packageFiles">The files in the package when the build starts.</param>
 		ResultsScenario RunScenario(
 			std::function<void(MockFileSystem &, FileSystemState &)> setupFiles,
 			std::vector<std::function<
 				bool(MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>
 				steps,
-			const Path &resultsFile) {
+			const Path &resultsFile,
+			const std::vector<Path> &packageFiles = {
+				Path("C:/WorkingDirectory/my-package/recipe.sml"),
+			}) {
 			auto generateResultsFile =
 				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bor");
 
@@ -242,10 +246,7 @@ namespace Soup::Core::Build::UnitTests {
 			auto fileSystemState = FileSystemState(
 				0,
 				std::unordered_map<FileId, Path>({}),
-				TestHelpers::BuildDirectoryLookup(
-					{
-						Path("C:/WorkingDirectory/my-package/recipe.sml"),
-					}),
+				TestHelpers::BuildDirectoryLookup(packageFiles),
 				std::unordered_map<
 					FileId,
 					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({}));
@@ -343,6 +344,139 @@ namespace Soup::Core::Build::UnitTests {
 			return scenario;
 		}
 
+		/// <summary>
+		/// The generate input a build of the package saves
+		/// </summary>
+		/// <param name="fileNames">The files in the root of the package.</param>
+		static ValueTable CreateGenerateInput(const std::vector<std::string> &fileNames) {
+			auto fileSystemList = ValueList();
+			for (auto &fileName : fileNames)
+				fileSystemList.push_back(fileName);
+
+			return ValueTable(
+				{
+					{"Dependencies", ValueTable()},
+					{"EvaluateMacros",
+					 ValueTable(
+						 {
+							 {"/(PACKAGE_my-package)/",
+							  std::string("C:/WorkingDirectory/my-package/")},
+							 {"/(TARGET_my-package)/",
+							  std::string("C:/WorkingDirectory/my-package/out/HASH1/")},
+						 })},
+					{"EvaluateReadAccess",
+					 ValueList(
+						 {
+							 std::string("/(PACKAGE_my-package)/"),
+							 std::string("/(TARGET_my-package)/"),
+						 })},
+					{"EvaluateWriteAccess",
+					 ValueList(
+						 {
+							 std::string("/(TARGET_my-package)/"),
+						 })},
+					{"GenerateMacros", ValueTable()},
+					{"GenerateSubGraphMacros", ValueTable()},
+					{"GlobalState",
+					 ValueTable(
+						 {
+							 {"Context",
+							  ValueTable(
+								  {
+									  {"HostPlatform", std::string("FakePlatform")},
+									  {"PackageDirectory", std::string("/(PACKAGE_my-package)/")},
+									  {"TargetDirectory", std::string("/(TARGET_my-package)/")},
+								  })},
+							 {"Dependencies", ValueTable()},
+							 {"FileSystem", std::move(fileSystemList)},
+							 {"Parameters", ValueTable()},
+						 })},
+					{"PackageRoot", std::string("C:/WorkingDirectory/my-package/")},
+					{"UserDataPath", std::string("C:/Users/Me/.soup/")},
+				});
+		}
+
+		struct GenerateInputScenario {
+			ResultsScenario Build;
+			ValueTable SavedInput;
+			bool WasInputOutdated = false;
+		};
+
+		/// <summary>
+		/// Build a package that was built before with another set of files. The write
+		/// time of the saved generate input is already known to the file system state,
+		/// the same as after the target directory is preloaded.
+		/// </summary>
+		/// <param name="previousFileNames">The files in the previous build.</param>
+		/// <param name="currentFileNames">The files when this build starts.</param>
+		GenerateInputScenario RunGenerateInputScenario(
+			const std::vector<std::string> &previousFileNames,
+			const std::vector<std::string> &currentFileNames) {
+			auto inputFile =
+				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-input.bvt");
+			auto graphFile =
+				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bgr");
+			auto resultsFile =
+				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor");
+			auto previousInputTime = ToFileTime(sys_days{January / 9 / 2024} + 11h);
+			auto previousGenerateTime = ToFileTime(sys_days{January / 9 / 2024} + 12h);
+			auto currentTime = ToFileTime(sys_days{January / 9 / 2024} + 13h);
+
+			auto packageFiles = std::vector<Path>();
+			for (auto &fileName : currentFileNames)
+				packageFiles.push_back(Path("C:/WorkingDirectory/my-package/" + fileName));
+
+			auto scenario = GenerateInputScenario();
+			auto steps = std::vector<std::function<bool(
+				MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>();
+			steps.push_back([&](MockFileSystem &fileSystem,
+								FileSystemState &fileSystemState,
+								OperationGraph &,
+								OperationResults &) {
+				// Generate is observed to read its input file, so this is the check
+				// that decides if it runs again
+				auto checker = BuildHistoryChecker(fileSystemState);
+				scenario.WasInputOutdated =
+					checker.IsOutdated(previousGenerateTime, fileSystemState.ToFileId(inputFile));
+
+				auto file = fileSystem.GetMockFile(inputFile);
+				file->Content.clear();
+				file->Content.seekg(0);
+				scenario.SavedInput = ValueTableReader::Deserialize(file->Content);
+				return false;
+			});
+			steps.push_back(
+				[](MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &) {
+					return false;
+				});
+
+			scenario.Build = RunScenario(
+				[&](MockFileSystem &fileSystem, FileSystemState &fileSystemState) {
+					fileSystem.CreateMockFile(
+						graphFile,
+						std::make_shared<MockFile>(
+							SerializeGraph(1, fileSystemState), previousGenerateTime));
+
+					auto content = std::stringstream();
+					ValueTableWriter::Serialize(CreateGenerateInput(previousFileNames), content);
+					auto file = std::make_shared<MockFile>(std::move(content), previousInputTime);
+					fileSystem.CreateMockFile(inputFile, file);
+
+					// Load the time from before the build into the cache. The mock does not
+					// change the time of a file on write, so set the time a write in this
+					// build gives it up front. It is only seen if the cached time is dropped.
+					fileSystemState.GetLastWriteTime(fileSystemState.ToFileId(inputFile));
+					file->LastWriteTime = currentTime;
+				},
+				std::move(steps),
+				resultsFile,
+				packageFiles);
+
+			return scenario;
+		}
+
+		const std::string _saveGenerateInputRequest =
+			"OpenWriteBinary: C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-input.bvt";
 		const std::string _discardedPhase1Message =
 			"WARN: 1>Previous results do not match operation graph, discarding phase1 results";
 		const std::string _discardedPhase2Message =
@@ -557,6 +691,56 @@ namespace Soup::Core::Build::UnitTests {
 				}),
 				scenario.EvaluateRequests,
 				"Verify evaluate requests match expected.");
+		}
+
+		// [[Fact]]
+		void Execute_FileAdded_GenerateInputOutdated() {
+			// A source file is added after a build, see issue #455
+			auto scenario = RunGenerateInputScenario({"recipe.sml"}, {"added.cpp", "recipe.sml"});
+
+			Assert::IsFalse(scenario.Build.BuildFailed, "Verify build passed.");
+			Assert::IsTrue(
+				Contains(scenario.Build.FileSystemRequests, _saveGenerateInputRequest),
+				"Verify the generate input is written.");
+			Assert::AreEqual(
+				CreateGenerateInput({"added.cpp", "recipe.sml"}),
+				scenario.SavedInput,
+				"Verify the generate input lists the current files.");
+			Assert::IsTrue(
+				scenario.WasInputOutdated, "Verify generate is out of date in the same build.");
+		}
+
+		// [[Fact]]
+		void Execute_FileRemoved_GenerateInputOutdated() {
+			// A source file is removed after a build, see issue #455
+			auto scenario = RunGenerateInputScenario({"added.cpp", "recipe.sml"}, {"recipe.sml"});
+
+			Assert::IsFalse(scenario.Build.BuildFailed, "Verify build passed.");
+			Assert::IsTrue(
+				Contains(scenario.Build.FileSystemRequests, _saveGenerateInputRequest),
+				"Verify the generate input is written.");
+			Assert::AreEqual(
+				CreateGenerateInput({"recipe.sml"}),
+				scenario.SavedInput,
+				"Verify the generate input lists the current files.");
+			Assert::IsTrue(
+				scenario.WasInputOutdated, "Verify generate is out of date in the same build.");
+		}
+
+		// [[Fact]]
+		void Execute_FilesUnchanged_GenerateInputUpToDate() {
+			// The input is not rewritten when the files are the same, so generate does not run
+			auto scenario = RunGenerateInputScenario({"recipe.sml"}, {"recipe.sml"});
+
+			Assert::IsFalse(scenario.Build.BuildFailed, "Verify build passed.");
+			Assert::IsFalse(
+				Contains(scenario.Build.FileSystemRequests, _saveGenerateInputRequest),
+				"Verify the generate input is not written.");
+			Assert::AreEqual(
+				CreateGenerateInput({"recipe.sml"}),
+				scenario.SavedInput,
+				"Verify the generate input lists the current files.");
+			Assert::IsFalse(scenario.WasInputOutdated, "Verify generate is up to date.");
 		}
 
 		// [[Fact]]
