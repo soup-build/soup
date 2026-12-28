@@ -25,13 +25,16 @@ The monitor reports a listing at the call that returns the entries, and names th
 
 A search for one name, such as `FindFirstFile` without a wildcard, asks about that name and is not a listing.
 
+An operation that lists a directory depends on every entry another operation adds to it or removes from it, so it has to run after that operation. Otherwise what it lists depends on the order the two happen to run in.
+
 ## Consequences
 * This narrows what is checked. An operation that opens a directory and never lists it is no longer run again when the entries change. An entry the program never read is not an input, which follows [observed access](./0001-observed-access-decides-what-is-out-of-date.md).
 * A program that opens a directory and tries names under it, one that is missing among them, was run again when that name was added, because the directory was checked. It is not any more. A read of a missing path has to be an input for this to be covered, which it is not today.
 * A program can read the write time or the link count of a directory without listing it and act on that. This is not tracked, as the attributes of a file are not.
 * A listed directory runs the operation again for every added or removed entry, also one the program would have filtered out. On Linux the pattern is applied inside the tool and the monitor never sees it. On Windows it is an argument of `FindFirstFile`, and is not used yet.
-* An operation that lists a directory which later operations of the same build add to is run again in the next build, once.
-* Listing a directory another operation fills is not ordered after that operation by this. The rule for a directory with a declared file under it only says the directory exists.
+* A build in which an operation lists a directory that an operation it does not run after changes fails, and the error names both. Before, it passed and the listing operation was run again in the next build. The entry has to be declared as an output of the one and an input of the other.
+* This holds for a file that is made and removed again, such as a temporary file, where no declaration helps. The first build that shows it is the case to look at.
+* The order is only checked between the operations of one graph. A directory that is listed in one package and changed by another is not covered.
 * The write time of a directory does not change when the content of a file in it does. That is covered by the read of the file.
 
 ## Revisit
