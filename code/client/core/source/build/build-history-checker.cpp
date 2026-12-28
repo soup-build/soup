@@ -4,6 +4,7 @@
 
 module;
 
+#include <algorithm>
 #include <chrono>
 #include <vector>
 
@@ -49,6 +50,27 @@ namespace Soup::Core {
 				// Only check existence for directories
 				return false;
 			}
+		}
+
+		/// <summary>
+		/// Check if an entry was added to or removed from a directory the operation listed
+		/// </summary>
+		bool IsAnyDirectoryAltered(
+			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime,
+			const std::vector<FileId> &directories) {
+			auto findAltered =
+				std::find_if(directories.begin(), directories.end(), [&](FileId directory) {
+					auto lastWriteTime = _fileSystemState.GetLastWriteTime(directory);
+					return lastWriteTime.has_value() && lastWriteTime.value() > lastEvaluateTime;
+				});
+			auto isAltered = findAltered != directories.end();
+			if (isAltered) {
+				Log::Info(
+					"Directory altered after last evaluate [{}]",
+					_fileSystemState.GetFilePath(*findAltered).ToString());
+			}
+
+			return isAltered;
 		}
 
 		/// <summary>

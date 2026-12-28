@@ -181,6 +181,9 @@ namespace Soup::Core {
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedInput) ||
+					_stateChecker.IsAnyDirectoryAltered(
+						operationState.PreviousResult->EvaluateTime,
+						operationState.PreviousResult->ObservedListedDirectory) ||
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedOutput)) {
@@ -279,6 +282,7 @@ namespace Soup::Core {
 			// Ensure the File System State is notified of any output files that
 			// have changed
 			_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
+			_fileSystemState.InvalidateParentDirectoryWriteTimes(operationResult.ObservedOutput);
 		}
 
 		/// <summary>
@@ -379,6 +383,15 @@ namespace Soup::Core {
 					input.push_back(std::move(path));
 				}
 
+				auto listedDirectory = std::vector<Path>();
+				for (auto &value : monitor->GetListedDirectory()) {
+					auto path = Path::Parse(value);
+#ifdef TRACE_FILE_SYSTEM_STATE
+					Log::Diag("ObservedListedDirectory: {}", path.ToString());
+#endif
+					listedDirectory.push_back(std::move(path));
+				}
+
 				auto output = std::vector<Path>();
 				for (auto &value : monitor->GetOutput()) {
 					auto path = Path::Parse(value);
@@ -390,6 +403,8 @@ namespace Soup::Core {
 
 				operationResult.ObservedInput =
 					_fileSystemState.ToFileIds(input, operationInfo.Command.WorkingDirectory);
+				operationResult.ObservedListedDirectory = _fileSystemState.ToFileIds(
+					listedDirectory, operationInfo.Command.WorkingDirectory);
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 
@@ -407,6 +422,8 @@ namespace Soup::Core {
 				// Ensure the File System State is notified of any output files
 				// that have changed
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
+				_fileSystemState.InvalidateParentDirectoryWriteTimes(
+					operationResult.ObservedOutput);
 			} else {
 				// Abandon the remaining operations, the previous result was
 				// removed before the run

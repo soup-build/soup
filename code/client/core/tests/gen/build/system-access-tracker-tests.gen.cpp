@@ -75,6 +75,31 @@ export TestState RunSystemAccessTrackerTests() {
 	});
 	state += Soup::Test::RunTest(
 		className, "SearchPath_IsWarning", [&testClass]() { testClass->SearchPath_IsWarning(); });
+
+	state += Soup::Test::RunTest(
+		className, "TouchDirectoryList_IsInputAndListedDirectory", [&testClass]() {
+			testClass->TouchDirectoryList_IsInputAndListedDirectory();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchFileRead_ExistsDirectory_IsNotListedDirectory", [&testClass]() {
+			testClass->TouchFileRead_ExistsDirectory_IsNotListedDirectory();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryList_AlsoRead_IsOneInput", [&testClass]() {
+			testClass->TouchDirectoryList_AlsoRead_IsOneInput();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryList_Blocked_IsNotRecorded", [&testClass]() {
+			testClass->TouchDirectoryList_Blocked_IsNotRecorded();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchFileDelete_ListedDirectory_IsRemoved", [&testClass]() {
+			testClass->TouchFileDelete_ListedDirectory_IsRemoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "VerifyResult_DeleteOnCloseListedDirectory_IsRemoved", [&testClass]() {
+			testClass->VerifyResult_DeleteOnCloseListedDirectory_IsRemoved();
+		});
 	state += Soup::Test::RunTest(className, "TouchFileRead_Missing_IsNotInput", [&testClass]() {
 		testClass->TouchFileRead_Missing_IsNotInput();
 	});
@@ -100,6 +125,10 @@ export TestState RunSystemAccessTrackerTests() {
 	state += Soup::Test::RunTest(
 		className, "VerifyResult_DeleteOnCloseThenWritten_IsRemoved", [&testClass]() {
 			testClass->VerifyResult_DeleteOnCloseThenWritten_IsRemoved();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryList_OwnOutput_IsNotInput", [&testClass]() {
+			testClass->TouchDirectoryList_OwnOutput_IsNotInput();
 		});
 
 	return state;

@@ -32,6 +32,30 @@ export TestState RunBuildHistoryCheckerTests() {
 		className, "IsOutdated_MultipleInputs_RelativeAndAbsolute", [&testClass]() {
 			testClass->IsOutdated_MultipleInputs_RelativeAndAbsolute();
 		});
+	state +=
+		Soup::Test::RunTest(className, "IsAnyDirectoryAltered_ZeroDirectories", [&testClass]() {
+			testClass->IsAnyDirectoryAltered_ZeroDirectories();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsAnyDirectoryAltered_SingleDirectory_NotAltered", [&testClass]() {
+			testClass->IsAnyDirectoryAltered_SingleDirectory_NotAltered();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsAnyDirectoryAltered_SingleDirectory_SameTime", [&testClass]() {
+			testClass->IsAnyDirectoryAltered_SingleDirectory_SameTime();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsAnyDirectoryAltered_SingleDirectory_Altered", [&testClass]() {
+			testClass->IsAnyDirectoryAltered_SingleDirectory_Altered();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsAnyDirectoryAltered_MultipleDirectories_OneAltered", [&testClass]() {
+			testClass->IsAnyDirectoryAltered_MultipleDirectories_OneAltered();
+		});
+	state += Soup::Test::RunTest(
+		className, "IsAnyDirectoryAltered_SingleDirectory_Missing", [&testClass]() {
+			testClass->IsAnyDirectoryAltered_SingleDirectory_Missing();
+		});
 
 	return state;
 }

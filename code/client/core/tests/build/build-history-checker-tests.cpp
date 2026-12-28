@@ -302,5 +302,358 @@ namespace Soup::Core::UnitTests {
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
 		}
+
+		// [[Fact]]
+		void IsAnyDirectoryAltered_ZeroDirectories() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto afterTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 13min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/Root/First/"), std::make_shared<MockFile>(afterTime));
+
+			// Initialize the file system state
+			auto fileSystemState = FileSystemState(
+				5,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/First/")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+				}));
+
+			// Setup the input parameters
+			auto directories = std::vector<FileId>({});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsAnyDirectoryAltered(evaluateTime, directories);
+
+			// Verify the results
+			Assert::IsFalse(result, "Verify the result is false.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void IsAnyDirectoryAltered_SingleDirectory_NotAltered() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto afterTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 13min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/Root/First/"), std::make_shared<MockFile>(beforeTime));
+
+			// Initialize the file system state
+			auto fileSystemState = FileSystemState(
+				5,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/First/")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+				}));
+
+			// Setup the input parameters
+			auto directories = std::vector<FileId>({
+				2,
+			});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsAnyDirectoryAltered(evaluateTime, directories);
+
+			// Verify the results
+			Assert::IsFalse(result, "Verify the result is false.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/Root/First/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// A directory altered at the time of the run was altered by the run
+		// [[Fact]]
+		void IsAnyDirectoryAltered_SingleDirectory_SameTime() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto afterTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 13min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/Root/First/"), std::make_shared<MockFile>(evaluateTime));
+
+			// Initialize the file system state
+			auto fileSystemState = FileSystemState(
+				5,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/First/")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+				}));
+
+			// Setup the input parameters
+			auto directories = std::vector<FileId>({
+				2,
+			});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsAnyDirectoryAltered(evaluateTime, directories);
+
+			// Verify the results
+			Assert::IsFalse(result, "Verify the result is false.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/Root/First/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void IsAnyDirectoryAltered_SingleDirectory_Altered() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto afterTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 13min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/Root/First/"), std::make_shared<MockFile>(afterTime));
+
+			// Initialize the file system state
+			auto fileSystemState = FileSystemState(
+				5,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/First/")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+				}));
+
+			// Setup the input parameters
+			auto directories = std::vector<FileId>({
+				2,
+			});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsAnyDirectoryAltered(evaluateTime, directories);
+
+			// Verify the results
+			Assert::IsTrue(result, "Verify the result is true.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"INFO: Directory altered after last evaluate [C:/Root/First/]",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/Root/First/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// [[Fact]]
+		void IsAnyDirectoryAltered_MultipleDirectories_OneAltered() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto afterTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 13min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/Root/First/"), std::make_shared<MockFile>(beforeTime));
+			fileSystem->CreateMockFile(
+				Path("C:/Root/Second/"), std::make_shared<MockFile>(afterTime));
+
+			// Initialize the file system state
+			auto fileSystemState = FileSystemState(
+				5,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/First/")},
+					{3, Path("C:/Root/Second/")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+				}));
+
+			// Setup the input parameters
+			auto directories = std::vector<FileId>({
+				2,
+				3,
+			});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsAnyDirectoryAltered(evaluateTime, directories);
+
+			// Verify the results
+			Assert::IsTrue(result, "Verify the result is true.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"INFO: Directory altered after last evaluate [C:/Root/Second/]",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/Root/First/",
+					"TryGetLastWriteTime: C:/Root/Second/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// A directory that is gone is found by the check of the inputs
+		// [[Fact]]
+		void IsAnyDirectoryAltered_SingleDirectory_Missing() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto afterTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 13min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+
+			// Initialize the file system state
+			auto fileSystemState = FileSystemState(
+				5,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/First/")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+				}));
+
+			// Setup the input parameters
+			auto directories = std::vector<FileId>({
+				2,
+			});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsAnyDirectoryAltered(evaluateTime, directories);
+
+			// Verify the results
+			Assert::IsFalse(result, "Verify the result is false.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/Root/First/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
 	};
 }
