@@ -309,9 +309,6 @@ namespace Soup::Core::UnitTests {
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
-			// The write time that was read at the start of the build and what is there now
-			auto cachedTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
 			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -335,7 +332,6 @@ namespace Soup::Core::UnitTests {
 				std::unordered_map<
 					FileId,
 					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
-					{2, cachedTime},
 				}));
 
 			// Setup the input parameters
@@ -367,9 +363,6 @@ namespace Soup::Core::UnitTests {
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
-			// The write time that was read at the start of the build and what is there now
-			auto cachedTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
 			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -393,7 +386,6 @@ namespace Soup::Core::UnitTests {
 				std::unordered_map<
 					FileId,
 					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
-					{2, cachedTime},
 				}));
 
 			// Setup the input parameters
@@ -430,9 +422,6 @@ namespace Soup::Core::UnitTests {
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
-			// The write time that was read at the start of the build and what is there now
-			auto cachedTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
 			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -456,7 +445,6 @@ namespace Soup::Core::UnitTests {
 				std::unordered_map<
 					FileId,
 					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
-					{2, cachedTime},
 				}));
 
 			// Setup the input parameters
@@ -486,17 +474,12 @@ namespace Soup::Core::UnitTests {
 				"Verify file system requests match expected.");
 		}
 
-		// Adding or removing an entry changes the write time of a directory. The time is read
-		// again, an earlier operation of this build may have altered the directory.
 		// [[Fact]]
 		void IsAnyDirectoryAltered_SingleDirectory_Altered() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
-			// The write time that was read at the start of the build and what is there now
-			auto cachedTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
 			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -520,7 +503,6 @@ namespace Soup::Core::UnitTests {
 				std::unordered_map<
 					FileId,
 					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
-					{2, cachedTime},
 				}));
 
 			// Setup the input parameters
@@ -558,9 +540,6 @@ namespace Soup::Core::UnitTests {
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
-			// The write time that was read at the start of the build and what is there now
-			auto cachedTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
 			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -587,8 +566,6 @@ namespace Soup::Core::UnitTests {
 				std::unordered_map<
 					FileId,
 					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
-					{2, cachedTime},
-					{3, cachedTime},
 				}));
 
 			// Setup the input parameters
@@ -629,9 +606,6 @@ namespace Soup::Core::UnitTests {
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
-			// The write time that was read at the start of the build and what is there now
-			auto cachedTime = std::chrono::clock_cast<std::chrono::file_clock>(
-				std::chrono::sys_days(May / 22 / 2015) + 9h + 10min);
 			auto beforeTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -653,7 +627,6 @@ namespace Soup::Core::UnitTests {
 				std::unordered_map<
 					FileId,
 					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
-					{2, cachedTime},
 				}));
 
 			// Setup the input parameters

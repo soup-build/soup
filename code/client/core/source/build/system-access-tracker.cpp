@@ -23,7 +23,6 @@ namespace Soup::Core {
 		// Paths are kept as reported, the monitor decides if one ends in a separator
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
-		// Directories whose entries are an input
 		std::set<std::string> _listedDirectory;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;

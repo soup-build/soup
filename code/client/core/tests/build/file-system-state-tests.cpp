@@ -141,6 +141,50 @@ namespace Soup::Core::UnitTests {
 				"Verify last write time matches expected.");
 		}
 
+		// The write time of a directory changes when a file is added to it, the one that
+		// was read before is read again. The directory above it is left alone.
+		// [[Fact]]
+		void InvalidateParentDirectoryWriteTimes_ReadsDirectoryAgain() {
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto oldTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto newTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			fileSystem->CreateMockFile(Path("C:/Root/Out/"), std::make_shared<MockFile>(newTime));
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/Root/")},
+					{2, Path("C:/Root/Out/")},
+					{3, Path("C:/Root/Out/File.txt")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, oldTime},
+					{2, oldTime},
+				}));
+
+			uut.InvalidateParentDirectoryWriteTimes({3});
+
+			Assert::AreEqual(
+				std::optional<std::chrono::time_point<std::chrono::file_clock>>(newTime),
+				uut.GetLastWriteTime(2),
+				"Verify the directory is read again.");
+			Assert::AreEqual(
+				std::optional<std::chrono::time_point<std::chrono::file_clock>>(oldTime),
+				uut.GetLastWriteTime(1),
+				"Verify the directory above is not read again.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/Root/Out/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
 		// [[Fact]]
 		void TryFindFileId_Missing() {
 			auto uut = FileSystemState(10, std::unordered_map<FileId, Path>({}));
