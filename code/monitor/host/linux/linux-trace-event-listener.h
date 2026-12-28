@@ -111,8 +111,14 @@ namespace Monitor::Linux {
 					// open(path, flags, mode)
 					auto path = std::string();
 					auto oflag = (int32_t)args[1];
-					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path))
-						m_monitor->OnOpen(path, oflag, result, registers.Error);
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path)) {
+						m_monitor->OnOpen(
+							path,
+							oflag,
+							result,
+							registers.Error,
+							FindFailedOpenTarget(pid, path, oflag, registers));
+					}
 					break;
 				}
 				case SCMP_SYS(openat): {
@@ -120,8 +126,15 @@ namespace Monitor::Linux {
 					auto dirfd = (int32_t)args[0];
 					auto path = std::string();
 					auto oflag = (int32_t)args[2];
-					if (TryReadPath(pid, dirfd, args[1], registers, path))
-						m_monitor->OnOpenAt(dirfd, path, oflag, result, registers.Error);
+					if (TryReadPath(pid, dirfd, args[1], registers, path)) {
+						m_monitor->OnOpenAt(
+							dirfd,
+							path,
+							oflag,
+							result,
+							registers.Error,
+							FindFailedOpenTarget(pid, path, oflag, registers));
+					}
 					break;
 				}
 				case SCMP_SYS(openat2): {
@@ -130,8 +143,15 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					int32_t oflag = 0;
 					if (TryReadPath(pid, dirfd, args[1], registers, path) &&
-						TryReadOpenHowFlags(pid, args[2], registers, oflag))
-						m_monitor->OnOpenAt2(dirfd, path, oflag, result, registers.Error);
+						TryReadOpenHowFlags(pid, args[2], registers, oflag)) {
+						m_monitor->OnOpenAt2(
+							dirfd,
+							path,
+							oflag,
+							result,
+							registers.Error,
+							FindFailedOpenTarget(pid, path, oflag, registers));
+					}
 					break;
 				}
 				case SCMP_SYS(rename): {
@@ -484,6 +504,32 @@ namespace Monitor::Linux {
 					target = FindLinkTarget(pid, path);
 				else if (S_ISDIR(status.st_mode))
 					target = PathQueryTarget::Directory;
+			}
+
+			return target;
+		}
+
+		/// <summary>
+		/// What is at the path of an open call that failed. Nothing for a path that was
+		/// not found, and for a path that cannot be looked at either.
+		/// </summary>
+		PathQueryTarget FindFailedOpenTarget(
+			pid_t pid, const std::string &path, int32_t flags, const SysCallStatus &status) {
+			auto target = PathQueryTarget::None;
+			if (status.Return == -1 && status.Error != ENOENT) {
+				auto traceePath = GetTraceePath(pid, path);
+				auto followSymlinks = (flags & O_NOFOLLOW) == 0;
+				struct stat found;
+				auto isFound = followSymlinks ? stat(traceePath.c_str(), &found) == 0
+											  : lstat(traceePath.c_str(), &found) == 0;
+				if (isFound) {
+					if (S_ISLNK(found.st_mode))
+						target = FindLinkTarget(pid, path);
+					else if (S_ISDIR(found.st_mode))
+						target = PathQueryTarget::Directory;
+					else
+						target = PathQueryTarget::File;
+				}
 			}
 
 			return target;

@@ -69,9 +69,13 @@ namespace Monitor::Linux {
 		}
 
 		void OnOpen(
-			std::string_view path, int32_t oflag, int32_t result, int32_t error) override final {
-			_monitor1->OnOpen(path, oflag, result, error);
-			_monitor2->OnOpen(path, oflag, result, error);
+			std::string_view path,
+			int32_t oflag,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
+			_monitor1->OnOpen(path, oflag, result, error, failedTarget);
+			_monitor2->OnOpen(path, oflag, result, error, failedTarget);
 		}
 
 		void OnOpenAt(
@@ -79,9 +83,10 @@ namespace Monitor::Linux {
 			std::string_view pathname,
 			int32_t flags,
 			int32_t result,
-			int32_t error) override final {
-			_monitor1->OnOpenAt(dirfd, pathname, flags, result, error);
-			_monitor2->OnOpenAt(dirfd, pathname, flags, result, error);
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
+			_monitor1->OnOpenAt(dirfd, pathname, flags, result, error, failedTarget);
+			_monitor2->OnOpenAt(dirfd, pathname, flags, result, error, failedTarget);
 		}
 
 		void OnOpenAt2(
@@ -89,9 +94,10 @@ namespace Monitor::Linux {
 			std::string_view pathname,
 			int32_t flags,
 			int32_t result,
-			int32_t error) override final {
-			_monitor1->OnOpenAt2(dirfd, pathname, flags, result, error);
-			_monitor2->OnOpenAt2(dirfd, pathname, flags, result, error);
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
+			_monitor1->OnOpenAt2(dirfd, pathname, flags, result, error, failedTarget);
+			_monitor2->OnOpenAt2(dirfd, pathname, flags, result, error, failedTarget);
 		}
 
 		void OnRemove(std::string_view pathname, int32_t result) override final {

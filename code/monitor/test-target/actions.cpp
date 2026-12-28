@@ -173,9 +173,28 @@ namespace Monitor::TestTarget {
 			result = syscall(SYS_openat2, AT_FDCWD, path, &how, sizeof(how));
 		} else if (call == "openat-read-write")
 			result = syscall(SYS_openat, AT_FDCWD, path, O_RDWR);
+		else if (call == "openat-write")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_WRONLY);
+		else if (call == "openat-directory")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_DIRECTORY);
+		else if (call == "openat-create-exclusive")
+			result = syscall(SYS_openat, AT_FDCWD, path, O_RDWR | O_CREAT | O_EXCL, 0600);
 		else if (call == "openat-unnamed")
 			result = syscall(SYS_openat, AT_FDCWD, path, O_TMPFILE | O_RDWR, 0600);
-		else
+		else if (call == "openat-unnamed-link") {
+			// Make a file without a name and then give it one
+			result = syscall(SYS_openat, AT_FDCWD, path, O_TMPFILE | O_RDWR, 0600);
+			if (result != -1) {
+				auto descriptorPath = std::string("/proc/self/fd/") + std::to_string(result);
+				result = syscall(
+					SYS_linkat,
+					AT_FDCWD,
+					descriptorPath.c_str(),
+					AT_FDCWD,
+					secondPath,
+					AT_SYMLINK_FOLLOW);
+			}
+		} else
 			isKnown = false;
 
 		return !isKnown ? Fail("unknown system call") : result != -1 ? 0 : 1;

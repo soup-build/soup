@@ -81,8 +81,12 @@ namespace Monitor::Linux {
 		}
 
 		void OnOpen(
-			std::string_view path, int32_t oflag, int32_t result, int32_t error) override final {
-			TouchOpen(path, oflag, result, error);
+			std::string_view path,
+			int32_t oflag,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
+			TouchOpen(path, oflag, result, error, failedTarget);
 		}
 
 		void OnOpenAt(
@@ -90,8 +94,9 @@ namespace Monitor::Linux {
 			std::string_view pathname,
 			int32_t flags,
 			int32_t result,
-			int32_t error) override final {
-			TouchOpen(pathname, flags, result, error);
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
+			TouchOpen(pathname, flags, result, error, failedTarget);
 		}
 
 		void OnOpenAt2(
@@ -99,8 +104,9 @@ namespace Monitor::Linux {
 			std::string_view pathname,
 			int32_t flags,
 			int32_t result,
-			int32_t error) override final {
-			TouchOpen(pathname, flags, result, error);
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
+			TouchOpen(pathname, flags, result, error, failedTarget);
 		}
 
 		void OnRemove(std::string_view pathname, int32_t result) override final {
@@ -234,7 +240,12 @@ namespace Monitor::Linux {
 		/// <summary>
 		/// Record what an open call did
 		/// </summary>
-		void TouchOpen(std::string_view fileName, int32_t flags, int32_t result, int32_t error) {
+		void TouchOpen(
+			std::string_view fileName,
+			int32_t flags,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget failedTarget) {
 			bool isWriteOnly = (flags & O_ACCMODE) == O_WRONLY;
 			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
 			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
@@ -242,12 +253,17 @@ namespace Monitor::Linux {
 			bool wasBlocked = false;
 
 			if (result == -1) {
-				// Other failures (permissions, a file that is in the way) say nothing
-				// about existence
-				if ((isReadWrite || isReadOnly) && (error == ENOENT || error == ENOTDIR))
+				if (failedTarget != PathQueryTarget::None) {
+					// The open failed on something that is there, which the operation
+					// now knows about
+					TouchPathQuery(fileName, true, 0, failedTarget);
+				} else if ((isReadWrite || isReadOnly) && (error == ENOENT || error == ENOTDIR)) {
 					TouchFileRead(fileName, false, wasBlocked);
+				}
 			} else if (isUnnamed) {
-				// The path is the directory of a file that never gets a name
+				// The path is the directory the file is made in, the file has no name.
+				// A link that gives it one is reported as a write of that name.
+				TouchPathQuery(fileName, true, 0, PathQueryTarget::Directory);
 			} else {
 				// TODO: Warn about RW
 				if (isWriteOnly || isReadWrite)

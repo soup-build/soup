@@ -59,7 +59,11 @@ namespace Monitor::Linux {
 		}
 
 		void OnOpen(
-			std::string_view path, int32_t oflag, int32_t result, int32_t error) override final {
+			std::string_view path,
+			int32_t oflag,
+			int32_t result,
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
 			m_stream << "open(" << path << ", " << oflag << ") = " << result << std::endl;
 		}
 
@@ -68,7 +72,8 @@ namespace Monitor::Linux {
 			std::string_view pathname,
 			int32_t flags,
 			int32_t result,
-			int32_t error) override final {
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
 			m_stream << "openat(" << dirfd << ", " << pathname << ", " << flags << ") = " << result
 					 << std::endl;
 		}
@@ -78,7 +83,8 @@ namespace Monitor::Linux {
 			std::string_view pathname,
 			int32_t flags,
 			int32_t result,
-			int32_t error) override final {
+			int32_t error,
+			PathQueryTarget failedTarget) override final {
 			m_stream << "openat2(" << dirfd << ", " << pathname << ", " << flags << ") = " << result
 					 << std::endl;
 		}
