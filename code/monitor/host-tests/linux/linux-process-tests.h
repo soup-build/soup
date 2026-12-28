@@ -220,53 +220,57 @@ namespace Monitor::Tests {
 		}
 
 		// An opened file is reported without a trailing separator
-		// [[Fact]]
-		void Open_File_IsReportedAsFile() {
+		// [[Theory]]
+		// [[InlineData("open")]]
+		// [[InlineData("openat")]]
+		// [[InlineData("openat2")]]
+		void Open_File_IsReportedAsFile(std::string call) {
 			m_context.WriteFile("open-file.txt");
 			auto file = m_context.GetFile("open-file.txt");
 
-			for (auto call : {"open", "openat", "openat2"}) {
-				auto result = m_context.Run({"syscall", call, file});
+			auto result = m_context.Run({"syscall", call, file});
 
-				result.VerifyExitCode(0);
-				result.VerifyEvent(std::format("read: {} exists", file));
-				result.Verify(
-					!result.HasEvent(std::format("open: {}/", file)) &&
-						!result.HasEvent(std::format("read: {}/ exists", file)),
-					"Verify the file is not reported as a directory");
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.Verify(
+				!result.HasEvent(std::format("open: {}/", file)) &&
+					!result.HasEvent(std::format("read: {}/ exists", file)),
+				"Verify the file is not reported as a directory");
 		}
 
 		// An opened directory is reported with a trailing separator however the
 		// program spelled it, and as opened since its entries can be read
-		// [[Fact]]
-		void Open_Directory_IsReportedAsOpenedDirectory() {
+		// [[Theory]]
+		// [[InlineData("open", "")]]
+		// [[InlineData("open", "/")]]
+		// [[InlineData("openat", "")]]
+		// [[InlineData("openat", "/")]]
+		// [[InlineData("openat2", "")]]
+		// [[InlineData("openat2", "/")]]
+		void Open_Directory_IsReportedAsOpenedDirectory(std::string call, std::string separator) {
 			std::filesystem::create_directory(m_context.GetRoot() / "open-directory");
 			auto directory = m_context.GetFile("open-directory");
 
-			for (auto call : {"open", "openat", "openat2"}) {
-				for (auto &spelling : {directory, directory + "/"}) {
-					auto result = m_context.Run({"syscall", call, spelling});
+			auto result = m_context.Run({"syscall", call, directory + separator});
 
-					result.VerifyExitCode(0);
-					result.VerifyEvent(std::format("open: {}/", directory));
-					result.Verify(
-						!result.HasEvent(std::format("read: {} exists", directory)),
-						"Verify the directory is not reported as a file");
-				}
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("open: {}/", directory));
+			result.Verify(
+				!result.HasEvent(std::format("read: {} exists", directory)),
+				"Verify the directory is not reported as a file");
 		}
 
-		// [[Fact]]
-		void Open_MissingPath_IsReportedMissing() {
+		// [[Theory]]
+		// [[InlineData("open")]]
+		// [[InlineData("openat")]]
+		// [[InlineData("openat2")]]
+		void Open_MissingPath_IsReportedMissing(std::string call) {
 			auto file = m_context.GetFile("open-missing.txt");
 
-			for (auto call : {"open", "openat", "openat2"}) {
-				auto result = m_context.Run({"syscall", call, file});
+			auto result = m_context.Run({"syscall", call, file});
 
-				result.VerifyExitCode(1);
-				result.VerifyEvent(std::format("read: {} missing", file));
-			}
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} missing", file));
 		}
 
 		// A path under a file cannot exist
@@ -432,72 +436,74 @@ namespace Monitor::Tests {
 			result.VerifyNoEventContaining("delete: ");
 		}
 
-		// [[Fact]]
-		void Rename_File_IsReportedAsFile() {
-			for (auto call : {"rename", "renameat", "renameat2"}) {
-				m_context.WriteFile("rename-file-old.txt");
-				auto oldFile = m_context.GetFile("rename-file-old.txt");
-				auto newFile = m_context.GetFile("rename-file-new.txt");
+		// [[Theory]]
+		// [[InlineData("rename")]]
+		// [[InlineData("renameat")]]
+		// [[InlineData("renameat2")]]
+		void Rename_File_IsReportedAsFile(std::string call) {
+			m_context.WriteFile("rename-file-old.txt");
+			auto oldFile = m_context.GetFile("rename-file-old.txt");
+			auto newFile = m_context.GetFile("rename-file-new.txt");
 
-				auto result = m_context.Run({"syscall", call, oldFile, newFile});
+			auto result = m_context.Run({"syscall", call, oldFile, newFile});
 
-				result.VerifyExitCode(0);
-				result.VerifyEvent(std::format("delete: {}", oldFile));
-				result.VerifyEvent(std::format("write: {}", newFile));
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("delete: {}", oldFile));
+			result.VerifyEvent(std::format("write: {}", newFile));
 		}
 
-		// [[Fact]]
-		void Rename_Directory_IsReportedAsDirectory() {
-			for (auto call : {"rename", "renameat", "renameat2"}) {
-				auto oldName = std::format("{}-directory-old", call);
-				auto newName = std::format("{}-directory-new", call);
-				std::filesystem::create_directory(m_context.GetRoot() / oldName);
-				auto oldDirectory = m_context.GetFile(oldName);
-				auto newDirectory = m_context.GetFile(newName);
+		// [[Theory]]
+		// [[InlineData("rename")]]
+		// [[InlineData("renameat")]]
+		// [[InlineData("renameat2")]]
+		void Rename_Directory_IsReportedAsDirectory(std::string call) {
+			auto oldName = std::format("{}-directory-old", call);
+			auto newName = std::format("{}-directory-new", call);
+			std::filesystem::create_directory(m_context.GetRoot() / oldName);
+			auto oldDirectory = m_context.GetFile(oldName);
+			auto newDirectory = m_context.GetFile(newName);
 
-				auto result = m_context.Run({"syscall", call, oldDirectory, newDirectory});
+			auto result = m_context.Run({"syscall", call, oldDirectory, newDirectory});
 
-				result.VerifyExitCode(0);
-				result.VerifyEvent(std::format("delete: {}/", oldDirectory));
-				result.VerifyEvent(std::format("write: {}/", newDirectory));
-				result.Verify(
-					!result.HasEvent(std::format("write: {}", newDirectory)),
-					"Verify the directory is not reported as a file");
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("delete: {}/", oldDirectory));
+			result.VerifyEvent(std::format("write: {}/", newDirectory));
+			result.Verify(
+				!result.HasEvent(std::format("write: {}", newDirectory)),
+				"Verify the directory is not reported as a file");
 		}
 
 		// A delete is reported once, in the form of what the call removes
-		// [[Fact]]
-		void Delete_File_IsReportedAsFile() {
-			for (auto call : {"unlink", "unlinkat"}) {
-				m_context.WriteFile("delete-file.txt");
-				auto file = m_context.GetFile("delete-file.txt");
+		// [[Theory]]
+		// [[InlineData("unlink")]]
+		// [[InlineData("unlinkat")]]
+		void Delete_File_IsReportedAsFile(std::string call) {
+			m_context.WriteFile("delete-file.txt");
+			auto file = m_context.GetFile("delete-file.txt");
 
-				auto result = m_context.Run({"syscall", call, file});
+			auto result = m_context.Run({"syscall", call, file});
 
-				result.VerifyExitCode(0);
-				result.VerifyEvent(std::format("delete: {}", file));
-				result.Verify(
-					!result.HasEvent(std::format("delete: {}/", file)),
-					"Verify the file is not reported as a directory");
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("delete: {}", file));
+			result.Verify(
+				!result.HasEvent(std::format("delete: {}/", file)),
+				"Verify the file is not reported as a directory");
 		}
 
-		// [[Fact]]
-		void Delete_Directory_IsReportedAsDirectory() {
-			for (auto call : {"rmdir", "unlinkat-directory"}) {
-				std::filesystem::create_directory(m_context.GetRoot() / "delete-directory");
-				auto directory = m_context.GetFile("delete-directory");
+		// [[Theory]]
+		// [[InlineData("rmdir")]]
+		// [[InlineData("unlinkat-directory")]]
+		void Delete_Directory_IsReportedAsDirectory(std::string call) {
+			std::filesystem::create_directory(m_context.GetRoot() / "delete-directory");
+			auto directory = m_context.GetFile("delete-directory");
 
-				auto result = m_context.Run({"syscall", call, directory});
+			auto result = m_context.Run({"syscall", call, directory});
 
-				result.VerifyExitCode(0);
-				result.VerifyEvent(std::format("delete: {}/", directory));
-				result.Verify(
-					!result.HasEvent(std::format("delete: {}", directory)),
-					"Verify the directory is not reported as a file");
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("delete: {}/", directory));
+			result.Verify(
+				!result.HasEvent(std::format("delete: {}", directory)),
+				"Verify the directory is not reported as a file");
 		}
 
 		// [[Fact]]
@@ -582,15 +588,49 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory", [&]() {
 			testClass->SystemCall_Directory_IsReportedAsDirectory();
 		});
-		state += RunMonitorTest(className, "Open_File_IsReportedAsFile", [&]() {
-			testClass->Open_File_IsReportedAsFile();
+		state += RunMonitorTest(className, "Open_File_IsReportedAsFile(\"open\")", [&]() {
+			testClass->Open_File_IsReportedAsFile("open");
 		});
-		state += RunMonitorTest(className, "Open_Directory_IsReportedAsOpenedDirectory", [&]() {
-			testClass->Open_Directory_IsReportedAsOpenedDirectory();
+		state += RunMonitorTest(className, "Open_File_IsReportedAsFile(\"openat\")", [&]() {
+			testClass->Open_File_IsReportedAsFile("openat");
 		});
-		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing", [&]() {
-			testClass->Open_MissingPath_IsReportedMissing();
+		state += RunMonitorTest(className, "Open_File_IsReportedAsFile(\"openat2\")", [&]() {
+			testClass->Open_File_IsReportedAsFile("openat2");
 		});
+		state += RunMonitorTest(
+			className, "Open_Directory_IsReportedAsOpenedDirectory(\"open\", \"\")", [&]() {
+				testClass->Open_Directory_IsReportedAsOpenedDirectory("open", "");
+			});
+		state += RunMonitorTest(
+			className, "Open_Directory_IsReportedAsOpenedDirectory(\"open\", \"/\")", [&]() {
+				testClass->Open_Directory_IsReportedAsOpenedDirectory("open", "/");
+			});
+		state += RunMonitorTest(
+			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat\", \"\")", [&]() {
+				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat", "");
+			});
+		state += RunMonitorTest(
+			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat\", \"/\")", [&]() {
+				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat", "/");
+			});
+		state += RunMonitorTest(
+			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat2\", \"\")", [&]() {
+				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat2", "");
+			});
+		state += RunMonitorTest(
+			className, "Open_Directory_IsReportedAsOpenedDirectory(\"openat2\", \"/\")", [&]() {
+				testClass->Open_Directory_IsReportedAsOpenedDirectory("openat2", "/");
+			});
+		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"open\")", [&]() {
+			testClass->Open_MissingPath_IsReportedMissing("open");
+		});
+		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"openat\")", [&]() {
+			testClass->Open_MissingPath_IsReportedMissing("openat");
+		});
+		state +=
+			RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"openat2\")", [&]() {
+				testClass->Open_MissingPath_IsReportedMissing("openat2");
+			});
 		state += RunMonitorTest(className, "Open_PathUnderFile_IsReportedMissing", [&]() {
 			testClass->Open_PathUnderFile_IsReportedMissing();
 		});
@@ -626,18 +666,41 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Rename_Exchange_BothNamesAreWritten", [&]() {
 			testClass->Rename_Exchange_BothNamesAreWritten();
 		});
-		state += RunMonitorTest(className, "Rename_File_IsReportedAsFile", [&]() {
-			testClass->Rename_File_IsReportedAsFile();
+		state += RunMonitorTest(className, "Rename_File_IsReportedAsFile(\"rename\")", [&]() {
+			testClass->Rename_File_IsReportedAsFile("rename");
 		});
-		state += RunMonitorTest(className, "Rename_Directory_IsReportedAsDirectory", [&]() {
-			testClass->Rename_Directory_IsReportedAsDirectory();
+		state += RunMonitorTest(className, "Rename_File_IsReportedAsFile(\"renameat\")", [&]() {
+			testClass->Rename_File_IsReportedAsFile("renameat");
 		});
-		state += RunMonitorTest(className, "Delete_File_IsReportedAsFile", [&]() {
-			testClass->Delete_File_IsReportedAsFile();
+		state += RunMonitorTest(className, "Rename_File_IsReportedAsFile(\"renameat2\")", [&]() {
+			testClass->Rename_File_IsReportedAsFile("renameat2");
 		});
-		state += RunMonitorTest(className, "Delete_Directory_IsReportedAsDirectory", [&]() {
-			testClass->Delete_Directory_IsReportedAsDirectory();
+		state +=
+			RunMonitorTest(className, "Rename_Directory_IsReportedAsDirectory(\"rename\")", [&]() {
+				testClass->Rename_Directory_IsReportedAsDirectory("rename");
+			});
+		state += RunMonitorTest(
+			className, "Rename_Directory_IsReportedAsDirectory(\"renameat\")", [&]() {
+				testClass->Rename_Directory_IsReportedAsDirectory("renameat");
+			});
+		state += RunMonitorTest(
+			className, "Rename_Directory_IsReportedAsDirectory(\"renameat2\")", [&]() {
+				testClass->Rename_Directory_IsReportedAsDirectory("renameat2");
+			});
+		state += RunMonitorTest(className, "Delete_File_IsReportedAsFile(\"unlink\")", [&]() {
+			testClass->Delete_File_IsReportedAsFile("unlink");
 		});
+		state += RunMonitorTest(className, "Delete_File_IsReportedAsFile(\"unlinkat\")", [&]() {
+			testClass->Delete_File_IsReportedAsFile("unlinkat");
+		});
+		state +=
+			RunMonitorTest(className, "Delete_Directory_IsReportedAsDirectory(\"rmdir\")", [&]() {
+				testClass->Delete_Directory_IsReportedAsDirectory("rmdir");
+			});
+		state += RunMonitorTest(
+			className, "Delete_Directory_IsReportedAsDirectory(\"unlinkat-directory\")", [&]() {
+				testClass->Delete_Directory_IsReportedAsDirectory("unlinkat-directory");
+			});
 		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
 			testClass->SystemCall_LinkCalls_AreReported();
 		});
