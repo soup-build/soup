@@ -117,6 +117,12 @@ export TestState RunBuildEvaluateEngineTests() {
 		[&testClass]() {
 			testClass->Evaluate_OneOperation_Incremental_OpenedDirectory_Altered_OutOfDate();
 		});
+	state += Soup::Test::RunTest(
+		className,
+		"Evaluate_OneOperation_Incremental_OpenedDirectory_Missing_OutOfDate",
+		[&testClass]() {
+			testClass->Evaluate_OneOperation_Incremental_OpenedDirectory_Missing_OutOfDate();
+		});
 
 	return state;
 }

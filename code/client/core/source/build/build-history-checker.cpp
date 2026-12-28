@@ -58,6 +58,10 @@ namespace Soup::Core {
 		bool IsAnyDirectoryAltered(
 			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime,
 			const std::vector<FileId> &directories) {
+			// An operation that ran earlier in this build may have added an entry after
+			// the write time was read
+			_fileSystemState.InvalidateFileWriteTimes(directories);
+
 			auto findAltered =
 				std::find_if(directories.begin(), directories.end(), [&](FileId directory) {
 					auto lastWriteTime = _fileSystemState.GetLastWriteTime(directory);

@@ -41,6 +41,10 @@ export TestState RunBuildHistoryCheckerTests() {
 			testClass->IsAnyDirectoryAltered_SingleDirectory_NotAltered();
 		});
 	state += Soup::Test::RunTest(
+		className, "IsAnyDirectoryAltered_SingleDirectory_SameTime", [&testClass]() {
+			testClass->IsAnyDirectoryAltered_SingleDirectory_SameTime();
+		});
+	state += Soup::Test::RunTest(
 		className, "IsAnyDirectoryAltered_SingleDirectory_Altered", [&testClass]() {
 			testClass->IsAnyDirectoryAltered_SingleDirectory_Altered();
 		});
