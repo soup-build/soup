@@ -710,8 +710,8 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// What a successful rename or symlink call left at a path. A link is what it
-		/// leads to, as it is when it is read.
+		/// What a successful rename, symlink or write time call left at a path. A link
+		/// is what it leads to, as it is when it is read.
 		/// </summary>
 		PathQueryTarget FindRenamedTarget(pid_t pid, const std::string &path, int32_t result) {
 			auto target = PathQueryTarget::None;
@@ -719,7 +719,7 @@ namespace Monitor::Linux {
 				target = FindExistingTarget(pid, path, true);
 				if (target == PathQueryTarget::None) {
 					throw std::runtime_error(
-						"Failed to find what a system call that succeeded created");
+						"Failed to find what a system call that succeeded left at its path");
 				}
 			}
 
