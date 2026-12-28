@@ -59,6 +59,7 @@ export import :BuildEvaluateEngine;
 import :BuildEvaluateGraphState;
 export import :BuildFailedException;
 export import :BuildHistoryChecker;
+import :BuildObservedStateChecker;
 export import :BuildLoadEngine;
 export import :BuildRunner;
 export import :Build;
