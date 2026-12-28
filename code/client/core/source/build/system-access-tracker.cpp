@@ -22,7 +22,7 @@ namespace Soup::Core {
 		int _activeProcessCount;
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
-		// Directories whose entries are an input, each one is also in the input
+		// Directories whose entries are an input
 		std::set<std::string> _openedDirectory;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
@@ -94,7 +94,12 @@ namespace Soup::Core {
 				Log::Diag("TouchDirectoryOpen {}", value);
 #endif
 
-				_input.insert(value);
+				// A directory the operation made is its output, what is put in it later
+				// is still an input
+				if (!_output.contains(value)) {
+					_input.insert(value);
+				}
+
 				_openedDirectory.insert(std::move(value));
 			}
 		}

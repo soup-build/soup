@@ -126,6 +126,10 @@ export TestState RunSystemAccessTrackerTests() {
 		className, "VerifyResult_DeleteOnCloseThenWritten_IsRemoved", [&testClass]() {
 			testClass->VerifyResult_DeleteOnCloseThenWritten_IsRemoved();
 		});
+	state +=
+		Soup::Test::RunTest(className, "TouchDirectoryOpen_OwnOutput_IsNotInput", [&testClass]() {
+			testClass->TouchDirectoryOpen_OwnOutput_IsNotInput();
+		});
 
 	return state;
 }

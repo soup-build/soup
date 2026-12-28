@@ -407,6 +407,37 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
+		// A directory the operation made and then opened is its output and not an input, its
+		// entries are still checked
+		// [[Fact]]
+		void TouchDirectoryOpen_OwnOutput_IsNotInput() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/Directory/"), false);
+			uut.TouchDirectoryOpen(Path("C:/Root/Directory/"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Directory/"}),
+				uut.GetOpenedDirectory(),
+				"Verify opened directory matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Directory/"}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
 		// Asking about a directory does not depend on its entries
 		// [[Fact]]
 		void TouchFileRead_ExistsDirectory_IsNotOpenedDirectory() {

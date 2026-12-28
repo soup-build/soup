@@ -2714,6 +2714,9 @@ namespace Soup::Core::UnitTests {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Directory/"),
+				std::make_shared<MockFile>(directoryTime));
 			auto fileSystemState = FileSystemState(
 				4,
 				std::unordered_map<FileId, Path>({
@@ -2833,7 +2836,9 @@ namespace Soup::Core::UnitTests {
 
 			// Verify expected file system requests
 			Assert::AreEqual(
-				std::vector<std::string>({}),
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Directory/",
+				}),
 				fileSystem->GetRequests(),
 				"Verify file system requests match expected.");
 		}
@@ -2854,7 +2859,10 @@ namespace Soup::Core::UnitTests {
 			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 7min);
 
-			// An entry was added or removed after the operation ran
+			// An entry was added or removed after the operation ran, and after the write
+			// time of the directory was read at the start of this build
+			auto cachedDirectoryTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 6min);
 			auto directoryTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
@@ -2863,6 +2871,9 @@ namespace Soup::Core::UnitTests {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Directory/"),
+				std::make_shared<MockFile>(directoryTime));
 			auto fileSystemState = FileSystemState(
 				4,
 				std::unordered_map<FileId, Path>({
@@ -2878,7 +2889,7 @@ namespace Soup::Core::UnitTests {
 					{1, inputTime},
 					{2, outputTime},
 					{3, executableInputTime},
-					{4, directoryTime},
+					{4, cachedDirectoryTime},
 				}));
 
 			// Register the test process manager
@@ -2976,6 +2987,175 @@ namespace Soup::Core::UnitTests {
 					"DIAG: Previous successful result 2015-05-22 09:10:00.000000",
 					"INFO: Directory altered after last evaluate "
 					"[C:/TestWorkingDirectory/Directory/]",
+					"HIGH: TestCommand: 1",
+					"DIAG: Execute: [C:/TestWorkingDirectory/] ./Command.exe Arguments",
+					"DIAG: Allowed Read Access:",
+					"DIAG: Allowed Write Access:",
+					"DIAG: Operation success: 1970-01-01 00:00:00.000000",
+					"DIAG: Worker thread end 1",
+					"DIAG: Build evaluation end",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+
+			// Verify expected file system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Directory/",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+
+			// Verify expected process requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+					"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+					"ProcessStart: 1",
+					"WaitForExit: 1",
+					"GetStandardOutput: 1",
+					"GetStandardError: 1",
+					"GetExitCode: 1",
+				}),
+				monitorProcessManager->GetRequests(),
+				"Verify monitor process manager requests match expected.");
+		}
+
+		// [[Fact]]
+		void Evaluate_OneOperation_Incremental_OpenedDirectory_Missing_OutOfDate() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test system
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+
+			// Setup the input/output files to be up to date
+			auto outputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 8min);
+			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 7min);
+
+			// The directory the operation opened is gone
+			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 9min);
+
+			// Register the test file system
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				4,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/InputFile.in")},
+					{2, Path("C:/TestWorkingDirectory/OutputFile.out")},
+					{3, Path("C:/TestWorkingDirectory/Command.exe")},
+					{4, Path("C:/TestWorkingDirectory/Directory/")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, inputTime},
+					{2, outputTime},
+					{3, executableInputTime},
+					{4, std::nullopt},
+				}));
+
+			// Register the test process manager
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			// Setup the input build state
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+
+			// Evaluate the build
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{
+							1,
+						},
+						{
+							2,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults(
+				{
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::sys_days(May / 22 / 2015) + 9h + 10min),
+						 {
+							 1,
+							 4,
+						 },
+						 {
+							 4,
+						 },
+						 {
+							 2,
+						 },
+						 std::nullopt)},
+				});
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+
+			// Verify operation results
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>({
+					{1,
+					 OperationResult(
+						 true,
+						 std::chrono::clock_cast<std::chrono::file_clock>(
+							 std::chrono::time_point<std::chrono::system_clock>()),
+						 {},
+						 {},
+						 {},
+						 std::nullopt)},
+				}),
+				operationResults.GetResults(),
+				"Verify operation results match expected.");
+
+			// Verify expected system requests
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"GetCurrentTime",
+				}),
+				system->GetRequests(),
+				"Verify system requests match expected.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"DIAG: Build evaluation start 1",
+					"DIAG: Worker thread start 1",
+					"DIAG: Check for previous operation invocation",
+					"DIAG: Previous successful result 2015-05-22 09:10:00.000000",
+					"INFO: File Missing [C:/TestWorkingDirectory/Directory/]",
 					"HIGH: TestCommand: 1",
 					"DIAG: Execute: [C:/TestWorkingDirectory/] ./Command.exe Arguments",
 					"DIAG: Allowed Read Access:",
