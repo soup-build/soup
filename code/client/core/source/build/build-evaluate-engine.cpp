@@ -17,7 +17,6 @@ module;
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 export module Soup.Core:BuildEvaluateEngine;

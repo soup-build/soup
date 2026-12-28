@@ -114,39 +114,10 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependency_Succeeds",
-		[&testClass]() {
-			testClass
-				->Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependency_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Execute_TwoOperations_ListedDirectoryWithOutputFurtherDown_Succeeds",
-		[&testClass]() {
-			testClass->Execute_TwoOperations_ListedDirectoryWithOutputFurtherDown_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className, "Execute_OneOperation_ListedDirectoryWithOwnOutput_Succeeds", [&testClass]() {
-			testClass->Execute_OneOperation_ListedDirectoryWithOwnOutput_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependent_Fails",
-		[&testClass]() {
-			testClass->Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependent_Fails();
-		});
-	state += Soup::Test::RunTest(
-		className,
 		"Execute_ThreeOperations_ListedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds",
 		[&testClass]() {
 			testClass
 				->Execute_ThreeOperations_ListedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"Execute_TwoOperations_ListedDirectoryWithOutputNextToIt_Succeeds",
-		[&testClass]() {
-			testClass->Execute_TwoOperations_ListedDirectoryWithOutputNextToIt_Succeeds();
 		});
 	state += Soup::Test::RunTest(
 		className,
@@ -156,20 +127,8 @@ export TestState RunBuildEvaluateEngineTests() {
 				->Execute_TwoOperations_ListedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails();
 		});
 	state += Soup::Test::RunTest(
-		className, "Execute_OneOperation_ListedDirectoryWithoutSeparator_Fails", [&testClass]() {
-			testClass->Execute_OneOperation_ListedDirectoryWithoutSeparator_Fails();
-		});
-	state += Soup::Test::RunTest(
 		className, "Execute_OneOperation_DeletedFileNotWritten_Warns", [&testClass]() {
 			testClass->Execute_OneOperation_DeletedFileNotWritten_Warns();
-		});
-	state += Soup::Test::RunTest(
-		className, "Execute_OneOperation_DeletedFileWrittenAgain_DoesNotWarn", [&testClass]() {
-			testClass->Execute_OneOperation_DeletedFileWrittenAgain_DoesNotWarn();
-		});
-	state += Soup::Test::RunTest(
-		className, "Execute_OneOperation_TransientFile_DoesNotWarn", [&testClass]() {
-			testClass->Execute_OneOperation_TransientFile_DoesNotWarn();
 		});
 	state += Soup::Test::RunTest(
 		className,

@@ -56,10 +56,10 @@ import Opal;
 // Build
 export import :BuildConstants;
 export import :BuildEvaluateEngine;
-import :BuildEvaluateGraphState;
+export import :BuildEvaluateGraphState;
 export import :BuildFailedException;
 export import :BuildHistoryChecker;
-import :BuildObservedStateChecker;
+export import :BuildObservedStateChecker;
 export import :BuildLoadEngine;
 export import :BuildRunner;
 export import :Build;
