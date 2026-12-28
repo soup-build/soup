@@ -33,7 +33,7 @@ namespace Monitor::Tests {
 		}
 
 		void TouchFileDeleteOnClose(Path filePath) override final {
-			Add(std::format("delete: {}", filePath.ToString()));
+			Add(std::format("delete-on-close: {}", filePath.ToString()));
 		}
 
 		void SearchPath(std::string_view path, std::string_view filename) override final {
