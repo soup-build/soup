@@ -303,6 +303,7 @@ namespace Soup::Core {
 			// Ensure the File System State is notified of any output files that
 			// have changed
 			_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
+			_fileSystemState.InvalidateParentDirectoryWriteTimes(operationResult.ObservedOutput);
 		}
 
 		/// <summary>
@@ -448,6 +449,8 @@ namespace Soup::Core {
 				// Ensure the File System State is notified of any output files
 				// that have changed
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
+				_fileSystemState.InvalidateParentDirectoryWriteTimes(
+					operationResult.ObservedOutput);
 			} else {
 				// Abandon the remaining operations, the previous result was
 				// removed before the run
