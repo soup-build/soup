@@ -235,7 +235,12 @@ namespace Soup::Core {
 				VerifyObservedState(evaluateState, operationInfo, operationResult);
 
 				evaluateState.UpdateOperationResult(
-					operationInfo.Id, std::move(operationResult));
+					operationInfo.Id,
+					std::move(operationResult),
+					[&](const OperationResults &otherResults) {
+						VerifyListedDirectoryOrder(
+							evaluateState, operationInfo, operationResult, otherResults);
+					});
 			} else {
 				Log::Info(operationInfo.Title);
 			}
@@ -443,6 +448,108 @@ namespace Soup::Core {
 					   operationInfo.DeclaredOutput.begin(),
 					   operationInfo.DeclaredOutput.end(),
 					   isUnder);
+		}
+
+		/// <summary>
+		/// Is the path an entry of the directory and not something further down
+		/// </summary>
+		static bool IsEntryOf(const Path &directory, const Path &path) {
+			const auto &prefix = directory.ToString();
+			const auto &value = path.ToString();
+			auto isEntry = false;
+			if (value.size() > prefix.size() && value.starts_with(prefix)) {
+				// A directory ends in a separator, which is the only one allowed
+				auto separator = value.find('/', prefix.size());
+				isEntry = separator == std::string::npos || separator == value.size() - 1;
+			}
+
+			return isEntry;
+		}
+
+		/// <summary>
+		/// Does the second operation only start after the first has finished
+		/// </summary>
+		static bool IsOrderedAfter(
+			const OperationGraph &graph, OperationId first, OperationId second) {
+			auto visited = std::set<OperationId>({first});
+			auto pending = std::vector<OperationId>({first});
+			auto isFound = false;
+			while (!isFound && !pending.empty()) {
+				auto current = pending.back();
+				pending.pop_back();
+				for (auto child : graph.GetOperationInfo(current).Children) {
+					if (child == second)
+						isFound = true;
+					else if (visited.insert(child).second)
+						pending.push_back(child);
+				}
+			}
+
+			return isFound;
+		}
+
+		/// <summary>
+		/// An operation that lists a directory depends on every entry another operation
+		/// puts there, so it has to run after that operation. When it does not, what it
+		/// lists depends on the order the two happen to run in, and the entry that is
+		/// added afterwards runs it again in the next build.
+		/// </summary>
+		void VerifyListedDirectoryOrder(
+			const BuildEvaluateGraphState &evaluateState,
+			const OperationInfo &operationInfo,
+			const OperationResult &operationResult,
+			const OperationResults &otherResults) {
+			const auto &graph = evaluateState.Graph;
+
+			// What other operations put in the directories this operation listed
+			for (auto directoryId : operationResult.ObservedListedDirectory) {
+				auto directory = _fileSystemState.GetFilePath(directoryId);
+				for (const auto &[fileId, writerId] : evaluateState.GetOutputFiles()) {
+					VerifyListedEntryOrder(graph, directory, operationInfo.Id, fileId, writerId);
+				}
+
+				for (const auto &[writerId, otherResult] : otherResults.GetResults()) {
+					for (auto fileId : otherResult.ObservedOutput) {
+						VerifyListedEntryOrder(
+							graph, directory, operationInfo.Id, fileId, writerId);
+					}
+				}
+			}
+
+			// What this operation put in the directories other operations listed
+			for (const auto &[listerId, otherResult] : otherResults.GetResults()) {
+				for (auto directoryId : otherResult.ObservedListedDirectory) {
+					auto directory = _fileSystemState.GetFilePath(directoryId);
+					for (auto fileId : operationResult.ObservedOutput) {
+						VerifyListedEntryOrder(
+							graph, directory, listerId, fileId, operationInfo.Id);
+					}
+				}
+			}
+		}
+
+		void VerifyListedEntryOrder(
+			const OperationGraph &graph,
+			const Path &directory,
+			OperationId listerId,
+			FileId fileId,
+			OperationId writerId) {
+			// A result can be left from an operation that is no longer in the graph
+			const auto &operations = graph.GetOperations();
+			if (listerId != writerId && operations.contains(listerId) &&
+				operations.contains(writerId)) {
+				auto filePath = _fileSystemState.GetFilePath(fileId);
+				if (IsEntryOf(directory, filePath) && !IsOrderedAfter(graph, writerId, listerId)) {
+					auto message = std::format(
+						"Directory \"{}\" listed by operation \"{}\" has \"{}\" written "
+						"by operation \"{}\", which must be declared as input",
+						directory.ToString(),
+						graph.GetOperationInfo(listerId).Title,
+						filePath.ToString(),
+						graph.GetOperationInfo(writerId).Title);
+					throw std::runtime_error(message);
+				}
+			}
 		}
 
 		void VerifyObservedState(

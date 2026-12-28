@@ -107,6 +107,37 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
+		"Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependency_Succeeds",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_ListedDirectoryWithDeclaredOutputOfDependency_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_UndeclaredOutputInListedDirectoryOfUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_UndeclaredOutputInListedDirectoryOfUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_ListedDirectoryWithOutputFurtherDown_Succeeds",
+		[&testClass]() {
+			testClass->Execute_TwoOperations_ListedDirectoryWithOutputFurtherDown_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_ListedDirectoryWithOwnOutput_Succeeds", [&testClass]() {
+			testClass->Execute_OneOperation_ListedDirectoryWithOwnOutput_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
 		"Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate",
 		[&testClass]() {
 			testClass->Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate();

@@ -151,8 +151,18 @@ namespace Soup::Core {
 			_conditionalVariable.notify_all();
 		}
 
-		void UpdateOperationResult(OperationId operationId, OperationResult &&operationResult) {
+		/// <summary>
+		/// Store the result of an operation that was built. The verify callback is given
+		/// the results of the other operations and runs under the same lock, so that of
+		/// two operations that finish together the second one sees the first.
+		/// </summary>
+		void UpdateOperationResult(
+			OperationId operationId,
+			OperationResult &&operationResult,
+			const std::function<void(const ::Soup::Core::OperationResults &)> &verify) {
 			std::unique_lock lock(_mutex);
+
+			verify(Results);
 
 			// This is only called when an operation was built
 			_didAnyEvaluate |= true;
@@ -226,6 +236,10 @@ namespace Soup::Core {
 			} else {
 				return false;
 			}
+		}
+
+		const std::unordered_map<FileId, OperationId> &GetOutputFiles() const {
+			return OutputFileLookup;
 		}
 
 		bool TryGetOutputFileOperation(FileId fileId, OperationId &result) const {
