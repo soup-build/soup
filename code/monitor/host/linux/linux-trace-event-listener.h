@@ -335,6 +335,50 @@ namespace Monitor::Linux {
 					}
 					break;
 				}
+				case SCMP_SYS(truncate): {
+					// truncate(path, length)
+					auto path = std::string();
+					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path))
+						m_monitor->OnTruncate(path, result);
+					break;
+				}
+				case SCMP_SYS(utime):
+				case SCMP_SYS(utimes):
+				case SCMP_SYS(utimensat):
+				case SCMP_SYS(futimesat): {
+					// utime(path, times)
+					// utimes(path, times)
+					// utimensat(dirfd, path, times, flags)
+					// futimesat(dirfd, path, times)
+					bool isAt = registers.Command == SCMP_SYS(utimensat) ||
+								registers.Command == SCMP_SYS(futimesat);
+					auto dirfd = isAt ? (int32_t)args[0] : AT_FDCWD;
+					auto path = std::string();
+
+					// Without a path the call is about the file descriptor, as futimens is.
+					// Calls on a file descriptor are not traced.
+					if (TryReadQueryPath(pid, dirfd, isAt ? args[1] : args[0], registers, path))
+						m_monitor->OnUtime(path, result, FindRenamedTarget(pid, path, result));
+					break;
+				}
+				case SCMP_SYS(mknod):
+				case SCMP_SYS(mknodat): {
+					// mknod(path, mode, dev)
+					// mknodat(dirfd, path, mode, dev)
+					bool isAt = registers.Command == SCMP_SYS(mknodat);
+					auto dirfd = isAt ? (int32_t)args[0] : AT_FDCWD;
+					auto path = std::string();
+					if (TryReadPath(pid, dirfd, isAt ? args[1] : args[0], registers, path))
+						m_monitor->OnMknod(path, result);
+					break;
+				}
+				case SCMP_SYS(bind): {
+					// bind(sockfd, addr, addrlen)
+					auto path = std::string();
+					if (TryReadSocketPath(pid, args[1], (uint32_t)args[2], registers, path))
+						m_monitor->OnBind(path, result);
+					break;
+				}
 
 				// ProcessApi
 				case SCMP_SYS(clone): {
@@ -417,6 +461,42 @@ namespace Monitor::Linux {
 
 			flags = (int32_t)how;
 			return true;
+		}
+
+		/// <summary>
+		/// Read the path of a socket address that names a file, which bind creates.
+		/// Returns false for any other address and under the same conditions as
+		/// TryReadPath.
+		/// </summary>
+		bool TryReadSocketPath(
+			pid_t pid, long addr, uint32_t length, const SysCallStatus &status, std::string &path) {
+			// x86-64: the first word holds sun_family and the start of sun_path
+			static_assert(offsetof(struct sockaddr_un, sun_path) == 2);
+			const uint32_t PathOffset = 2;
+			const int PathShift = 16;
+
+			auto hasPath = false;
+			unsigned long word = 0;
+			if (length <= PathOffset) {
+				// No name, the kernel picks one that is not in the file system
+			} else if (!TryReadWord(pid, addr, word)) {
+				SkipUnreadableArgument(status, "socket address");
+			} else if ((sa_family_t)word == AF_UNIX && ((word >> PathShift) & 0xff) != 0) {
+				// A name that starts with a NUL byte is not in the file system either
+				auto value = ReadNullTerminatedStringValue(pid, addr + PathOffset);
+				if (!value.has_value()) {
+					SkipUnreadableArgument(status, "socket address");
+				} else {
+					// The length ends a path that has no NUL byte
+					if (value->size() > length - PathOffset)
+						value->resize(length - PathOffset);
+
+					path = ResolveDirectoryRelativePath(pid, AT_FDCWD, std::move(value.value()));
+					hasPath = true;
+				}
+			}
+
+			return hasPath;
 		}
 
 		/// <summary>

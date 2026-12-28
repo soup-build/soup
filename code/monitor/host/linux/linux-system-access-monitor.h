@@ -200,6 +200,30 @@ namespace Monitor::Linux {
 				TouchFileDelete(pathname, wasBlocked);
 		}
 
+		void OnTruncate(std::string_view path, int32_t result) override final {
+			bool wasBlocked = false;
+			if (result != -1)
+				TouchFileWrite(path, wasBlocked);
+		}
+
+		void OnUtime(std::string_view path, int32_t result, PathQueryTarget target) override final {
+			// The write time is what the build compares
+			if (result != -1)
+				TouchWrite(path, target);
+		}
+
+		void OnMknod(std::string_view path, int32_t result) override final {
+			bool wasBlocked = false;
+			if (result != -1)
+				TouchFileWrite(path, wasBlocked);
+		}
+
+		void OnBind(std::string_view path, int32_t result) override final {
+			bool wasBlocked = false;
+			if (result != -1)
+				TouchFileWrite(path, wasBlocked);
+		}
+
 		// ProcessApi
 		void OnClone(int32_t result) override final {
 		}

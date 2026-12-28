@@ -183,6 +183,26 @@ namespace Monitor::Linux {
 			_monitor2->OnUnlink(pathname, result);
 		}
 
+		void OnTruncate(std::string_view path, int32_t result) override final {
+			_monitor1->OnTruncate(path, result);
+			_monitor2->OnTruncate(path, result);
+		}
+
+		void OnUtime(std::string_view path, int32_t result, PathQueryTarget target) override final {
+			_monitor1->OnUtime(path, result, target);
+			_monitor2->OnUtime(path, result, target);
+		}
+
+		void OnMknod(std::string_view path, int32_t result) override final {
+			_monitor1->OnMknod(path, result);
+			_monitor2->OnMknod(path, result);
+		}
+
+		void OnBind(std::string_view path, int32_t result) override final {
+			_monitor1->OnBind(path, result);
+			_monitor2->OnBind(path, result);
+		}
+
 		// ProcessApi
 		void OnClone(int32_t result) override final {
 			_monitor1->OnClone(result);

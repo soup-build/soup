@@ -17,10 +17,13 @@ module;
 #if defined(__linux__)
 #include <fcntl.h>
 #include <linux/openat2.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #elif defined(_WIN32)
@@ -137,12 +140,44 @@ namespace Monitor::TestTarget {
 		return symlink(target, linkPath) == 0 ? Exists(linkPath) : 1;
 	}
 
+	// Open the directory a path is in, for a call that takes the name relative to it
+	int OpenParent(const char *path) {
+		auto parent = std::filesystem::path(path).parent_path();
+		return open(parent.c_str(), O_RDONLY | O_DIRECTORY);
+	}
+
+	// Bind a unix socket to a path, or to the same name outside the file system
+	long BindUnixSocket(const char *path, bool isAbstract) {
+		struct sockaddr_un address = {};
+		address.sun_family = AF_UNIX;
+		auto name = address.sun_path + (isAbstract ? 1 : 0);
+		auto size = std::string_view(path).size();
+		long result = -1;
+		if (size < sizeof(address.sun_path) - 1) {
+			std::copy_n(path, size, name);
+			auto length = offsetof(struct sockaddr_un, sun_path) + (isAbstract ? 1 : 0) + size;
+			result = bind(
+				socket(AF_UNIX, SOCK_STREAM, 0), (struct sockaddr *)&address, (socklen_t)length);
+		}
+
+		return result;
+	}
+
+	// Bind a socket that is not a unix socket
+	long BindInternetSocket() {
+		struct sockaddr_in address = {};
+		address.sin_family = AF_INET;
+		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		return bind(socket(AF_INET, SOCK_STREAM, 0), (struct sockaddr *)&address, sizeof(address));
+	}
+
 	// Make one system call directly, the C library picks different calls for the
 	// same function from one version to the next
 	export int SystemCall(std::string_view call, const char *path, const char *secondPath) {
 		struct stat status;
 		struct statx extendedStatus;
 		char buffer[4096];
+		auto name = std::filesystem::path(path).filename().string();
 		long result = -1;
 		auto isKnown = true;
 		if (call == "stat")
@@ -229,8 +264,36 @@ namespace Monitor::TestTarget {
 			result = syscall(SYS_unlinkat, AT_FDCWD, path, 0);
 		else if (call == "unlinkat-directory")
 			result = syscall(SYS_unlinkat, AT_FDCWD, path, AT_REMOVEDIR);
+		else if (call == "truncate")
+			result = syscall(SYS_truncate, path, 0);
+		else if (call == "utime")
+			result = syscall(SYS_utime, path, nullptr);
+		else if (call == "utimes")
+			result = syscall(SYS_utimes, path, nullptr);
+		else if (call == "utimensat")
+			result = syscall(SYS_utimensat, OpenParent(path), name.c_str(), nullptr, 0);
+		else if (call == "utimensat-descriptor") {
+			// No path, the times of the open file are set
+			result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY);
+			if (result != -1)
+				result = syscall(SYS_utimensat, result, nullptr, nullptr, 0);
+		} else if (call == "futimesat")
+			result = syscall(SYS_futimesat, OpenParent(path), name.c_str(), nullptr);
+		else if (call == "mknod" || call == "mknod-unlink")
+			result = syscall(SYS_mknod, path, S_IFIFO | 0600, 0);
+		else if (call == "mknodat")
+			result = syscall(SYS_mknodat, OpenParent(path), name.c_str(), S_IFIFO | 0600, 0);
+		else if (call == "bind" || call == "bind-unlink")
+			result = BindUnixSocket(path, false);
+		else if (call == "bind-abstract")
+			result = BindUnixSocket(path, true);
+		else if (call == "bind-internet")
+			result = BindInternetSocket();
 		else
 			isKnown = false;
+
+		if (result != -1 && call.ends_with("-unlink"))
+			result = syscall(SYS_unlink, path);
 
 		return !isKnown ? Fail("unknown system call") : result != -1 ? 0 : 1;
 	}
@@ -356,6 +419,14 @@ namespace Monitor::TestTarget {
 			syscall(SYS_linkat, AT_FDCWD, bad, AT_FDCWD, bad, 0),
 			syscall(SYS_symlink, bad, bad),
 			syscall(SYS_symlinkat, bad, AT_FDCWD, bad),
+			syscall(SYS_truncate, bad, 0),
+			syscall(SYS_utime, bad, nullptr),
+			syscall(SYS_utimes, bad, nullptr),
+			syscall(SYS_utimensat, AT_FDCWD, bad, nullptr, 0),
+			syscall(SYS_futimesat, AT_FDCWD, bad, nullptr),
+			syscall(SYS_mknod, bad, S_IFIFO | 0600, 0),
+			syscall(SYS_mknodat, AT_FDCWD, bad, S_IFIFO | 0600, 0),
+			syscall(SYS_bind, socket(AF_UNIX, SOCK_STREAM, 0), bad, sizeof(struct sockaddr_un)),
 		};
 		for (auto result : results) {
 			if (result != -1)

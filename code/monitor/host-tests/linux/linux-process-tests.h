@@ -575,6 +575,137 @@ namespace Monitor::Tests {
 				"Verify the directory is not reported as a file");
 		}
 
+		// Changing the content or the write time of a file by its path changes what
+		// the build compares, with no open to show for it.
+		// [[Theory]]
+		// [[InlineData("truncate")]]
+		// [[InlineData("utime")]]
+		// [[InlineData("utimes")]]
+		// [[InlineData("utimensat")]]
+		// [[InlineData("futimesat")]]
+		void Change_File_IsReportedAsWrite(std::string call) {
+			m_context.WriteFile("change-file.txt");
+			auto file = m_context.GetFile("change-file.txt");
+
+			auto result = m_context.Run({"syscall", call, file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}", file));
+			result.Verify(
+				!result.HasEvent(std::format("write: {}/", file)),
+				"Verify the file is not reported as a directory");
+		}
+
+		// [[Theory]]
+		// [[InlineData("truncate")]]
+		// [[InlineData("utime")]]
+		// [[InlineData("utimes")]]
+		// [[InlineData("utimensat")]]
+		// [[InlineData("futimesat")]]
+		void Change_MissingFile_IsNotReported(std::string call) {
+			auto file = m_context.GetFile("change-missing.txt");
+
+			auto result = m_context.Run({"syscall", call, file});
+
+			result.VerifyExitCode(1);
+			result.VerifyNoEventContaining(file);
+		}
+
+		// The write time of a directory is set by its path as well
+		// [[Fact]]
+		void Change_Directory_IsReportedAsDirectory() {
+			std::filesystem::create_directory(m_context.GetRoot() / "change-directory");
+			auto directory = m_context.GetFile("change-directory");
+
+			auto result = m_context.Run({"syscall", "utimensat", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}/", directory));
+			result.Verify(
+				!result.HasEvent(std::format("write: {}", directory)),
+				"Verify the directory is not reported as a file");
+		}
+
+		// Without a path utimensat sets the times of an open file, as futimens does.
+		// Calls on a file descriptor are not traced, so the file stays an input only.
+		// [[Fact]]
+		void Change_OpenFile_IsNotReported() {
+			m_context.WriteFile("change-open-file.txt");
+			auto file = m_context.GetFile("change-open-file.txt");
+
+			auto result = m_context.Run({"syscall", "utimensat-descriptor", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyNoEventContaining("write: ");
+		}
+
+		// A pipe or a socket with a name is a file the operation made, with no open
+		// to show for it.
+		// [[Theory]]
+		// [[InlineData("mknod")]]
+		// [[InlineData("mknodat")]]
+		// [[InlineData("bind")]]
+		void Create_Node_IsReportedAsWrite(std::string call) {
+			auto name = std::format("create-{}", call);
+			auto file = m_context.GetFile(name);
+
+			auto result = m_context.Run({"syscall", call, file});
+
+			result.VerifyExitCode(0);
+			result.Verify(m_context.Exists(name), "Verify the file is created");
+			result.VerifyEvent(std::format("write: {}", file));
+		}
+
+		// [[Theory]]
+		// [[InlineData("mknod")]]
+		// [[InlineData("mknodat")]]
+		// [[InlineData("bind")]]
+		void Create_ExistingFile_IsNotReported(std::string call) {
+			m_context.WriteFile("create-existing.txt");
+			auto file = m_context.GetFile("create-existing.txt");
+
+			auto result = m_context.Run({"syscall", call, file});
+
+			result.VerifyExitCode(1);
+			result.VerifyNoEventContaining(file);
+		}
+
+		// Only a unix socket with a path makes a file
+		// [[Theory]]
+		// [[InlineData("bind-abstract")]]
+		// [[InlineData("bind-internet")]]
+		void Create_SocketWithoutFile_IsNotReported(std::string call) {
+			auto name = std::format("create-{}", call);
+			auto file = m_context.GetFile(name);
+
+			auto result = m_context.Run({"syscall", call, file});
+
+			result.VerifyExitCode(0);
+			result.Verify(!m_context.Exists(name), "Verify no file is created");
+			result.VerifyNoEventContaining("write: ");
+		}
+
+		// The .NET runtime makes its diagnostic socket and debugger pipes this way and
+		// removes them again. The delete has to follow a write of the same path, or
+		// the build sees the operation delete a file it did not make.
+		// [[Theory]]
+		// [[InlineData("mknod-unlink")]]
+		// [[InlineData("bind-unlink")]]
+		void Create_ThenDelete_IsWrittenThenDeleted(std::string call) {
+			auto name = std::format("create-{}", call);
+			auto file = m_context.GetFile(name);
+
+			auto result = m_context.Run({"syscall", call, file});
+
+			result.VerifyExitCode(0);
+			result.Verify(!m_context.Exists(name), "Verify the file is deleted");
+			auto write = std::find(
+				result.Events.begin(), result.Events.end(), std::format("write: {}", file));
+			auto remove = std::find(write, result.Events.end(), std::format("delete: {}", file));
+			result.Verify(remove != result.Events.end(), "Verify a write and then a delete");
+		}
+
 		// [[Fact]]
 		void SystemCall_LinkCalls_AreReported() {
 			m_context.WriteFile("syscall-link-source.txt");
@@ -786,6 +917,78 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(
 			className, "Delete_Directory_IsReportedAsDirectory(\"unlinkat-directory\")", [&]() {
 				testClass->Delete_Directory_IsReportedAsDirectory("unlinkat-directory");
+			});
+		state += RunMonitorTest(className, "Change_File_IsReportedAsWrite(\"truncate\")", [&]() {
+			testClass->Change_File_IsReportedAsWrite("truncate");
+		});
+		state += RunMonitorTest(className, "Change_File_IsReportedAsWrite(\"utime\")", [&]() {
+			testClass->Change_File_IsReportedAsWrite("utime");
+		});
+		state += RunMonitorTest(className, "Change_File_IsReportedAsWrite(\"utimes\")", [&]() {
+			testClass->Change_File_IsReportedAsWrite("utimes");
+		});
+		state += RunMonitorTest(className, "Change_File_IsReportedAsWrite(\"utimensat\")", [&]() {
+			testClass->Change_File_IsReportedAsWrite("utimensat");
+		});
+		state += RunMonitorTest(className, "Change_File_IsReportedAsWrite(\"futimesat\")", [&]() {
+			testClass->Change_File_IsReportedAsWrite("futimesat");
+		});
+		state += RunMonitorTest(className, "Change_MissingFile_IsNotReported(\"truncate\")", [&]() {
+			testClass->Change_MissingFile_IsNotReported("truncate");
+		});
+		state += RunMonitorTest(className, "Change_MissingFile_IsNotReported(\"utime\")", [&]() {
+			testClass->Change_MissingFile_IsNotReported("utime");
+		});
+		state += RunMonitorTest(className, "Change_MissingFile_IsNotReported(\"utimes\")", [&]() {
+			testClass->Change_MissingFile_IsNotReported("utimes");
+		});
+		state +=
+			RunMonitorTest(className, "Change_MissingFile_IsNotReported(\"utimensat\")", [&]() {
+				testClass->Change_MissingFile_IsNotReported("utimensat");
+			});
+		state +=
+			RunMonitorTest(className, "Change_MissingFile_IsNotReported(\"futimesat\")", [&]() {
+				testClass->Change_MissingFile_IsNotReported("futimesat");
+			});
+		state += RunMonitorTest(className, "Change_Directory_IsReportedAsDirectory", [&]() {
+			testClass->Change_Directory_IsReportedAsDirectory();
+		});
+		state += RunMonitorTest(className, "Change_OpenFile_IsNotReported", [&]() {
+			testClass->Change_OpenFile_IsNotReported();
+		});
+		state += RunMonitorTest(className, "Create_Node_IsReportedAsWrite(\"mknod\")", [&]() {
+			testClass->Create_Node_IsReportedAsWrite("mknod");
+		});
+		state += RunMonitorTest(className, "Create_Node_IsReportedAsWrite(\"mknodat\")", [&]() {
+			testClass->Create_Node_IsReportedAsWrite("mknodat");
+		});
+		state += RunMonitorTest(className, "Create_Node_IsReportedAsWrite(\"bind\")", [&]() {
+			testClass->Create_Node_IsReportedAsWrite("bind");
+		});
+		state += RunMonitorTest(className, "Create_ExistingFile_IsNotReported(\"mknod\")", [&]() {
+			testClass->Create_ExistingFile_IsNotReported("mknod");
+		});
+		state += RunMonitorTest(className, "Create_ExistingFile_IsNotReported(\"mknodat\")", [&]() {
+			testClass->Create_ExistingFile_IsNotReported("mknodat");
+		});
+		state += RunMonitorTest(className, "Create_ExistingFile_IsNotReported(\"bind\")", [&]() {
+			testClass->Create_ExistingFile_IsNotReported("bind");
+		});
+		state += RunMonitorTest(
+			className, "Create_SocketWithoutFile_IsNotReported(\"bind-abstract\")", [&]() {
+				testClass->Create_SocketWithoutFile_IsNotReported("bind-abstract");
+			});
+		state += RunMonitorTest(
+			className, "Create_SocketWithoutFile_IsNotReported(\"bind-internet\")", [&]() {
+				testClass->Create_SocketWithoutFile_IsNotReported("bind-internet");
+			});
+		state += RunMonitorTest(
+			className, "Create_ThenDelete_IsWrittenThenDeleted(\"mknod-unlink\")", [&]() {
+				testClass->Create_ThenDelete_IsWrittenThenDeleted("mknod-unlink");
+			});
+		state += RunMonitorTest(
+			className, "Create_ThenDelete_IsWrittenThenDeleted(\"bind-unlink\")", [&]() {
+				testClass->Create_ThenDelete_IsWrittenThenDeleted("bind-unlink");
 			});
 		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
 			testClass->SystemCall_LinkCalls_AreReported();

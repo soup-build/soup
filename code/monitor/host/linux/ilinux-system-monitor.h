@@ -93,6 +93,10 @@ namespace Monitor::Linux {
 		virtual void OnReadLink(
 			std::string_view pathname, int32_t result, int32_t error, PathQueryTarget target) = 0;
 		virtual void OnUnlink(std::string_view pathname, int32_t result) = 0;
+		virtual void OnTruncate(std::string_view path, int32_t result) = 0;
+		virtual void OnUtime(std::string_view path, int32_t result, PathQueryTarget target) = 0;
+		virtual void OnMknod(std::string_view path, int32_t result) = 0;
+		virtual void OnBind(std::string_view path, int32_t result) = 0;
 
 		// ProcessApi
 		virtual void OnClone(int32_t result) = 0;
