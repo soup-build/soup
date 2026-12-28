@@ -43,6 +43,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `non-dumpable-exists <path>` | Linux. Makes its memory unreadable to the monitor and asks whether the path exists |
 | `symlink-exists <target> <name>` | Linux. Makes a symbolic link and asks whether it exists |
 | `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat` or `symlinkat` |
+| `windows-call <call> <path> [path or options]` | Windows. Makes one Windows call directly, for example `CreateDirectoryW` or `MoveFileExA`, and prints the error code when it fails. The calls are listed in `WindowsCall` in `actions.cpp`. `CreateFile*` takes how to open the file instead of a second path: words such as `read`, `write`, `create` or `directory`, separated by commas |
 | `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
 | `access <path>` | Linux. Calls `access`, exit code 1 when it fails |
 | `readlink <path>` | Linux. Calls `readlink`, exit code 1 when it fails |
@@ -63,6 +64,8 @@ The comment on each test method says what it covers and why. That is the source 
 - `code/monitor/host-tests/linux/linux-process-tests.h`: cases that only exist on Linux.
 - `code/monitor/host-tests/windows/windows-process-tests.h`: cases that only exist on Windows.
 
+Many of the Windows tests pin down what the monitor reports today, also where that is wrong. A comment that starts with "Wrong" names the issue, the fix changes the expectation.
+
 Tests the Windows monitor does not pass yet are compiled out with `#if !defined(_WIN32)` where they are registered, at the end of `process-tests.h`.
 
 A process that is left behind ends by itself after a minute, so a failing test cannot keep a build machine busy.
@@ -80,4 +83,4 @@ A test for a fix should fail without the fix. Check that by reverting the fix lo
 
 - A failure between the start of the child process and the start of tracing, and a process that cannot be ended within the time limit. Both need a way to make the monitor fail on purpose.
 - The race in which a process that had ended by itself is described before its exit was seen. It cannot be forced from outside the monitor.
-- What only the Windows monitor does: a 32 bit child of a 64 bit process, `CopyFile` and `MoveFile`, delete on close, `SearchPath` and access checks.
+- What only the Windows monitor does: a 32 bit process, `SearchPath` and access checks.
