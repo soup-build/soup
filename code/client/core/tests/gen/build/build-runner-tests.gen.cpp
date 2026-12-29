@@ -59,6 +59,18 @@ export TestState RunBuildRunnerTests() {
 		className, "Execute_Phase2PreviousResults_NewerThanGraph_Kept", [&testClass]() {
 			testClass->Execute_Phase2PreviousResults_NewerThanGraph_Kept();
 		});
+	state +=
+		Soup::Test::RunTest(className, "Execute_FileAdded_GenerateInputOutdated", [&testClass]() {
+			testClass->Execute_FileAdded_GenerateInputOutdated();
+		});
+	state +=
+		Soup::Test::RunTest(className, "Execute_FileRemoved_GenerateInputOutdated", [&testClass]() {
+			testClass->Execute_FileRemoved_GenerateInputOutdated();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_FilesUnchanged_GenerateInputUpToDate", [&testClass]() {
+			testClass->Execute_FilesUnchanged_GenerateInputUpToDate();
+		});
 
 	return state;
 }
