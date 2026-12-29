@@ -67,6 +67,7 @@ namespace Monitor::Linux {
 			std::string_view newpath,
 			int32_t result) = 0;
 		virtual void OnRmdir(std::string_view pathname, int32_t result) = 0;
+		virtual void OnGetDents(std::string_view directory, int32_t result) = 0;
 		virtual void OnSymlink(std::string_view linkpath, int32_t result) = 0;
 
 		virtual void OnStat(

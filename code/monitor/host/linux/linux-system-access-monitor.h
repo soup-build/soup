@@ -156,6 +156,12 @@ namespace Monitor::Linux {
 				TouchFileDelete(pathname, wasBlocked);
 		}
 
+		void OnGetDents(std::string_view directory, int32_t result) override final {
+			bool wasBlocked = false;
+			if (result != -1)
+				TouchDirectoryEnumerate(directory, wasBlocked);
+		}
+
 		void OnStat(
 			std::string_view pathname,
 			bool followSymlinks,
@@ -353,6 +359,21 @@ namespace Monitor::Linux {
 			if (findQuery != _queried.end()) {
 				_monitor->TouchFileDelete(Path::Parse(findQuery->second), false);
 				_queried.erase(findQuery);
+			}
+		}
+
+		/// <summary>
+		/// The entries of an enumerated directory are an input, not only that it exists
+		/// </summary>
+		void TouchDirectoryEnumerate(std::string_view directory, bool wasBlocked) {
+			if (!IsSpecialFile(directory)) {
+				auto trimmed = std::string(TrimTrailingSeparator(directory));
+				auto key = GetKey(Path::Parse(trimmed));
+				_queried.erase(key);
+				_opened.insert(std::move(key));
+				if (trimmed != "/")
+					trimmed += "/";
+				_monitor->TouchDirectoryEnumerate(Path::Parse(trimmed), wasBlocked);
 			}
 		}
 
