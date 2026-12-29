@@ -32,11 +32,6 @@ namespace Monitor::Linux {
 		// Input
 		std::shared_ptr<ILinuxSystemMonitor> m_monitor;
 
-		// The path a directory was opened by, found by the path the kernel has for it.
-		// An enumeration is reported by the first so that it is the same path as the
-		// open, which differs from the second when a link is on the way.
-		std::unordered_map<std::string, std::string> m_openedDirectoryPaths;
-
 	public:
 		/// <summary>
 		/// Initializes a new instance of the <see cref='LinuxTraceEventListener'/> class.
@@ -117,7 +112,6 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					auto oflag = (int32_t)args[1];
 					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path)) {
-						RememberOpenedDirectory(pid, path, oflag, result);
 						m_monitor->OnOpen(
 							path,
 							oflag,
@@ -133,7 +127,6 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					auto oflag = (int32_t)args[2];
 					if (TryReadPath(pid, dirfd, args[1], registers, path)) {
-						RememberOpenedDirectory(pid, path, oflag, result);
 						m_monitor->OnOpenAt(
 							dirfd,
 							path,
@@ -151,7 +144,6 @@ namespace Monitor::Linux {
 					int32_t oflag = 0;
 					if (TryReadPath(pid, dirfd, args[1], registers, path) &&
 						TryReadOpenHowFlags(pid, args[2], registers, oflag)) {
-						RememberOpenedDirectory(pid, path, oflag, result);
 						m_monitor->OnOpenAt2(
 							dirfd,
 							path,
@@ -544,19 +536,8 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// Keep the path a directory was opened by. Only an open that asks for a
-		/// directory is kept, any other is enumerated by the path the kernel has.
-		/// </summary>
-		void RememberOpenedDirectory(
-			pid_t pid, const std::string &path, int32_t flags, int32_t result) {
-			auto isDirectory = (flags & O_DIRECTORY) == O_DIRECTORY;
-			auto openedPath = std::string();
-			if (result != -1 && isDirectory && TryReadDescriptorPath(pid, result, openedPath))
-				m_openedDirectoryPaths.insert_or_assign(std::move(openedPath), path);
-		}
-
-		/// <summary>
-		/// The directory behind a file descriptor whose entries were read
+		/// The directory behind a file descriptor whose entries were read, by the path
+		/// the kernel has for it
 		/// </summary>
 		std::string FindEnumeratedDirectory(pid_t pid, int32_t fd) {
 			auto directory = std::string();
@@ -570,10 +551,6 @@ namespace Monitor::Linux {
 				throw std::runtime_error(
 					"Failed to find the directory a system call that succeeded enumerated");
 			}
-
-			auto findOpened = m_openedDirectoryPaths.find(directory);
-			if (findOpened != m_openedDirectoryPaths.end())
-				directory = findOpened->second;
 
 			return directory;
 		}

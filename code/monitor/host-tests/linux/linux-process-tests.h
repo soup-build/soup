@@ -354,10 +354,10 @@ namespace Monitor::Tests {
 				"Verify the directory is not reported as enumerated");
 		}
 
-		// An enumeration is reported by the path the directory was opened by, the same path
-		// as the open, and not by where a link on the way leads
+		// An enumeration is reported by the path the kernel has for the directory, which is
+		// where a link on the way leads
 		// [[Fact]]
-		void Enumerate_DirectoryThroughLink_IsReportedByThePathOpened() {
+		void Enumerate_DirectoryThroughLink_IsReportedByWhereTheLinkLeads() {
 			std::filesystem::create_directory(m_context.GetRoot() / "enumerate-link-target");
 			std::filesystem::create_directory_symlink(
 				m_context.GetRoot() / "enumerate-link-target",
@@ -368,13 +368,11 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"syscall", "getdents64", link});
 
 			result.VerifyExitCode(0);
-			result.VerifyEvent(std::format("enumerate: {}/", link));
-			result.Verify(
-				!result.HasEvent(std::format("enumerate: {}/", target)),
-				"Verify the directory is not enumerated by a second path");
+			result.VerifyEvent(std::format("read: {} exists", link));
+			result.VerifyEvent(std::format("enumerate: {}/", target));
 		}
 
-		// An open that does not ask for a directory is enumerated by the path the kernel has
+		// An open that does not ask for a directory is enumerated the same
 		// [[Fact]]
 		void Enumerate_DirectoryOpenedAsAny_IsReportedAsEnumerated() {
 			std::filesystem::create_directory(m_context.GetRoot() / "enumerate-any");
@@ -541,8 +539,8 @@ namespace Monitor::Tests {
 			testClass->Open_Directory_IsNotReportedAsEnumerated();
 		});
 		state += RunMonitorTest(
-			className, "Enumerate_DirectoryThroughLink_IsReportedByThePathOpened", [&]() {
-				testClass->Enumerate_DirectoryThroughLink_IsReportedByThePathOpened();
+			className, "Enumerate_DirectoryThroughLink_IsReportedByWhereTheLinkLeads", [&]() {
+				testClass->Enumerate_DirectoryThroughLink_IsReportedByWhereTheLinkLeads();
 			});
 		state += RunMonitorTest(
 			className, "Enumerate_DirectoryOpenedAsAny_IsReportedAsEnumerated", [&]() {
