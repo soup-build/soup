@@ -212,6 +212,22 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
+		void TryFindFileId_WithSeparator_Found() {
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({{
+					8,
+					Path("C:/Root/Folder"),
+				}}));
+
+			FileId fileId;
+			auto result = uut.TryFindFileId(Path("C:/Root/Folder/"), fileId);
+
+			Assert::IsTrue(result, "Verify result is true.");
+			Assert::AreEqual<FileId>(8, fileId, "Verify file id matches expected.");
+		}
+
+		// [[Fact]]
 		void ToFileId_Existing() {
 			auto uut = FileSystemState(
 				10,
@@ -229,6 +245,54 @@ namespace Soup::Core::UnitTests {
 					{
 						8,
 						Path("C:/Root/DoStuff.exe"),
+					},
+				}),
+				uut.GetFiles(),
+				"Verify files match expected.");
+		}
+
+		// [[Fact]]
+		void ToFileId_ExistingWithSeparator_KeepsDirectory() {
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({{
+					8,
+					Path("C:/Root/Folder"),
+				}}));
+
+			FileId fileId = uut.ToFileId(Path("C:/Root/Folder/"));
+
+			Assert::AreEqual<FileId>(8, fileId, "Verify file id matches expected.");
+
+			Assert::AreEqual(
+				std::unordered_map<FileId, Path>({
+					{
+						8,
+						Path("C:/Root/Folder/"),
+					},
+				}),
+				uut.GetFiles(),
+				"Verify files match expected.");
+		}
+
+		// [[Fact]]
+		void ToFileId_ExistingDirectoryWithoutSeparator_KeepsDirectory() {
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({{
+					8,
+					Path("C:/Root/Folder/"),
+				}}));
+
+			FileId fileId = uut.ToFileId(Path("C:/Root/Folder"));
+
+			Assert::AreEqual<FileId>(8, fileId, "Verify file id matches expected.");
+
+			Assert::AreEqual(
+				std::unordered_map<FileId, Path>({
+					{
+						8,
+						Path("C:/Root/Folder/"),
 					},
 				}),
 				uut.GetFiles(),
