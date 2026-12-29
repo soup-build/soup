@@ -378,15 +378,16 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
-		// A listed directory is checked for existence as an input and for a change of its entries
+		// An enumerated directory is checked for existence as an input and for a change of its
+		// entries
 		// [[Fact]]
-		void TouchDirectoryList_IsInputAndListedDirectory() {
+		void TouchDirectoryEnumerate_IsInputAndEnumeratedDirectory() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchDirectoryList(Path("C:/Root/Directory/"), false);
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
 			Assert::AreEqual(
@@ -395,8 +396,8 @@ namespace Soup::Core::UnitTests {
 				"Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({"C:/Root/Directory/"}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 
@@ -407,25 +408,25 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
-		// A directory the operation made and then listed is its output and not an input, its
+		// A directory the operation made and then enumerated is its output and not an input, its
 		// entries are still checked
 		// [[Fact]]
-		void TouchDirectoryList_OwnOutput_IsNotInput() {
+		void TouchDirectoryEnumerate_OwnOutput_IsNotInput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
 			uut.TouchFileWrite(Path("C:/Root/Directory/"), false);
-			uut.TouchDirectoryList(Path("C:/Root/Directory/"), false);
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({"C:/Root/Directory/"}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({"C:/Root/Directory/"}),
 				uut.GetOutput(),
@@ -440,7 +441,7 @@ namespace Soup::Core::UnitTests {
 
 		// Asking about a directory does not depend on its entries
 		// [[Fact]]
-		void TouchFileRead_ExistsDirectory_IsNotListedDirectory() {
+		void TouchFileRead_ExistsDirectory_IsNotEnumeratedDirectory() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -455,8 +456,8 @@ namespace Soup::Core::UnitTests {
 				"Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 
@@ -467,16 +468,16 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
-		// A directory that is asked about and listed is one input
+		// A directory that is asked about and enumerated is one input
 		// [[Fact]]
-		void TouchDirectoryList_AlsoRead_IsOneInput() {
+		void TouchDirectoryEnumerate_AlsoRead_IsOneInput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
 			uut.TouchFileRead(Path("C:/Root/Directory/"), true, false);
-			uut.TouchDirectoryList(Path("C:/Root/Directory/"), false);
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
 			Assert::AreEqual(
@@ -485,8 +486,8 @@ namespace Soup::Core::UnitTests {
 				"Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({"C:/Root/Directory/"}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 
@@ -498,28 +499,28 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void TouchDirectoryList_Blocked_IsNotRecorded() {
+		void TouchDirectoryEnumerate_Blocked_IsNotRecorded() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchDirectoryList(Path("C:/Root/Directory/"), true);
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), true);
 
 			// Verify the results
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
 				std::vector<std::string>({
-					"WARN: DirectoryListBlocked: C:/Root/Directory/",
+					"WARN: DirectoryEnumerateBlocked: C:/Root/Directory/",
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
@@ -527,13 +528,13 @@ namespace Soup::Core::UnitTests {
 
 		// A directory that was removed again has no entries to check
 		// [[Fact]]
-		void TouchFileDelete_ListedDirectory_IsRemoved() {
+		void TouchFileDelete_EnumeratedDirectory_IsRemoved() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchDirectoryList(Path("C:/Root/Directory/"), false);
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 			uut.TouchFileDelete(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
@@ -541,8 +542,8 @@ namespace Soup::Core::UnitTests {
 				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 
@@ -554,13 +555,13 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void VerifyResult_DeleteOnCloseListedDirectory_IsRemoved() {
+		void VerifyResult_DeleteOnCloseEnumeratedDirectory_IsRemoved() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchDirectoryList(Path("C:/Root/Directory/"), false);
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 			uut.TouchFileDeleteOnClose(Path("C:/Root/Directory/"));
 			uut.VerifyResult();
 
@@ -569,8 +570,8 @@ namespace Soup::Core::UnitTests {
 				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 

@@ -29,7 +29,7 @@ namespace Soup::Core {
 		bool WasSuccessfulRun;
 		std::chrono::time_point<std::chrono::file_clock> EvaluateTime;
 		std::vector<FileId> ObservedInput;
-		std::vector<FileId> ObservedListedDirectory;
+		std::vector<FileId> ObservedEnumeratedDirectory;
 		std::vector<FileId> ObservedOutput;
 
 		// Implementation dependent set of values that allows an operation to
@@ -42,7 +42,7 @@ namespace Soup::Core {
 			: WasSuccessfulRun(false),
 			  EvaluateTime(std::chrono::time_point<std::chrono::file_clock>::min()),
 			  ObservedInput(),
-			  ObservedListedDirectory(),
+			  ObservedEnumeratedDirectory(),
 			  ObservedOutput(),
 			  ObservedValues(std::nullopt) {
 		}
@@ -51,13 +51,13 @@ namespace Soup::Core {
 			bool wasSuccessfulRun,
 			std::chrono::time_point<std::chrono::file_clock> evaluateTime,
 			std::vector<FileId> &&observedInput,
-			std::vector<FileId> &&observedListedDirectory,
+			std::vector<FileId> &&observedEnumeratedDirectory,
 			std::vector<FileId> &&observedOutput,
 			std::optional<ValueTable> &&observedValues)
 			: WasSuccessfulRun(wasSuccessfulRun),
 			  EvaluateTime(evaluateTime),
 			  ObservedInput(std::move(observedInput)),
-			  ObservedListedDirectory(std::move(observedListedDirectory)),
+			  ObservedEnumeratedDirectory(std::move(observedEnumeratedDirectory)),
 			  ObservedOutput(std::move(observedOutput)),
 			  ObservedValues(std::move(observedValues)) {
 		}
@@ -65,7 +65,7 @@ namespace Soup::Core {
 		bool operator==(const OperationResult &rhs) const {
 			return WasSuccessfulRun == rhs.WasSuccessfulRun && EvaluateTime == rhs.EvaluateTime &&
 				   ObservedInput == rhs.ObservedInput &&
-				   ObservedListedDirectory == rhs.ObservedListedDirectory &&
+				   ObservedEnumeratedDirectory == rhs.ObservedEnumeratedDirectory &&
 				   ObservedOutput == rhs.ObservedOutput && ObservedValues == rhs.ObservedValues;
 		}
 	};

@@ -72,7 +72,7 @@ namespace Soup::View {
 						"EvaluateTime", TreeValue(Core::FormatUtils::FormatTime(operationResult->EvaluateTime)));
 
 					// std::vector<FileId> ObservedInput;
-					// std::vector<FileId> ObservedListedDirectory;
+					// std::vector<FileId> ObservedEnumeratedDirectory;
 					// std::vector<FileId> ObservedOutput;
 				}
 			}

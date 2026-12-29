@@ -98,8 +98,8 @@ internal static class OperationResultsReader
 		// Read the observed input files
 		var observedInput = ReadFileIdList(reader);
 
-		// Read the listed directories
-		var observedListedDirectory = ReadFileIdList(reader);
+		// Read the enumerated directories
+		var observedEnumeratedDirectory = ReadFileIdList(reader);
 
 		// Read the observed output files
 		var observedOutput = ReadFileIdList(reader);
@@ -116,7 +116,7 @@ internal static class OperationResultsReader
 			wasSuccessfulRun,
 			evaluateTime,
 			observedInput,
-			observedListedDirectory,
+			observedEnumeratedDirectory,
 			observedOutput,
 			observedValues));
 	}
