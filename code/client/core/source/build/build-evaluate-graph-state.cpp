@@ -64,7 +64,7 @@ namespace Soup::Core {
 		std::unordered_map<FileId, OperationId> OutputFileLookup;
 
 		// The declared outputs by directory, what an operation that lists the directory
-		// depends on. Loaded when first asked for, a build that is up to date never asks.
+		// depends on. Loaded when first requested, will not be loaded if everything is up to date.
 		FileSystemState &_fileSystemState;
 		mutable std::once_flag _isDeclaredDirectoryEntryLookupLoaded;
 		mutable std::unordered_map<std::string, std::vector<std::pair<FileId, OperationId>>>
