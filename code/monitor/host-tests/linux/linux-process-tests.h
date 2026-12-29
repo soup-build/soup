@@ -324,6 +324,95 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("write: {}", file));
 		}
 
+		// Reading the entries of a directory is what makes them an input
+		// [[Theory]]
+		// [[InlineData("getdents")]]
+		// [[InlineData("getdents64")]]
+		void Enumerate_Directory_IsReportedAsEnumerated(std::string call) {
+			std::filesystem::create_directory(m_context.GetRoot() / "enumerate-directory");
+			auto directory = m_context.GetFile("enumerate-directory");
+
+			auto result = m_context.Run({"syscall", call, directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", directory));
+			result.VerifyEvent(std::format("enumerate: {}/", directory));
+		}
+
+		// Opening a directory does not depend on what is in it
+		// [[Fact]]
+		void Open_Directory_IsNotReportedAsEnumerated() {
+			std::filesystem::create_directory(m_context.GetRoot() / "open-only-directory");
+			auto directory = m_context.GetFile("open-only-directory");
+
+			auto result = m_context.Run({"syscall", "openat-directory", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", directory));
+			result.Verify(
+				!result.HasEvent(std::format("enumerate: {}/", directory)),
+				"Verify the directory is not reported as enumerated");
+		}
+
+		// An enumeration is reported by the path the kernel has for the directory, which is
+		// where a link on the way leads
+		// [[Fact]]
+		void Enumerate_DirectoryThroughLink_IsReportedByWhereTheLinkLeads() {
+			std::filesystem::create_directory(m_context.GetRoot() / "enumerate-link-target");
+			std::filesystem::create_directory_symlink(
+				m_context.GetRoot() / "enumerate-link-target",
+				m_context.GetRoot() / "enumerate-link");
+			auto target = m_context.GetFile("enumerate-link-target");
+			auto link = m_context.GetFile("enumerate-link");
+
+			auto result = m_context.Run({"syscall", "getdents64", link});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", link));
+			result.VerifyEvent(std::format("enumerate: {}/", target));
+		}
+
+		// An open that does not ask for a directory is enumerated the same
+		// [[Fact]]
+		void Enumerate_DirectoryOpenedAsAny_IsReportedAsEnumerated() {
+			std::filesystem::create_directory(m_context.GetRoot() / "enumerate-any");
+			auto directory = m_context.GetFile("enumerate-any");
+
+			auto result = m_context.Run({"syscall", "getdents64-any", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("enumerate: {}/", directory));
+		}
+
+		// A file has no entries, the call fails and nothing is enumerated
+		// [[Fact]]
+		void Enumerate_File_IsNotReported() {
+			m_context.WriteFile("enumerate-file.txt");
+			auto file = m_context.GetFile("enumerate-file.txt");
+
+			auto result = m_context.Run({"syscall", "getdents64-any", file});
+
+			result.VerifyExitCode(1);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.Verify(
+				!result.HasEvent(std::format("enumerate: {}", file)) &&
+					!result.HasEvent(std::format("enumerate: {}/", file)),
+				"Verify the file is not reported as enumerated");
+		}
+
+		// A directory the operation made and then enumerated is reported as both, what is
+		// an input is left to the access tracker
+		// [[Fact]]
+		void Enumerate_OwnDirectory_IsReportedAsWrittenAndEnumerated() {
+			auto directory = m_context.GetFile("enumerate-own-directory");
+
+			auto result = m_context.Run({"syscall", "mkdir-getdents64", directory});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}/", directory));
+			result.VerifyEvent(std::format("enumerate: {}/", directory));
+		}
+
 		// [[Fact]]
 		void SystemCall_LinkCalls_AreReported() {
 			m_context.WriteFile("syscall-link-source.txt");
@@ -438,6 +527,32 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Open_UnnamedFile_ThenLinked_IsAnOutput", [&]() {
 			testClass->Open_UnnamedFile_ThenLinked_IsAnOutput();
 		});
+		state += RunMonitorTest(
+			className, "Enumerate_Directory_IsReportedAsEnumerated(\"getdents\")", [&]() {
+				testClass->Enumerate_Directory_IsReportedAsEnumerated("getdents");
+			});
+		state += RunMonitorTest(
+			className, "Enumerate_Directory_IsReportedAsEnumerated(\"getdents64\")", [&]() {
+				testClass->Enumerate_Directory_IsReportedAsEnumerated("getdents64");
+			});
+		state += RunMonitorTest(className, "Open_Directory_IsNotReportedAsEnumerated", [&]() {
+			testClass->Open_Directory_IsNotReportedAsEnumerated();
+		});
+		state += RunMonitorTest(
+			className, "Enumerate_DirectoryThroughLink_IsReportedByWhereTheLinkLeads", [&]() {
+				testClass->Enumerate_DirectoryThroughLink_IsReportedByWhereTheLinkLeads();
+			});
+		state += RunMonitorTest(
+			className, "Enumerate_DirectoryOpenedAsAny_IsReportedAsEnumerated", [&]() {
+				testClass->Enumerate_DirectoryOpenedAsAny_IsReportedAsEnumerated();
+			});
+		state += RunMonitorTest(className, "Enumerate_File_IsNotReported", [&]() {
+			testClass->Enumerate_File_IsNotReported();
+		});
+		state += RunMonitorTest(
+			className, "Enumerate_OwnDirectory_IsReportedAsWrittenAndEnumerated", [&]() {
+				testClass->Enumerate_OwnDirectory_IsReportedAsWrittenAndEnumerated();
+			});
 		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
 			testClass->SystemCall_LinkCalls_AreReported();
 		});

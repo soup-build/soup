@@ -192,6 +192,15 @@ namespace Monitor::Linux {
 						m_monitor->OnRmdir(pathname, result);
 					break;
 				}
+				case SCMP_SYS(getdents):
+				case SCMP_SYS(getdents64): {
+					// getdents64(fd, dirp, count)
+					if (result != -1) {
+						auto fd = (int32_t)args[0];
+						m_monitor->OnGetDents(FindEnumeratedDirectory(pid, fd), result);
+					}
+					break;
+				}
 				case SCMP_SYS(stat):
 				case SCMP_SYS(lstat): {
 					// stat(path, buf)
@@ -507,6 +516,43 @@ namespace Monitor::Linux {
 			}
 
 			return target;
+		}
+
+		/// <summary>
+		/// The path the kernel has for an open file descriptor of the traced task
+		/// </summary>
+		bool TryReadDescriptorPath(pid_t pid, int32_t fd, std::string &path) {
+			auto descriptorPath = std::format("/proc/{}/fd/{}", pid, fd);
+			char buffer[PATH_MAX + 1];
+			auto length = readlink(descriptorPath.c_str(), buffer, sizeof(buffer));
+			if (length == (ssize_t)sizeof(buffer))
+				throw std::runtime_error("The path of a file descriptor is too long to read");
+
+			auto isRead = length > 0;
+			if (isRead)
+				path = std::string(buffer, length);
+
+			return isRead;
+		}
+
+		/// <summary>
+		/// The directory behind a file descriptor whose entries were read, by the path
+		/// the kernel has for it
+		/// </summary>
+		std::string FindEnumeratedDirectory(pid_t pid, int32_t fd) {
+			auto directory = std::string();
+			if (!TryReadDescriptorPath(pid, fd, directory)) {
+				// Another thread can end the process while this one is stopped
+				errno = 0;
+				ptrace(PTRACE_PEEKUSER, pid, 0, 0);
+				if (errno == ESRCH)
+					throw TraceeGoneException();
+
+				throw std::runtime_error(
+					"Failed to find the directory a system call that succeeded enumerated");
+			}
+
+			return directory;
 		}
 
 		/// <summary>

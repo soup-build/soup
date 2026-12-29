@@ -9,5 +9,6 @@ Each file records one decision about how Soup works: what was decided, why, and 
 | 3 | [Validation is strict](./0003-validation-is-strict.md) | In effect |
 | 4 | [A path with and without a trailing separator is one path](./0004-a-path-with-and-without-a-trailing-separator-is-one-path.md) | In effect |
 | 5 | [Only enumerating a directory depends on its entries](./0005-only-enumerating-a-directory-depends-on-its-entries.md) | In effect |
+| 6 | [The kernel is asked what a file descriptor is](./0006-the-kernel-is-asked-what-a-file-descriptor-is.md) | In effect |
 
 A record has four parts: Context, Decision, Consequences and Revisit. Number them in order and do not reuse a number. A decision that is replaced stays, with a link to the one that replaced it.
