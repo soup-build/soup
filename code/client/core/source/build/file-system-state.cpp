@@ -342,6 +342,7 @@ export namespace Soup::Core {
 						if (System::IFileSystem::Current().TryGetLastWriteTime(
 								directory, directoryWriteTime)) {
 							_writeCache.insert_or_assign(directoryId, directoryWriteTime);
+							_directoryCache.insert(directoryId);
 						}
 					}
 				}
