@@ -225,7 +225,7 @@ namespace Monitor::Linux {
 					// getdents64(fd, dirp, count)
 					if (result != -1) {
 						auto fd = (int32_t)args[0];
-						m_monitor->OnGetDents(FindListedDirectory(pid, fd), result);
+						m_monitor->OnGetDents(FindEnumeratedDirectory(pid, fd), result);
 					}
 					break;
 				}
@@ -571,7 +571,7 @@ namespace Monitor::Linux {
 		/// <summary>
 		/// The directory behind a file descriptor whose entries were read
 		/// </summary>
-		std::string FindListedDirectory(pid_t pid, int32_t fd) {
+		std::string FindEnumeratedDirectory(pid_t pid, int32_t fd) {
 			auto directory = std::string();
 			if (!TryReadDescriptorPath(pid, fd, directory)) {
 				// Another thread can end the process while this one is stopped
@@ -581,7 +581,7 @@ namespace Monitor::Linux {
 					throw TraceeGoneException();
 
 				throw std::runtime_error(
-					"Failed to find the directory a system call that succeeded listed");
+					"Failed to find the directory a system call that succeeded enumerated");
 			}
 
 			auto findOpened = m_openedDirectoryPaths.find(directory);

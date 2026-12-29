@@ -765,13 +765,13 @@ namespace Soup::Core::UnitTests {
 
 		// A link to a directory is opened as a directory and deleted as a file
 		// [[Fact]]
-		void TouchFileDelete_ListedDirectoryAsFile_IsRemoved() {
+		void TouchFileDelete_EnumeratedDirectoryAsFile_IsRemoved() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchDirectoryList(Path("C:/Root/Directory/"), false);
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 			uut.TouchFileDelete(Path("C:/Root/Directory"), false);
 
 			// Verify the results
@@ -779,8 +779,8 @@ namespace Soup::Core::UnitTests {
 				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}),
-				uut.GetListedDirectory(),
-				"Verify listed directory matches expected.");
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
 				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
 

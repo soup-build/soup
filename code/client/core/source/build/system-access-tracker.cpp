@@ -163,7 +163,7 @@ namespace Soup::Core {
 			}
 
 			auto directory = file + "/";
-			for (auto values : {&_input, &_listedDirectory, &_output}) {
+			for (auto values : {&_input, &_enumeratedDirectory, &_output}) {
 				values->erase(file);
 				values->erase(directory);
 			}
