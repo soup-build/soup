@@ -35,9 +35,10 @@ export TestState RunOperationResultsReaderTests() {
 	});
 	state += Soup::Test::RunTest(
 		className, "Deserialize_Multiple", [&testClass]() { testClass->Deserialize_Multiple(); });
-	state += Soup::Test::RunTest(className, "Deserialize_SingleListedDirectory", [&testClass]() {
-		testClass->Deserialize_SingleListedDirectory();
-	});
+	state +=
+		Soup::Test::RunTest(className, "Deserialize_SingleEnumeratedDirectory", [&testClass]() {
+			testClass->Deserialize_SingleEnumeratedDirectory();
+		});
 	state +=
 		Soup::Test::RunTest(className, "Deserialize_PreviousFileVersionThrows", [&testClass]() {
 			testClass->Deserialize_PreviousFileVersionThrows();

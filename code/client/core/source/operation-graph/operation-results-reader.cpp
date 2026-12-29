@@ -145,8 +145,8 @@ namespace Soup::Core {
 			// Read the observed input files
 			auto observedInput = ReadFileIdList(data, size, offset, activeFileIdMap);
 
-			// Read the listed directories
-			auto observedListedDirectory = ReadFileIdList(data, size, offset, activeFileIdMap);
+			// Read the enumerated directories
+			auto observedEnumeratedDirectory = ReadFileIdList(data, size, offset, activeFileIdMap);
 
 			// Read the observed output files
 			auto observedOutput = ReadFileIdList(data, size, offset, activeFileIdMap);
@@ -162,7 +162,7 @@ namespace Soup::Core {
 				wasSuccessfulRun,
 				evaluateTimeFile,
 				std::move(observedInput),
-				std::move(observedListedDirectory),
+				std::move(observedEnumeratedDirectory),
 				std::move(observedOutput),
 				std::move(observedValues));
 

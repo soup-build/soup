@@ -2557,7 +2557,7 @@ namespace Soup::Core::UnitTests {
 				"Verify the operation graph is unchanged.");
 		}
 		// [[Fact]]
-		void Execute_OneOperation_ObservedListedDirectory() {
+		void Execute_OneOperation_ObservedEnumeratedDirectory() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -2587,7 +2587,7 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					monitor.TouchFileRead(Path("./InputFile.in"), true, false);
-					monitor.TouchDirectoryList(Path("./Directory/"), false);
+					monitor.TouchDirectoryEnumerate(Path("./Directory/"), false);
 					monitor.TouchFileWrite(Path("./OutputFile.out"), false);
 				});
 
@@ -2694,7 +2694,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void Evaluate_OneOperation_Incremental_ListedDirectory_NotAltered_UpToDate() {
+		void Evaluate_OneOperation_Incremental_EnumeratedDirectory_NotAltered_UpToDate() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -2843,7 +2843,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void Evaluate_OneOperation_Incremental_ListedDirectory_Altered_OutOfDate() {
+		void Evaluate_OneOperation_Incremental_EnumeratedDirectory_Altered_OutOfDate() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -3017,7 +3017,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void Evaluate_OneOperation_Incremental_ListedDirectory_Missing_OutOfDate() {
+		void Evaluate_OneOperation_Incremental_EnumeratedDirectory_Missing_OutOfDate() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -3032,7 +3032,7 @@ namespace Soup::Core::UnitTests {
 			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 7min);
 
-			// The directory the operation listed is gone
+			// The directory the operation enumerated is gone
 			auto executableInputTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 9min);
 
