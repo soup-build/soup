@@ -7,6 +7,7 @@ module;
 #include <algorithm>
 #include <format>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
