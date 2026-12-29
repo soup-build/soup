@@ -25,13 +25,16 @@ The monitor reports an enumeration at the call that returns the entries, and nam
 
 A search for one name, such as `FindFirstFile` without a wildcard, asks about that name and is not an enumeration.
 
+An operation that enumerates a directory entities depends on every entry another operation adds to it or removes from it, so it has to run after that operation. Otherwise what it enumerates depends on the order the two happen to run in.
+
 ## Consequences
-* This narrows what is checked. An operation that opens a directory and never enumerates it is no longer run again when the entries change. An entry the program never read is not an input, which follows [observed access](./0001-observed-access-decides-what-is-out-of-date.md).
-* A program that opens a directory and tries names under it, one that is missing among them, was run again when that name was added, because the directory was checked. It is not any more. A read of a missing path has to be an input for this to be covered, which it is not today.
+* An operation that opens a directory and never enumerates it is not run again when the entries change. An entry the program never read is not an input, which follows [observed access](./0001-observed-access-decides-what-is-out-of-date.md).
+* A program that opens a directory and tries names under it, one that is missing among them, is not run again when that name is added. A read of a missing path has to be an input for this to be covered, which it is not today.
 * A program can read the write time or the link count of a directory without enumerating it and act on that. This is not tracked, as the attributes of a file are not.
 * An enumerated directory runs the operation again for every added or removed entry, also one the program would have filtered out. On Linux the pattern is applied inside the tool and the monitor never sees it. On Windows it is an argument of `FindFirstFile`, and is not used yet.
-* An operation that enumerates a directory which later operations of the same build add to is run again in the next build, once.
-* Enumerating a directory another operation fills is not ordered after that operation by this. The rule for a directory with a declared file under it only says the directory exists.
+* A build in which an operation enumerates a directory that holds a declared output of an operation it does not run after fails, and the error names both. The entry has to be declared as an input of the operation that enumerates.
+* Only declared outputs are checked. A file that an operation writes without declaring it, or makes and removes again, into a directory another operation enumerates is not caught, and the enumerating operation is run again in the next build. Catching it needs what every operation was seen to do to be compared once they are done.
+* The order is only checked between the operations of one graph. A directory that is enumerated in one package and changed by another is covered by package ordering.
 * The write time of a directory does not change when the content of a file in it does. That is covered by the read of the file.
 
 ## Revisit

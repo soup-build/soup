@@ -24,6 +24,8 @@ namespace Soup::Core {
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
 		std::set<std::string> _enumeratedDirectory;
+		std::set<std::string> _deleted;
+		std::set<std::string> _transient;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
@@ -46,16 +48,40 @@ namespace Soup::Core {
 			}
 		}
 
+		/// <summary>
+		/// What the operation read that was there
+		/// </summary>
 		std::set<std::string> GetInput() {
 			return _input;
 		}
 
+		/// <summary>
+		/// The directories whose entries the operation read
+		/// </summary>
 		std::set<std::string> GetEnumeratedDirectory() {
 			return _enumeratedDirectory;
 		}
 
+		/// <summary>
+		/// What the operation wrote and left behind
+		/// </summary>
 		std::set<std::string> GetOutput() {
 			return _output;
+		}
+
+		/// <summary>
+		/// What the operation deleted without having written it, and did not write
+		/// afterwards. It was there before the operation ran.
+		/// </summary>
+		std::set<std::string> GetDeleted() {
+			return _deleted;
+		}
+
+		/// <summary>
+		/// What the operation wrote and then deleted
+		/// </summary>
+		std::set<std::string> GetTransient() {
+			return _transient;
 		}
 
 		virtual void OnCreateProcess(
@@ -115,6 +141,9 @@ namespace Soup::Core {
 				Log::Diag("TouchFileWrite {}", value);
 #endif
 
+				// Deleted to be written again, which makes it an output
+				_deleted.erase(value);
+
 				_output.insert(std::move(value));
 			}
 		}
@@ -153,8 +182,9 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// Forget a path that was deleted. A link to a directory is reported as a
-		/// directory and deleted as a file, so the name is removed in both forms.
+		/// Forget a path that was deleted, and keep whether the operation wrote it. A
+		/// link to a directory is reported as a directory and deleted as a file, so
+		/// the name is removed in both forms.
 		/// </summary>
 		void Remove(const std::string &value) {
 			auto file = value;
@@ -163,9 +193,19 @@ namespace Soup::Core {
 			}
 
 			auto directory = file + "/";
-			for (auto values : {&_input, &_enumeratedDirectory, &_output}) {
-				values->erase(file);
-				values->erase(directory);
+			auto wasOutput = false;
+			for (auto &form : {file, directory}) {
+				_input.erase(form);
+				_enumeratedDirectory.erase(form);
+				wasOutput |= _output.erase(form) > 0;
+			}
+
+			auto isKnown = _deleted.contains(value) || _transient.contains(value);
+			if (!isKnown) {
+				if (wasOutput)
+					_transient.insert(value);
+				else
+					_deleted.insert(value);
 			}
 		}
 	};
