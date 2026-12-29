@@ -68,7 +68,8 @@ namespace Soup::Core {
 				auto &result = resultReference.second;
 				files.insert(result.ObservedInput.begin(), result.ObservedInput.end());
 				files.insert(
-					result.ObservedListedDirectory.begin(), result.ObservedListedDirectory.end());
+					result.ObservedEnumeratedDirectory.begin(),
+					result.ObservedEnumeratedDirectory.end());
 				files.insert(result.ObservedOutput.begin(), result.ObservedOutput.end());
 			}
 
