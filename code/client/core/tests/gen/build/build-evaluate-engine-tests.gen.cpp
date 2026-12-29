@@ -107,6 +107,31 @@ export TestState RunBuildEvaluateEngineTests() {
 		});
 	state += Soup::Test::RunTest(
 		className,
+		"Execute_TwoOperations_EnumeratedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_EnumeratedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_ThreeOperations_EnumeratedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds",
+		[&testClass]() {
+			testClass
+				->Execute_ThreeOperations_EnumeratedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"Execute_TwoOperations_EnumeratedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->Execute_TwoOperations_EnumeratedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_DeletedFileNotWritten_Warns", [&testClass]() {
+			testClass->Execute_OneOperation_DeletedFileNotWritten_Warns();
+		});
+	state += Soup::Test::RunTest(
+		className,
 		"Evaluate_OneOperation_Incremental_EnumeratedDirectory_NotAltered_UpToDate",
 		[&testClass]() {
 			testClass->Evaluate_OneOperation_Incremental_EnumeratedDirectory_NotAltered_UpToDate();

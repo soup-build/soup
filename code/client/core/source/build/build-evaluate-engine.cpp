@@ -94,6 +94,7 @@ namespace Soup::Core {
 				auto evaluateState = BuildEvaluateGraphState(
 					operationGraph,
 					operationResults,
+					_fileSystemState,
 					temporaryDirectory,
 					globalAllowedReadAccess,
 					globalAllowedWriteAccess,
@@ -217,6 +218,7 @@ namespace Soup::Core {
 				Log::Diag(messageBuilder.str());
 
 				auto operationResult = OperationResult();
+				auto deleted = std::vector<std::string>();
 
 				// An earlier successful result must not survive a run that fails
 				evaluateState.RemoveOperationResult(operationInfo.Id);
@@ -231,15 +233,15 @@ namespace Soup::Core {
 						evaluateState.GlobalAllowedWriteAccess,
 						evaluateState.ProcessStdOut,
 						operationInfo,
-						operationResult);
+						operationResult,
+						deleted);
 				}
 
 				// Ensure there are no new dependencies
 				_observedStateChecker.VerifyObservedState(
-					evaluateState, operationInfo, operationResult);
+					evaluateState, operationInfo, operationResult, deleted);
 
-				evaluateState.UpdateOperationResult(
-					operationInfo.Id, std::move(operationResult));
+				evaluateState.UpdateOperationResult(operationInfo.Id, std::move(operationResult));
 			} else {
 				Log::Info(operationInfo.Title);
 			}
@@ -298,7 +300,8 @@ namespace Soup::Core {
 			const std::vector<Path> &globalAllowedWriteAccess,
 			std::optional<std::function<ValueTable(std::string_view)>> processStdOut,
 			const OperationInfo &operationInfo,
-			OperationResult &operationResult) {
+			OperationResult &operationResult,
+			std::vector<std::string> &deleted) {
 			auto monitor = std::make_shared<SystemAccessTracker>();
 
 			// Add the temp folder to the environment
@@ -412,6 +415,22 @@ namespace Soup::Core {
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 
+				// Deleted and transient files are both considered changes to a directory
+				auto removed = std::vector<FileId>();
+				auto transient = monitor->GetTransient();
+				for (auto &value : monitor->GetDeleted())
+					deleted.push_back(value);
+
+				for (auto &value : deleted) {
+					removed.push_back(_fileSystemState.ToFileId(
+						Path::Parse(value), operationInfo.Command.WorkingDirectory));
+				}
+
+				for (auto &value : transient) {
+					removed.push_back(_fileSystemState.ToFileId(
+						Path::Parse(value), operationInfo.Command.WorkingDirectory));
+				}
+
 				// Mark this operation as successful to enable future
 				// incremental builds
 				operationResult.WasSuccessfulRun = true;
@@ -428,6 +447,7 @@ namespace Soup::Core {
 				_fileSystemState.InvalidateFileWriteTimes(operationResult.ObservedOutput);
 				_fileSystemState.InvalidateParentDirectoryWriteTimes(
 					operationResult.ObservedOutput);
+				_fileSystemState.InvalidateParentDirectoryWriteTimes(removed);
 			} else {
 				// Abandon the remaining operations, the previous result was
 				// removed before the run
