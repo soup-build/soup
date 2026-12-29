@@ -11,7 +11,7 @@ namespace Monitor::Linux {
 		// make it an input
 		std::unordered_set<std::string> _written;
 
-		// The files the operation read and the directories it listed, inputs that stay
+		// The files the operation read and the directories it enumerated, inputs that stay
 		// one when they are also asked about
 		std::unordered_set<std::string> _opened;
 
@@ -165,7 +165,7 @@ namespace Monitor::Linux {
 		void OnGetDents(std::string_view directory, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchDirectoryList(directory, wasBlocked);
+				TouchDirectoryEnumerate(directory, wasBlocked);
 		}
 
 		void OnStat(
@@ -317,15 +317,15 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// The entries of a listed directory are an input, not only that it exists
+		/// The entries of an enumerated directory are an input, not only that it exists
 		/// </summary>
-		void TouchDirectoryList(std::string_view directory, bool wasBlocked) {
+		void TouchDirectoryEnumerate(std::string_view directory, bool wasBlocked) {
 			if (!IsSpecialFile(directory)) {
 				auto path = ToDirectoryPath(directory);
 				auto key = GetKey(path);
 				_queried.erase(key);
 				_opened.insert(std::move(key));
-				_monitor->TouchDirectoryList(std::move(path), wasBlocked);
+				_monitor->TouchDirectoryEnumerate(std::move(path), wasBlocked);
 			}
 		}
 

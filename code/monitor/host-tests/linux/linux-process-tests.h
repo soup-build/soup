@@ -89,7 +89,7 @@ namespace Monitor::Tests {
 		}
 
 		// A directory is reported with a trailing separator. Asking about it does not
-		// depend on what is in it, so it is not reported as listed.
+		// depend on what is in it, so it is not reported as enumerated.
 		// Linux only: the Windows monitor does not tell a directory from a file here.
 		// [[Fact]]
 		void Exists_Directory_IsReportedAsDirectory() {
@@ -101,8 +101,8 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
 			result.Verify(
-				!result.HasEvent(std::format("list: {}/", directory)),
-				"Verify the directory is not reported as listed");
+				!result.HasEvent(std::format("enumerate: {}/", directory)),
+				"Verify the directory is not reported as enumerated");
 		}
 
 		// A file the operation wrote is an output, asking about it afterwards must
@@ -233,7 +233,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", file));
 			result.Verify(
-				!result.HasEvent(std::format("list: {}/", file)) &&
+				!result.HasEvent(std::format("enumerate: {}/", file)) &&
 					!result.HasEvent(std::format("read: {}/ exists", file)),
 				"Verify the file is not reported as a directory");
 		}
@@ -259,15 +259,15 @@ namespace Monitor::Tests {
 				!result.HasEvent(std::format("read: {} exists", directory)),
 				"Verify the directory is not reported as a file");
 			result.Verify(
-				!result.HasEvent(std::format("list: {}/", directory)),
-				"Verify the directory is not reported as listed");
+				!result.HasEvent(std::format("enumerate: {}/", directory)),
+				"Verify the directory is not reported as enumerated");
 		}
 
 		// Reading the entries of a directory is what makes them an input
 		// [[Theory]]
 		// [[InlineData("getdents")]]
 		// [[InlineData("getdents64")]]
-		void List_Directory_IsReportedAsListed(std::string call) {
+		void Enumerate_Directory_IsReportedAsEnumerated(std::string call) {
 			std::filesystem::create_directory(m_context.GetRoot() / "list-directory");
 			auto directory = m_context.GetFile("list-directory");
 
@@ -275,7 +275,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
-			result.VerifyEvent(std::format("list: {}/", directory));
+			result.VerifyEvent(std::format("enumerate: {}/", directory));
 		}
 
 		// [[Theory]]
@@ -399,10 +399,10 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("write: {}", file));
 		}
 
-		// A listing is reported by the path the directory was opened by, the same path
+		// An enumeration is reported by the path the directory was opened by, the same path
 		// as the open, and not by where a link on the way leads
 		// [[Fact]]
-		void List_DirectoryThroughLink_IsReportedByThePathOpened() {
+		void Enumerate_DirectoryThroughLink_IsReportedByThePathOpened() {
 			std::filesystem::create_directory(m_context.GetRoot() / "list-link-target");
 			std::filesystem::create_directory_symlink(
 				m_context.GetRoot() / "list-link-target", m_context.GetRoot() / "list-link");
@@ -413,15 +413,15 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", link));
-			result.VerifyEvent(std::format("list: {}/", link));
+			result.VerifyEvent(std::format("enumerate: {}/", link));
 			result.Verify(
-				!result.HasEvent(std::format("list: {}/", target)),
-				"Verify the directory is not listed by a second path");
+				!result.HasEvent(std::format("enumerate: {}/", target)),
+				"Verify the directory is not enumerated by a second path");
 		}
 
-		// A file has no entries, the call fails and nothing is listed
+		// A file has no entries, the call fails and nothing is enumerated
 		// [[Fact]]
-		void List_File_IsNotReported() {
+		void Enumerate_File_IsNotReported() {
 			m_context.WriteFile("list-file.txt");
 			auto file = m_context.GetFile("list-file.txt");
 
@@ -430,9 +430,9 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(1);
 			result.VerifyEvent(std::format("read: {} exists", file));
 			result.Verify(
-				!result.HasEvent(std::format("list: {}", file)) &&
-					!result.HasEvent(std::format("list: {}/", file)),
-				"Verify the file is not reported as listed");
+				!result.HasEvent(std::format("enumerate: {}", file)) &&
+					!result.HasEvent(std::format("enumerate: {}/", file)),
+				"Verify the file is not reported as enumerated");
 		}
 
 		// A directory the operation made is its output, opening it afterwards does
@@ -450,17 +450,17 @@ namespace Monitor::Tests {
 				"Verify the directory is not reported as read");
 		}
 
-		// A directory the operation made and then listed is reported as both, what is
+		// A directory the operation made and then enumerated is reported as both, what is
 		// an input is left to the access tracker
 		// [[Fact]]
-		void List_OwnDirectory_IsReportedAsWrittenAndListed() {
+		void Enumerate_OwnDirectory_IsReportedAsWrittenAndEnumerated() {
 			auto directory = m_context.GetFile("list-own-directory");
 
 			auto result = m_context.Run({"syscall", "mkdir-getdents64", directory});
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}/", directory));
-			result.VerifyEvent(std::format("list: {}/", directory));
+			result.VerifyEvent(std::format("enumerate: {}/", directory));
 		}
 
 		// A link to a directory is a directory wherever it is reported, and is removed
@@ -860,23 +860,25 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Open_OwnDirectory_IsNotReportedAsRead", [&]() {
 			testClass->Open_OwnDirectory_IsNotReportedAsRead();
 		});
-		state +=
-			RunMonitorTest(className, "List_Directory_IsReportedAsListed(\"getdents\")", [&]() {
-				testClass->List_Directory_IsReportedAsListed("getdents");
-			});
-		state +=
-			RunMonitorTest(className, "List_Directory_IsReportedAsListed(\"getdents64\")", [&]() {
-				testClass->List_Directory_IsReportedAsListed("getdents64");
-			});
-		state +=
-			RunMonitorTest(className, "List_DirectoryThroughLink_IsReportedByThePathOpened", [&]() {
-				testClass->List_DirectoryThroughLink_IsReportedByThePathOpened();
+		state += RunMonitorTest(
+			className, "Enumerate_Directory_IsReportedAsEnumerated(\"getdents\")", [&]() {
+				testClass->Enumerate_Directory_IsReportedAsEnumerated("getdents");
 			});
 		state += RunMonitorTest(
-			className, "List_File_IsNotReported", [&]() { testClass->List_File_IsNotReported(); });
-		state += RunMonitorTest(className, "List_OwnDirectory_IsReportedAsWrittenAndListed", [&]() {
-			testClass->List_OwnDirectory_IsReportedAsWrittenAndListed();
+			className, "Enumerate_Directory_IsReportedAsEnumerated(\"getdents64\")", [&]() {
+				testClass->Enumerate_Directory_IsReportedAsEnumerated("getdents64");
+			});
+		state += RunMonitorTest(
+			className, "Enumerate_DirectoryThroughLink_IsReportedByThePathOpened", [&]() {
+				testClass->Enumerate_DirectoryThroughLink_IsReportedByThePathOpened();
+			});
+		state += RunMonitorTest(className, "Enumerate_File_IsNotReported", [&]() {
+			testClass->Enumerate_File_IsNotReported();
 		});
+		state += RunMonitorTest(
+			className, "Enumerate_OwnDirectory_IsReportedAsWrittenAndEnumerated", [&]() {
+				testClass->Enumerate_OwnDirectory_IsReportedAsWrittenAndEnumerated();
+			});
 		state += RunMonitorTest(className, "SymbolicLink_ToDirectory_IsReportedAsDirectory", [&]() {
 			testClass->SymbolicLink_ToDirectory_IsReportedAsDirectory();
 		});

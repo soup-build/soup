@@ -8,6 +8,6 @@ Each file records one decision about how Soup works: what was decided, why, and 
 | 2 | [No build servers or daemons](./0002-no-build-servers-or-daemons.md) | Decided, partly implemented |
 | 3 | [Validation is strict](./0003-validation-is-strict.md) | In effect |
 | 4 | [A trailing separator means a directory](./0004-a-trailing-separator-means-a-directory.md) | In effect on Linux, not yet on Windows |
-| 5 | [Only listing a directory depends on its entries](./0005-only-listing-a-directory-depends-on-its-entries.md) | In effect |
+| 5 | [Only enumerating a directory depends on its entries](./0005-only-enumerating-a-directory-depends-on-its-entries.md) | In effect |
 
 A record has four parts: Context, Decision, Consequences and Revisit. Number them in order and do not reuse a number. A decision that is replaced stays, with a link to the one that replaced it.

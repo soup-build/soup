@@ -53,7 +53,7 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// Check if an entry was added to or removed from a directory the operation listed
+		/// Check if an entry was added to or removed from a directory the operation enumerated
 		/// </summary>
 		bool IsAnyDirectoryAltered(
 			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime,

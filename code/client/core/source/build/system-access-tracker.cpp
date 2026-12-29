@@ -23,7 +23,7 @@ namespace Soup::Core {
 		// Paths are kept as reported, the monitor decides if one ends in a separator
 		std::set<std::string> _input;
 		std::set<std::string> _inputMissing;
-		std::set<std::string> _listedDirectory;
+		std::set<std::string> _enumeratedDirectory;
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
@@ -50,8 +50,8 @@ namespace Soup::Core {
 			return _input;
 		}
 
-		std::set<std::string> GetListedDirectory() {
-			return _listedDirectory;
+		std::set<std::string> GetEnumeratedDirectory() {
+			return _enumeratedDirectory;
 		}
 
 		std::set<std::string> GetOutput() {
@@ -84,14 +84,14 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchDirectoryList(Path directoryPath, bool wasBlocked) override final {
+		virtual void TouchDirectoryEnumerate(Path directoryPath, bool wasBlocked) override final {
 			if (wasBlocked) {
-				Log::Warning("DirectoryListBlocked: {}", directoryPath.ToString());
+				Log::Warning("DirectoryEnumerateBlocked: {}", directoryPath.ToString());
 			} else {
 				auto value = directoryPath.ToString();
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchDirectoryList {}", value);
+				Log::Diag("TouchDirectoryEnumerate {}", value);
 #endif
 
 				// A directory the operation made is its output, what is put in it later
@@ -100,7 +100,7 @@ namespace Soup::Core {
 					_input.insert(value);
 				}
 
-				_listedDirectory.insert(std::move(value));
+				_enumeratedDirectory.insert(std::move(value));
 			}
 		}
 
@@ -163,7 +163,7 @@ namespace Soup::Core {
 			}
 
 			auto directory = file + "/";
-			for (auto values : {&_input, &_listedDirectory, &_output}) {
+			for (auto values : {&_input, &_enumeratedDirectory, &_output}) {
 				values->erase(file);
 				values->erase(directory);
 			}
