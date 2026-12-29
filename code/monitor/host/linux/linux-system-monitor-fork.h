@@ -136,6 +136,11 @@ namespace Monitor::Linux {
 			_monitor2->OnRmdir(pathname, result);
 		}
 
+		void OnGetDents(std::string_view directory, int32_t result) override final {
+			_monitor1->OnGetDents(directory, result);
+			_monitor2->OnGetDents(directory, result);
+		}
+
 		void OnStat(
 			std::string_view pathname,
 			bool followSymlinks,

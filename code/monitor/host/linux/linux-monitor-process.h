@@ -328,6 +328,10 @@ namespace Monitor::Linux {
 				SCMP_SYS(mkdirat),
 				SCMP_SYS(rmdir),
 
+				// Reading the entries of a directory, which is what makes them an input
+				SCMP_SYS(getdents),
+				SCMP_SYS(getdents64),
+
 				// Calls that ask about a path without opening it. fstat is left out, it
 				// takes a file descriptor that was opened through a traced call.
 				SCMP_SYS(stat),

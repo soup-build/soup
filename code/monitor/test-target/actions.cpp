@@ -163,7 +163,21 @@ namespace Monitor::TestTarget {
 			result = syscall(SYS_linkat, AT_FDCWD, path, AT_FDCWD, secondPath, 0);
 		else if (call == "symlinkat")
 			result = syscall(SYS_symlinkat, path, AT_FDCWD, secondPath);
-		else if (call == "open")
+		else if (call == "getdents" || call == "getdents64" || call == "getdents64-any" ||
+				 call == "mkdir-getdents64") {
+			// Read the entries of a directory, that is made first when asked for
+			result = call == "mkdir-getdents64" ? syscall(SYS_mkdir, path, 0700) : 0;
+			if (result != -1) {
+				auto flags = call == "getdents64-any" ? O_RDONLY : O_RDONLY | O_DIRECTORY;
+				result = syscall(SYS_openat, AT_FDCWD, path, flags);
+			}
+
+			if (result != -1) {
+				char entries[4096];
+				auto listCall = call == "getdents" ? SYS_getdents : SYS_getdents64;
+				result = syscall(listCall, result, entries, sizeof(entries));
+			}
+		} else if (call == "open")
 			result = syscall(SYS_open, path, O_RDONLY);
 		else if (call == "openat")
 			result = syscall(SYS_openat, AT_FDCWD, path, O_RDONLY);

@@ -32,6 +32,11 @@ namespace Monitor::Linux {
 		// Input
 		std::shared_ptr<ILinuxSystemMonitor> m_monitor;
 
+		// The path a directory was opened by, found by the path the kernel has for it.
+		// An enumeration is reported by the first so that it is the same path as the
+		// open, which differs from the second when a link is on the way.
+		std::unordered_map<std::string, std::string> m_openedDirectoryPaths;
+
 	public:
 		/// <summary>
 		/// Initializes a new instance of the <see cref='LinuxTraceEventListener'/> class.
@@ -112,6 +117,7 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					auto oflag = (int32_t)args[1];
 					if (TryReadPath(pid, AT_FDCWD, args[0], registers, path)) {
+						RememberOpenedDirectory(pid, path, oflag, result);
 						m_monitor->OnOpen(
 							path,
 							oflag,
@@ -127,6 +133,7 @@ namespace Monitor::Linux {
 					auto path = std::string();
 					auto oflag = (int32_t)args[2];
 					if (TryReadPath(pid, dirfd, args[1], registers, path)) {
+						RememberOpenedDirectory(pid, path, oflag, result);
 						m_monitor->OnOpenAt(
 							dirfd,
 							path,
@@ -144,6 +151,7 @@ namespace Monitor::Linux {
 					int32_t oflag = 0;
 					if (TryReadPath(pid, dirfd, args[1], registers, path) &&
 						TryReadOpenHowFlags(pid, args[2], registers, oflag)) {
+						RememberOpenedDirectory(pid, path, oflag, result);
 						m_monitor->OnOpenAt2(
 							dirfd,
 							path,
@@ -190,6 +198,15 @@ namespace Monitor::Linux {
 					auto pathname = std::string();
 					if (TryReadPath(pid, AT_FDCWD, args[0], registers, pathname))
 						m_monitor->OnRmdir(pathname, result);
+					break;
+				}
+				case SCMP_SYS(getdents):
+				case SCMP_SYS(getdents64): {
+					// getdents64(fd, dirp, count)
+					if (result != -1) {
+						auto fd = (int32_t)args[0];
+						m_monitor->OnGetDents(FindEnumeratedDirectory(pid, fd), result);
+					}
 					break;
 				}
 				case SCMP_SYS(stat):
@@ -507,6 +524,58 @@ namespace Monitor::Linux {
 			}
 
 			return target;
+		}
+
+		/// <summary>
+		/// The path the kernel has for an open file descriptor of the traced task
+		/// </summary>
+		bool TryReadDescriptorPath(pid_t pid, int32_t fd, std::string &path) {
+			auto descriptorPath = std::format("/proc/{}/fd/{}", pid, fd);
+			char buffer[PATH_MAX + 1];
+			auto length = readlink(descriptorPath.c_str(), buffer, sizeof(buffer));
+			if (length == (ssize_t)sizeof(buffer))
+				throw std::runtime_error("The path of a file descriptor is too long to read");
+
+			auto isRead = length > 0;
+			if (isRead)
+				path = std::string(buffer, length);
+
+			return isRead;
+		}
+
+		/// <summary>
+		/// Keep the path a directory was opened by. Only an open that asks for a
+		/// directory is kept, any other is enumerated by the path the kernel has.
+		/// </summary>
+		void RememberOpenedDirectory(
+			pid_t pid, const std::string &path, int32_t flags, int32_t result) {
+			auto isDirectory = (flags & O_DIRECTORY) == O_DIRECTORY;
+			auto openedPath = std::string();
+			if (result != -1 && isDirectory && TryReadDescriptorPath(pid, result, openedPath))
+				m_openedDirectoryPaths.insert_or_assign(std::move(openedPath), path);
+		}
+
+		/// <summary>
+		/// The directory behind a file descriptor whose entries were read
+		/// </summary>
+		std::string FindEnumeratedDirectory(pid_t pid, int32_t fd) {
+			auto directory = std::string();
+			if (!TryReadDescriptorPath(pid, fd, directory)) {
+				// Another thread can end the process while this one is stopped
+				errno = 0;
+				ptrace(PTRACE_PEEKUSER, pid, 0, 0);
+				if (errno == ESRCH)
+					throw TraceeGoneException();
+
+				throw std::runtime_error(
+					"Failed to find the directory a system call that succeeded enumerated");
+			}
+
+			auto findOpened = m_openedDirectoryPaths.find(directory);
+			if (findOpened != m_openedDirectoryPaths.end())
+				directory = findOpened->second;
+
+			return directory;
 		}
 
 		/// <summary>
