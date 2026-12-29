@@ -112,15 +112,13 @@ internal static class OperationResultsReader
 			observedValues = ValueTableReader.ReadValueTable(reader);
 		}
 
-		return (
-			id,
-			new OperationResult(
-				wasSuccessfulRun,
-				evaluateTime,
-				observedInput,
-				observedEnumeratedDirectory,
-				observedOutput,
-				observedValues));
+		return (id, new OperationResult(
+			wasSuccessfulRun,
+			evaluateTime,
+			observedInput,
+			observedEnumeratedDirectory,
+			observedOutput,
+			observedValues));
 	}
 
 	private static bool ReadBoolean(System.IO.BinaryReader reader)
