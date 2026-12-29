@@ -134,6 +134,18 @@ export TestState RunSystemAccessTrackerTests() {
 		className, "TouchDirectoryEnumerate_OwnOutput_IsNotInput", [&testClass]() {
 			testClass->TouchDirectoryEnumerate_OwnOutput_IsNotInput();
 		});
+	state += Soup::Test::RunTest(
+		className, "TouchDirectoryEnumerate_AlsoRead_IsOneInput", [&testClass]() {
+			testClass->TouchDirectoryEnumerate_AlsoRead_IsOneInput();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchDirectoryEnumerate_Blocked_IsNotRecorded", [&testClass]() {
+			testClass->TouchDirectoryEnumerate_Blocked_IsNotRecorded();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchFileDelete_EnumeratedDirectory_IsRemoved", [&testClass]() {
+			testClass->TouchFileDelete_EnumeratedDirectory_IsRemoved();
+		});
 
 	return state;
 }
