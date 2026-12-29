@@ -30,6 +30,7 @@ int main() {
 	state += RunBuildTests();
 	state += RunBuildEvaluateEngineTests();
 	state += RunBuildHistoryCheckerTests();
+	state += RunBuildObservedStateCheckerTests();
 	state += RunBuildLoadEngineTests();
 	state += RunBuildRunnerTests();
 	state += RunFileSystemStateTests();

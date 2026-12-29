@@ -113,14 +113,15 @@ namespace Monitor::Windows {
 			bool /*result*/) override final {
 		}
 
-		void OnDeleteFileA(
-			std::string_view fileName, bool /*result*/, bool wasBlocked) override final {
-			TouchFileDelete(fileName, wasBlocked);
+		void OnDeleteFileA(std::string_view fileName, bool result, bool wasBlocked) override final {
+			if (result || wasBlocked)
+				TouchFileDelete(fileName, wasBlocked);
 		}
 
 		void OnDeleteFileW(
-			std::wstring_view fileName, bool /*result*/, bool wasBlocked) override final {
-			TouchFileDelete(fileName, wasBlocked);
+			std::wstring_view fileName, bool result, bool wasBlocked) override final {
+			if (result || wasBlocked)
+				TouchFileDelete(fileName, wasBlocked);
 		}
 
 		void OnDeleteVolumeMountPointW(
@@ -727,13 +728,15 @@ namespace Monitor::Windows {
 		}
 
 		void OnDeleteFileTransactedA(
-			std::string_view fileName, bool /*result*/, bool wasBlocked) override final {
-			TouchFileDelete(fileName, wasBlocked);
+			std::string_view fileName, bool result, bool wasBlocked) override final {
+			if (result || wasBlocked)
+				TouchFileDelete(fileName, wasBlocked);
 		}
 
 		void OnDeleteFileTransactedW(
-			std::wstring_view fileName, bool /*result*/, bool wasBlocked) override final {
-			TouchFileDelete(fileName, wasBlocked);
+			std::wstring_view fileName, bool result, bool wasBlocked) override final {
+			if (result || wasBlocked)
+				TouchFileDelete(fileName, wasBlocked);
 		}
 
 		void OnEncryptFileA(std::string_view /*fileName*/, bool /*result*/) override final {

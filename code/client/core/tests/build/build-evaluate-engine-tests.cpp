@@ -2693,6 +2693,361 @@ namespace Soup::Core::UnitTests {
 				"Verify monitor process manager requests match expected.");
 		}
 
+		// The first operation enumerates a directory the second one writes into, and nothing
+		// makes it wait for the second
+		// [[Fact]]
+		void Execute_TwoOperations_EnumeratedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails() {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				2,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Out/File.txt")},
+				}));
+
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				[](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchDirectoryEnumerate(Path("./Out/"), false);
+				});
+
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto operationGraph = OperationGraph(
+				{
+					1,
+					2,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command1.exe"),
+							{"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+					OperationInfo(
+						2,
+						"TestCommand: 2",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command2.exe"),
+							{"Arguments"}),
+						{},
+						{
+							1,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults();
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+
+			auto exception = Assert::Throws<std::runtime_error>([&]() {
+				auto ranOperations = uut.Evaluate(
+					operationGraph,
+					operationResults,
+					temporaryDirectory,
+					globalAllowedReadAccess,
+					globalAllowedWriteAccess,
+					std::nullopt);
+				(void)ranOperations;
+			});
+
+			Assert::AreEqual<std::string_view>(
+				"Directory \"C:/TestWorkingDirectory/Out/\" enumerated by operation \"TestCommand: 1\" "
+				"has entry \"C:/TestWorkingDirectory/Out/File.txt\" changed by operation "
+				"\"TestCommand: 2\", \"TestCommand: 1\" must run after "
+				"\"TestCommand: 2\"",
+				exception.what(),
+				"Verify Exception message");
+			Assert::AreEqual<size_t>(
+				0, operationResults.GetResults().size(), "Verify the failed result is not kept");
+		}
+
+		// The order holds through an operation in between
+		// [[Fact]]
+		void
+		Execute_ThreeOperations_EnumeratedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds() {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				2,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Out/File.txt")},
+				}));
+
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 3 [C:/TestWorkingDirectory/] ./Command3.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				[](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchFileWrite(Path("./Out/File.txt"), false);
+				});
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				[](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchDirectoryEnumerate(Path("./Out/"), false);
+				});
+
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto operationGraph = OperationGraph(
+				{
+					3,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command1.exe"),
+							{"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+					OperationInfo(
+						2,
+						"TestCommand: 2",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command2.exe"),
+							{"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{
+							1,
+						},
+						1),
+					OperationInfo(
+						3,
+						"TestCommand: 3",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command3.exe"),
+							{"Arguments"}),
+						{},
+						{
+							1,
+						},
+						{},
+						{},
+						{
+							2,
+						},
+						1),
+				});
+			auto operationResults = OperationResults();
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+			Assert::AreEqual<size_t>(
+				3, operationResults.GetResults().size(), "Verify every operation has a result");
+		}
+
+		// A directory another operation makes is an entry of the directory above it
+		// [[Fact]]
+		void
+		Execute_TwoOperations_EnumeratedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails() {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				2,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Out/Sub/")},
+				}));
+
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				[](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchDirectoryEnumerate(Path("./Out/"), false);
+				});
+
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto operationGraph = OperationGraph(
+				{
+					1,
+					2,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command1.exe"),
+							{"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+					OperationInfo(
+						2,
+						"TestCommand: 2",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command2.exe"),
+							{"Arguments"}),
+						{},
+						{
+							1,
+						},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults();
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+
+			auto exception = Assert::Throws<std::runtime_error>([&]() {
+				auto ranOperations = uut.Evaluate(
+					operationGraph,
+					operationResults,
+					temporaryDirectory,
+					globalAllowedReadAccess,
+					globalAllowedWriteAccess,
+					std::nullopt);
+				(void)ranOperations;
+			});
+
+			Assert::AreEqual<std::string_view>(
+				"Directory \"C:/TestWorkingDirectory/Out/\" enumerated by operation \"TestCommand: 1\" "
+				"has entry \"C:/TestWorkingDirectory/Out/Sub/\" changed by operation "
+				"\"TestCommand: 2\", \"TestCommand: 1\" must run after "
+				"\"TestCommand: 2\"",
+				exception.what(),
+				"Verify Exception message");
+			Assert::AreEqual<size_t>(
+				0, operationResults.GetResults().size(), "Verify the failed result is not kept");
+		}
+
+		// Deleting what was there before the operation ran is warned about
+		// [[Fact]]
+		void Execute_OneOperation_DeletedFileNotWritten_Warns() {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState(
+				2,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Other.txt")},
+				}));
+
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				[](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchFileDelete(Path("./Out/Old.txt"), false);
+				});
+
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"),
+							Path("./Command1.exe"),
+							{"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults();
+			auto temporaryDirectory = Path();
+			auto globalAllowedReadAccess = std::vector<Path>();
+			auto globalAllowedWriteAccess = std::vector<Path>();
+
+			auto ranOperations = uut.Evaluate(
+				operationGraph,
+				operationResults,
+				temporaryDirectory,
+				globalAllowedReadAccess,
+				globalAllowedWriteAccess,
+				std::nullopt);
+
+			Assert::IsTrue(ranOperations, "Verify ran operations");
+			Assert::AreEqual<size_t>(
+				1, operationResults.GetResults().size(), "Verify both operations have a result");
+
+			auto messages = testListener->GetMessages();
+			auto warning = std::string(
+				"WARN: File \"./Out/Old.txt\" deleted by operation \"TestCommand: 1\" was not "
+				"written by it");
+			Assert::IsTrue(
+				std::find(messages.begin(), messages.end(), warning) != messages.end(),
+				"Verify the warning is logged");
+		}
+
 		// [[Fact]]
 		void Evaluate_OneOperation_Incremental_EnumeratedDirectory_NotAltered_UpToDate() {
 			// Register the test listener
