@@ -64,8 +64,10 @@ export TestState RunBuildObservedStateCheckerTests() {
 			testClass->VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputNextToIt_Succeeds();
 		});
 	state += Soup::Test::RunTest(
-		className, "VerifyObservedState_EnumeratedDirectoryWithoutSeparator_Fails", [&testClass]() {
-			testClass->VerifyObservedState_EnumeratedDirectoryWithoutSeparator_Fails();
+		className,
+		"VerifyObservedState_EnumeratedDirectoryWithoutSeparator_ChecksItsEntries",
+		[&testClass]() {
+			testClass->VerifyObservedState_EnumeratedDirectoryWithoutSeparator_ChecksItsEntries();
 		});
 	state +=
 		Soup::Test::RunTest(className, "VerifyObservedState_DeletedFile_Warns", [&testClass]() {

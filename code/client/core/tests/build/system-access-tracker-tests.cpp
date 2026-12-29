@@ -678,9 +678,9 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
-		// The same name with and without a trailing separator is two paths
+		// The same name with and without a trailing separator is one path, kept as a directory
 		// [[Fact]]
-		void TouchFileRead_WithAndWithoutSeparator_AreDifferentPaths() {
+		void TouchFileRead_WithAndWithoutSeparator_IsOnePath() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -691,7 +691,7 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory", "C:/Root/Directory/"}),
+				std::set<std::string>({"C:/Root/Directory/"}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(

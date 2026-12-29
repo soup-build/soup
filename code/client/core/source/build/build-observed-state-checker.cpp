@@ -76,7 +76,6 @@ namespace Soup::Core {
 						// An operation does not need to declare the directories under a file.
 						// The file already orders it after the operation that made the directory.
 						auto isDirectoryOfDeclaredFile =
-							!filePath.HasFileName() &&
 							HasDeclaredFileUnder(operationInfo, filePath);
 						if (!isDirectoryOfDeclaredFile) {
 							auto &existingOperation =
@@ -182,16 +181,13 @@ namespace Soup::Core {
 			const OperationResult &operationResult) {
 			for (auto directoryId : operationResult.ObservedEnumeratedDirectory) {
 				auto directory = _fileSystemState.GetFilePath(directoryId);
-				if (directory.HasFileName()) {
-					// The entries are found by their parent, which ends in a separator
-					throw std::runtime_error(
-						std::format(
-							"Enumerated directory \"{}\" was not reported as a directory",
-							directory.ToString()));
-				}
+				// The entries are found by their parent, which ends in a separator
+				auto parent = directory.ToString();
+				if (directory.HasFileName())
+					parent += "/";
 
 				const std::vector<std::pair<FileId, OperationId>> *entries;
-				if (evaluateState.TryGetDeclaredDirectoryEntries(directory.ToString(), entries)) {
+				if (evaluateState.TryGetDeclaredDirectoryEntries(parent, entries)) {
 					// One walk of the graph for each other operation, however many
 					// entries it has
 					auto isOrderedAfter = std::map<OperationId, bool>();
@@ -258,9 +254,13 @@ namespace Soup::Core {
 		}
 
 		bool HasDeclaredFileUnder(const OperationInfo &operationInfo, const Path &directory) {
-			const auto &prefix = directory.ToString();
+			// A declared file under it is what says the path is a directory
+			auto prefix = directory.ToString();
+			if (directory.HasFileName())
+				prefix += "/";
+
 			auto isUnder = [&](FileId fileId) {
-				const auto &file = _fileSystemState.GetFilePath(fileId).ToString();
+				auto file = _fileSystemState.GetFilePath(fileId).ToString();
 				return file.size() > prefix.size() && file.starts_with(prefix);
 			};
 			return std::any_of(

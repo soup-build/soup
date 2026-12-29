@@ -120,7 +120,7 @@ export namespace Soup::Core {
 			  _mutex() {
 			// Build up the reverse lookup for new files
 			for (const auto &[key, value] : _files) {
-				auto insertResult = _fileLookup.emplace(value.ToString(), key);
+				auto insertResult = _fileLookup.emplace(ToKey(value), key);
 				if (!insertResult.second)
 					throw std::runtime_error("The file was not unique in the provided set.");
 			}
@@ -212,7 +212,12 @@ export namespace Soup::Core {
 
 			// Check if the file is already known
 			FileId result;
-			if (!TryFindFileIdUnsafe(file, result)) {
+			if (TryFindFileIdUnsafe(file, result)) {
+				// The form that says it is a directory is the one that is kept
+				auto &known = _files.at(result);
+				if (known.HasFileName() && !file.HasFileName())
+					known = file;
+			} else {
 				// Insert the new file
 				result = ++_maxFileId;
 				auto insertResult = _files.emplace(result, file);
@@ -221,7 +226,7 @@ export namespace Soup::Core {
 						"The provided file id already "
 						"exists in the file system state");
 
-				auto insertLookupResult = _fileLookup.emplace(file.ToString(), result);
+				auto insertLookupResult = _fileLookup.emplace(ToKey(file), result);
 				if (!insertLookupResult.second)
 					throw std::runtime_error(
 						"The file was not unique even though we just failed to "
@@ -257,7 +262,7 @@ export namespace Soup::Core {
 		/// <summary>
 		/// Find a file path
 		/// </summary>
-		const Path &GetFilePath(FileId fileId) const {
+		Path GetFilePath(FileId fileId) const {
 			auto lock = std::shared_lock<std::shared_mutex>(_mutex);
 
 			return GetFilePathUnsafe(fileId);
@@ -339,10 +344,22 @@ export namespace Soup::Core {
 
 	private:
 		/// <summary>
+		/// The name a path is known by. A path does not always say that it is a
+		/// directory, so one with a trailing separator is the same as one without.
+		/// </summary>
+		static std::string ToKey(const Path &file) {
+			auto key = file.ToString();
+			if (key.size() > 1 && key.ends_with('/'))
+				key.pop_back();
+
+			return key;
+		}
+
+		/// <summary>
 		/// Find an file id
 		/// </summary>
 		bool TryFindFileIdUnsafe(const Path &file, FileId &fileId) const {
-			auto findResult = _fileLookup.find(file.ToString());
+			auto findResult = _fileLookup.find(ToKey(file));
 			if (findResult != _fileLookup.end()) {
 				fileId = findResult->second;
 				return true;

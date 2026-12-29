@@ -380,8 +380,6 @@ namespace Monitor::Linux {
 			_opened.erase(key);
 			_queried.erase(key);
 			_monitor->TouchFileDelete(std::move(path), wasBlocked);
-			if (trimmed != "/")
-				_monitor->TouchFileDelete(Path::Parse(trimmed + "/"), wasBlocked);
 		}
 
 		void TouchFileDeleteOnClose(std::wstring_view fileName) {

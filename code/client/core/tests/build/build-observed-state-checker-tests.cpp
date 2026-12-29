@@ -379,7 +379,7 @@ namespace Soup::Core::UnitTests {
 		// The entries are found by their parent, so the monitor has to report an enumerated
 		// directory in directory form
 		// [[Fact]]
-		void VerifyObservedState_EnumeratedDirectoryWithoutSeparator_Fails() {
+		void VerifyObservedState_EnumeratedDirectoryWithoutSeparator_ChecksItsEntries() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -387,9 +387,10 @@ namespace Soup::Core::UnitTests {
 					{2, Path("C:/TestWorkingDirectory/Out")},
 				}));
 			auto operationGraph = OperationGraph(
-				{1},
+				{1, 2},
 				{
 					CreateOperation(1, {}, {}),
+					CreateOperation(2, {1}, {}),
 				});
 			auto operationResults = OperationResults();
 			auto temporaryDirectory = Path();
@@ -415,7 +416,11 @@ namespace Soup::Core::UnitTests {
 			});
 
 			Assert::AreEqual<std::string_view>(
-				"Enumerated directory \"C:/TestWorkingDirectory/Out\" was not reported as a directory",
+				"Directory \"C:/TestWorkingDirectory/Out\" enumerated by operation \"TestCommand: "
+				"1\" "
+				"has entry \"C:/TestWorkingDirectory/Out/File.txt\" changed by operation "
+				"\"TestCommand: 2\", "
+				"\"TestCommand: 1\" must run after \"TestCommand: 2\"",
 				exception.what(),
 				"Verify Exception message");
 		}
