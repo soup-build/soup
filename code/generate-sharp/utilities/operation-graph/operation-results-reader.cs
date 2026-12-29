@@ -98,8 +98,8 @@ internal static class OperationResultsReader
 		// Read the observed input files
 		var observedInput = ReadFileIdList(reader);
 
-		// Read the listed directories
-		var observedListedDirectory = ReadFileIdList(reader);
+		// Read the enumerated directories
+		var observedEnumeratedDirectory = ReadFileIdList(reader);
 
 		// Read the observed output files
 		var observedOutput = ReadFileIdList(reader);
@@ -112,13 +112,15 @@ internal static class OperationResultsReader
 			observedValues = ValueTableReader.ReadValueTable(reader);
 		}
 
-		return (id, new OperationResult(
-			wasSuccessfulRun,
-			evaluateTime,
-			observedInput,
-			observedListedDirectory,
-			observedOutput,
-			observedValues));
+		return (
+			id,
+			new OperationResult(
+				wasSuccessfulRun,
+				evaluateTime,
+				observedInput,
+				observedEnumeratedDirectory,
+				observedOutput,
+				observedValues));
 	}
 
 	private static bool ReadBoolean(System.IO.BinaryReader reader)

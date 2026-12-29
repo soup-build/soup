@@ -185,7 +185,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void Serialize_SingleListedDirectory() {
+		void Serialize_SingleEnumeratedDirectory() {
 			auto fileSystemState = FileSystemState();
 			auto files = std::set<FileId>();
 			auto operationResults = OperationResults(

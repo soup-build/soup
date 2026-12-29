@@ -47,7 +47,7 @@ namespace Soup::Core::UnitTests {
 	public:
 		// Which of the two runs first decides whether the file is in the listing
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails() {
+		void VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -73,7 +73,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -84,7 +84,7 @@ namespace Soup::Core::UnitTests {
 			});
 
 			Assert::AreEqual<std::string_view>(
-				"Directory \"C:/TestWorkingDirectory/Out/\" listed by operation \"TestCommand: 1\" "
+				"Directory \"C:/TestWorkingDirectory/Out/\" enumerated by operation \"TestCommand: 1\" "
 				"has entry \"C:/TestWorkingDirectory/Out/File.txt\" changed by operation "
 				"\"TestCommand: 2\", "
 				"\"TestCommand: 1\" must run after \"TestCommand: 2\"",
@@ -94,7 +94,7 @@ namespace Soup::Core::UnitTests {
 
 		// The operation that lists runs after the one that writes the file
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithDeclaredOutputOfDependency_Succeeds() {
+		void VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfDependency_Succeeds() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -120,7 +120,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -131,7 +131,7 @@ namespace Soup::Core::UnitTests {
 
 		// The order holds through an operation in between
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds() {
+		void VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -158,7 +158,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -170,7 +170,7 @@ namespace Soup::Core::UnitTests {
 		// No order fixes an operation that changes a directory an operation it runs after
 		// listed
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithDeclaredOutputOfDependent_Fails() {
+		void VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfDependent_Fails() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -196,7 +196,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -207,18 +207,18 @@ namespace Soup::Core::UnitTests {
 			});
 
 			Assert::AreEqual<std::string_view>(
-				"Directory \"C:/TestWorkingDirectory/Out/\" listed by operation \"TestCommand: 1\" "
+				"Directory \"C:/TestWorkingDirectory/Out/\" enumerated by operation \"TestCommand: 1\" "
 				"has entry \"C:/TestWorkingDirectory/Out/File.txt\" changed by operation "
 				"\"TestCommand: 2\", "
 				"\"TestCommand: 2\" runs after \"TestCommand: 1\" and must not change a "
-				"directory it listed",
+				"directory it enumerated",
 				exception.what(),
 				"Verify Exception message");
 		}
 
 		// An operation may list a directory it writes to itself
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithOwnDeclaredOutput_Succeeds() {
+		void VerifyObservedState_EnumeratedDirectoryWithOwnDeclaredOutput_Succeeds() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -243,7 +243,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -254,7 +254,7 @@ namespace Soup::Core::UnitTests {
 
 		// A directory another operation makes is an entry of the directory above it
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails() {
+		void VerifyObservedState_EnumeratedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -280,7 +280,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -291,7 +291,7 @@ namespace Soup::Core::UnitTests {
 			});
 
 			Assert::AreEqual<std::string_view>(
-				"Directory \"C:/TestWorkingDirectory/Out/\" listed by operation \"TestCommand: 1\" "
+				"Directory \"C:/TestWorkingDirectory/Out/\" enumerated by operation \"TestCommand: 1\" "
 				"has entry \"C:/TestWorkingDirectory/Out/Sub/\" changed by operation "
 				"\"TestCommand: 2\", "
 				"\"TestCommand: 1\" must run after \"TestCommand: 2\"",
@@ -299,9 +299,9 @@ namespace Soup::Core::UnitTests {
 				"Verify Exception message");
 		}
 
-		// Only the entries of the listed directory itself are in a listing
+		// Only the entries of the enumerated directory itself are in an enumeration
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithDeclaredOutputFurtherDown_Succeeds() {
+		void VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputFurtherDown_Succeeds() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -327,7 +327,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -338,7 +338,7 @@ namespace Soup::Core::UnitTests {
 
 		// A file beside the directory is not in it
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithDeclaredOutputNextToIt_Succeeds() {
+		void VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputNextToIt_Succeeds() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -364,7 +364,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -373,10 +373,10 @@ namespace Soup::Core::UnitTests {
 				evaluateState, operationGraph.GetOperationInfo(1), operationResult, deleted);
 		}
 
-		// The entries are found by their parent, so the monitor has to report a listed
+		// The entries are found by their parent, so the monitor has to report an enumerated
 		// directory in directory form
 		// [[Fact]]
-		void VerifyObservedState_ListedDirectoryWithoutSeparator_Fails() {
+		void VerifyObservedState_EnumeratedDirectoryWithoutSeparator_Fails() {
 			auto fileSystemState = FileSystemState(
 				3,
 				std::unordered_map<FileId, Path>({
@@ -401,7 +401,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {2};
+			operationResult.ObservedEnumeratedDirectory = {2};
 			auto deleted = std::vector<std::string>({});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);
@@ -412,7 +412,7 @@ namespace Soup::Core::UnitTests {
 			});
 
 			Assert::AreEqual<std::string_view>(
-				"Listed directory \"C:/TestWorkingDirectory/Out\" was not reported as a directory",
+				"Enumerated directory \"C:/TestWorkingDirectory/Out\" was not reported as a directory",
 				exception.what(),
 				"Verify Exception message");
 		}
@@ -446,7 +446,7 @@ namespace Soup::Core::UnitTests {
 				allowedWriteAccess,
 				std::nullopt);
 			auto operationResult = OperationResult();
-			operationResult.ObservedListedDirectory = {};
+			operationResult.ObservedEnumeratedDirectory = {};
 			auto deleted = std::vector<std::string>({"C:/TestWorkingDirectory/Out/Old.txt"});
 
 			auto uut = BuildObservedStateChecker(fileSystemState);

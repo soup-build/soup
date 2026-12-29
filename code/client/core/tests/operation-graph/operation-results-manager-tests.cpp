@@ -216,7 +216,7 @@ namespace Soup::Core::UnitTests {
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
 
-			// A valid file from before the listed directories were added
+			// A valid file from before the enumerated directories were added
 			auto binaryFileContent = std::vector<uint8_t>({
 				'B',  'O',	'R',  '\0', 0x03, 0x00, 0x00, 0x00, 'F',  'I',	'S',  '\0', 0x00,
 				0x00, 0x00, 0x00, 'R',	'T',  'S',	'\0', 0x01, 0x00, 0x00, 0x00, 0x05, 0x00,
@@ -250,7 +250,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void SaveState_ObservedListedDirectory_RoundTrip() {
+		void SaveState_ObservedEnumeratedDirectory_RoundTrip() {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
@@ -283,7 +283,7 @@ namespace Soup::Core::UnitTests {
 				});
 			OperationResultsManager::SaveState(filePath, operationResults, fileSystemState);
 
-			// Verify the file content, the listed directory must be in the set of files
+			// Verify the file content, the enumerated directory must be in the set of files
 			auto binaryFileContent = std::vector<uint8_t>({
 				'B',  'O',	'R',  '\0', 0x04, 0x00, 0x00, 0x00, 'F',  'I',	'S',  '\0', 0x03, 0x00,
 				0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 'C',  ':',	'/',  'I',

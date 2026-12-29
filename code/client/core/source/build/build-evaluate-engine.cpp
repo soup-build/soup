@@ -187,7 +187,7 @@ namespace Soup::Core {
 						operationState.PreviousResult->ObservedInput) ||
 					_stateChecker.IsAnyDirectoryAltered(
 						operationState.PreviousResult->EvaluateTime,
-						operationState.PreviousResult->ObservedListedDirectory) ||
+						operationState.PreviousResult->ObservedEnumeratedDirectory) ||
 					_stateChecker.IsOutdated(
 						operationState.PreviousResult->EvaluateTime,
 						operationState.PreviousResult->ObservedOutput)) {
@@ -390,13 +390,13 @@ namespace Soup::Core {
 					input.push_back(std::move(path));
 				}
 
-				auto listedDirectory = std::vector<Path>();
-				for (auto &value : monitor->GetListedDirectory()) {
+				auto enumeratedDirectory = std::vector<Path>();
+				for (auto &value : monitor->GetEnumeratedDirectory()) {
 					auto path = Path::Parse(value);
 #ifdef TRACE_FILE_SYSTEM_STATE
-					Log::Diag("ObservedListedDirectory: {}", path.ToString());
+					Log::Diag("ObservedEnumeratedDirectory: {}", path.ToString());
 #endif
-					listedDirectory.push_back(std::move(path));
+					enumeratedDirectory.push_back(std::move(path));
 				}
 
 				auto output = std::vector<Path>();
@@ -410,8 +410,8 @@ namespace Soup::Core {
 
 				operationResult.ObservedInput =
 					_fileSystemState.ToFileIds(input, operationInfo.Command.WorkingDirectory);
-				operationResult.ObservedListedDirectory = _fileSystemState.ToFileIds(
-					listedDirectory, operationInfo.Command.WorkingDirectory);
+				operationResult.ObservedEnumeratedDirectory = _fileSystemState.ToFileIds(
+					enumeratedDirectory, operationInfo.Command.WorkingDirectory);
 				operationResult.ObservedOutput =
 					_fileSystemState.ToFileIds(output, operationInfo.Command.WorkingDirectory);
 

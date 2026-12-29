@@ -14,58 +14,58 @@ export TestState RunBuildObservedStateCheckerTests() {
 	TestState state = {0, 0};
 	state += Soup::Test::RunTest(
 		className,
-		"VerifyObservedState_ListedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails",
+		"VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails",
 		[&testClass]() {
 			testClass
-				->VerifyObservedState_ListedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails();
+				->VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfUnorderedOperation_Fails();
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"VerifyObservedState_ListedDirectoryWithDeclaredOutputOfDependency_Succeeds",
+		"VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfDependency_Succeeds",
 		[&testClass]() {
-			testClass->VerifyObservedState_ListedDirectoryWithDeclaredOutputOfDependency_Succeeds();
+			testClass->VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfDependency_Succeeds();
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"VerifyObservedState_ListedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds",
-		[&testClass]() {
-			testClass
-				->VerifyObservedState_ListedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"VerifyObservedState_ListedDirectoryWithDeclaredOutputOfDependent_Fails",
-		[&testClass]() {
-			testClass->VerifyObservedState_ListedDirectoryWithDeclaredOutputOfDependent_Fails();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"VerifyObservedState_ListedDirectoryWithOwnDeclaredOutput_Succeeds",
-		[&testClass]() {
-			testClass->VerifyObservedState_ListedDirectoryWithOwnDeclaredOutput_Succeeds();
-		});
-	state += Soup::Test::RunTest(
-		className,
-		"VerifyObservedState_ListedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails",
+		"VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds",
 		[&testClass]() {
 			testClass
-				->VerifyObservedState_ListedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails();
+				->VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfIndirectDependency_Succeeds();
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"VerifyObservedState_ListedDirectoryWithDeclaredOutputFurtherDown_Succeeds",
+		"VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfDependent_Fails",
 		[&testClass]() {
-			testClass->VerifyObservedState_ListedDirectoryWithDeclaredOutputFurtherDown_Succeeds();
+			testClass->VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputOfDependent_Fails();
 		});
 	state += Soup::Test::RunTest(
 		className,
-		"VerifyObservedState_ListedDirectoryWithDeclaredOutputNextToIt_Succeeds",
+		"VerifyObservedState_EnumeratedDirectoryWithOwnDeclaredOutput_Succeeds",
 		[&testClass]() {
-			testClass->VerifyObservedState_ListedDirectoryWithDeclaredOutputNextToIt_Succeeds();
+			testClass->VerifyObservedState_EnumeratedDirectoryWithOwnDeclaredOutput_Succeeds();
 		});
 	state += Soup::Test::RunTest(
-		className, "VerifyObservedState_ListedDirectoryWithoutSeparator_Fails", [&testClass]() {
-			testClass->VerifyObservedState_ListedDirectoryWithoutSeparator_Fails();
+		className,
+		"VerifyObservedState_EnumeratedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails",
+		[&testClass]() {
+			testClass
+				->VerifyObservedState_EnumeratedDirectoryWithDeclaredDirectoryOfUnorderedOperation_Fails();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputFurtherDown_Succeeds",
+		[&testClass]() {
+			testClass->VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputFurtherDown_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className,
+		"VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputNextToIt_Succeeds",
+		[&testClass]() {
+			testClass->VerifyObservedState_EnumeratedDirectoryWithDeclaredOutputNextToIt_Succeeds();
+		});
+	state += Soup::Test::RunTest(
+		className, "VerifyObservedState_EnumeratedDirectoryWithoutSeparator_Fails", [&testClass]() {
+			testClass->VerifyObservedState_EnumeratedDirectoryWithoutSeparator_Fails();
 		});
 	state +=
 		Soup::Test::RunTest(className, "VerifyObservedState_DeletedFile_Warns", [&testClass]() {

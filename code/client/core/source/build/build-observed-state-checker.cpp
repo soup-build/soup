@@ -43,13 +43,23 @@ namespace Soup::Core {
 			const OperationInfo &operationInfo,
 			OperationResult &operationResult,
 			const std::vector<std::string> &deleted) {
-			VerifyDeleted(operationInfo, deleted);
-			VerifyListedDirectories(evaluateState, operationInfo, operationResult);
-
 			// TODO: Should generate NEW input/output lookup to check for
 			// entirely observed dependencies
+			VerifyDeleted(operationInfo, deleted);
+			VerifyEnumeratedDirectories(evaluateState, operationInfo, operationResult);
+			VerifyObservedInputs(evaluateState, operationInfo, operationResult);
+			VerifyObservedOutputs(evaluateState, operationInfo, operationResult);
+		}
 
-			// Verify new inputs
+	private:
+		/// <summary>
+		/// An input another operation writes has to be a declared input, which is what
+		/// orders the two
+		/// </summary>
+		void VerifyObservedInputs(
+			const BuildEvaluateGraphState &evaluateState,
+			const OperationInfo &operationInfo,
+			const OperationResult &operationResult) {
 			for (auto fileId : operationResult.ObservedInput) {
 				// Check if this input was generated from another operation
 				OperationId matchedOutputOperationId;
@@ -83,8 +93,16 @@ namespace Soup::Core {
 					}
 				}
 			}
+		}
 
-			// Verify new outputs
+		/// <summary>
+		/// An output must not be one another operation writes or reads without the
+		/// two being ordered by it
+		/// </summary>
+		void VerifyObservedOutputs(
+			const BuildEvaluateGraphState &evaluateState,
+			const OperationInfo &operationInfo,
+			OperationResult &operationResult) {
 			for (auto fileId : operationResult.ObservedOutput) {
 				// Ensure the file is not also an output
 				auto findObservedInput = std::find(
@@ -138,7 +156,6 @@ namespace Soup::Core {
 			}
 		}
 
-	private:
 		/// <summary>
 		/// Deleting what was there before the operation ran is only expected of
 		/// an operation that cleans up what an earlier run of it left behind
@@ -154,22 +171,22 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
-		/// An operation that lists a directory depends on every entry another
+		/// An operation that enumerates a directory depends on every entry another
 		/// operation adds to it, so it has to run after that operation. When it does
 		/// not, what it lists depends on the order the two happen to run in, and
 		/// the entry that comes afterwards runs it again in the next build.
 		/// </summary>
-		void VerifyListedDirectories(
+		void VerifyEnumeratedDirectories(
 			const BuildEvaluateGraphState &evaluateState,
 			const OperationInfo &operationInfo,
 			const OperationResult &operationResult) {
-			for (auto directoryId : operationResult.ObservedListedDirectory) {
+			for (auto directoryId : operationResult.ObservedEnumeratedDirectory) {
 				auto directory = _fileSystemState.GetFilePath(directoryId);
 				if (directory.HasFileName()) {
 					// The entries are found by their parent, which ends in a separator
 					throw std::runtime_error(
 						std::format(
-							"Listed directory \"{}\" was not reported as a directory",
+							"Enumerated directory \"{}\" was not reported as a directory",
 							directory.ToString()));
 				}
 
@@ -196,7 +213,7 @@ namespace Soup::Core {
 								IsOrderedAfter(evaluateState.Graph, operationInfo.Id, writerId)
 									? std::format(
 										  "\"{}\" runs after \"{}\" and must not change a "
-										  "directory it listed",
+										  "directory it enumerated",
 										  writer,
 										  operationInfo.Title)
 									: std::format(
@@ -204,7 +221,7 @@ namespace Soup::Core {
 										  operationInfo.Title,
 										  writer);
 							auto message = std::format(
-								"Directory \"{}\" listed by operation \"{}\" has entry \"{}\" "
+								"Directory \"{}\" enumerated by operation \"{}\" has entry \"{}\" "
 								"changed by operation \"{}\", {}",
 								directory.ToString(),
 								operationInfo.Title,
