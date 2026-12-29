@@ -260,7 +260,7 @@ namespace Soup::Core {
 				prefix += "/";
 
 			auto isUnder = [&](FileId fileId) {
-				auto file = _fileSystemState.GetFilePath(fileId).ToString();
+				const auto &file = _fileSystemState.GetFilePath(fileId).ToString();
 				return file.size() > prefix.size() && file.starts_with(prefix);
 			};
 			return std::any_of(

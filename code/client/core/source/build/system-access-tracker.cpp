@@ -191,7 +191,9 @@ namespace Soup::Core {
 		/// </summary>
 		std::string ToKey(const Path &path) {
 			auto key = path.ToString();
-			if (key.size() > 1 && key.ends_with('/')) {
+			// A root keeps its separator
+			auto isRoot = key == "/" || (key.size() == 3 && key[1] == ':');
+			if (key.ends_with('/') && !isRoot) {
 				key.pop_back();
 				_directory.insert(key);
 			}
@@ -218,6 +220,7 @@ namespace Soup::Core {
 		void Remove(const std::string &value) {
 			_input.erase(value);
 			_enumeratedDirectory.erase(value);
+			_directory.erase(value);
 			auto wasOutput = _output.erase(value) > 0;
 			auto isKnown = _deleted.contains(value) || _transient.contains(value);
 

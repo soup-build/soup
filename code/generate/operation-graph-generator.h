@@ -168,7 +168,7 @@ namespace Soup::Core::Generate {
 			// Store the operation in the required file lookups to ensure single target
 			// and help build up the dependency graph
 			for (auto file : operationInfo.DeclaredOutput) {
-				auto filePath = _fileSystemState.GetFilePath(file);
+				auto &filePath = _fileSystemState.GetFilePath(file);
 				if (filePath.HasFileName()) {
 					CheckSetOutputFileOperation(file, operationInfo);
 				} else {
@@ -177,7 +177,7 @@ namespace Soup::Core::Generate {
 			}
 
 			for (auto file : operationInfo.DeclaredInput) {
-				auto filePath = _fileSystemState.GetFilePath(file);
+				auto &filePath = _fileSystemState.GetFilePath(file);
 				if (filePath.HasFileName()) {
 					AddInputFileOperation(file, operationInfo);
 				}
@@ -212,12 +212,12 @@ namespace Soup::Core::Generate {
 
 			// Check for output directories that are under previous output files
 			for (auto file : operationInfo.DeclaredOutput) {
-				auto filePath = _fileSystemState.GetFilePath(file);
+				auto &filePath = _fileSystemState.GetFilePath(file);
 
 				// If this is a directory output check if under previous output files
 				if (!filePath.HasFileName()) {
 					for (auto outputFile : _outputFileLookup) {
-						auto outputFilePath = _fileSystemState.GetFilePath(outputFile.first);
+						auto &outputFilePath = _fileSystemState.GetFilePath(outputFile.first);
 						if (outputFilePath.ToString().starts_with(filePath.ToString())) {
 							// The active operation must run before the matched file output
 							// operation
@@ -230,7 +230,7 @@ namespace Soup::Core::Generate {
 
 			// Check for output files that are under previous output directories
 			for (auto file : operationInfo.DeclaredOutput) {
-				auto filePath = _fileSystemState.GetFilePath(file);
+				auto &filePath = _fileSystemState.GetFilePath(file);
 				auto parentDirectory = filePath.GetParent();
 				auto done = false;
 				while (!done) {
@@ -389,7 +389,7 @@ namespace Soup::Core::Generate {
 		void CheckSetOutputFileOperation(FileId file, const OperationInfo &operation) {
 			auto findResult = _outputFileLookup.find(file);
 			if (findResult != _outputFileLookup.end()) {
-				auto filePath = _fileSystemState.GetFilePath(file);
+				auto &filePath = _fileSystemState.GetFilePath(file);
 				auto &existingOperation = _result.GetOperationInfo(findResult->second);
 				throw std::runtime_error(
 					std::format(
@@ -404,7 +404,7 @@ namespace Soup::Core::Generate {
 		void CheckSetOutputDirectoryOperation(FileId file, const OperationInfo &operation) {
 			auto findResult = _outputDirectoryLookup.find(file);
 			if (findResult != _outputDirectoryLookup.end()) {
-				auto filePath = _fileSystemState.GetFilePath(file);
+				auto &filePath = _fileSystemState.GetFilePath(file);
 				auto &existingOperation = _result.GetOperationInfo(findResult->second);
 				throw std::runtime_error(
 					std::format(

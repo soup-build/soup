@@ -12,6 +12,7 @@ module;
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 export module Soup.Core:FileSystemState;
 
@@ -64,6 +65,9 @@ export namespace Soup::Core {
 
 		std::unordered_map<FileId, std::optional<std::chrono::time_point<std::chrono::file_clock>>>
 			_writeCache;
+
+		// The files whose cached write time was read from a directory
+		std::unordered_set<FileId> _directoryCache;
 
 		// Thread safe hammer
 		mutable std::shared_mutex _mutex;
@@ -124,6 +128,12 @@ export namespace Soup::Core {
 				if (!insertResult.second)
 					throw std::runtime_error("The file was not unique in the provided set.");
 			}
+
+			// A write time that is provided has its path to say what it was read from
+			for (const auto &[key, value] : _writeCache) {
+				if (value.has_value() && !GetFilePathUnsafe(key).HasFileName())
+					_directoryCache.insert(key);
+			}
 		}
 
 		/// <summary>
@@ -171,16 +181,26 @@ export namespace Soup::Core {
 		/// </summary>
 		std::optional<std::chrono::time_point<std::chrono::file_clock>> GetLastWriteTime(
 			FileId file) {
+			bool isDirectory;
+			return GetLastWriteTime(file, isDirectory);
+		}
+
+		/// <summary>
+		/// Find the write time for a given file id and whether a directory was found there
+		/// </summary>
+		std::optional<std::chrono::time_point<std::chrono::file_clock>> GetLastWriteTime(
+			FileId file, bool &isDirectory) {
 			{
 				// Attempt read only check for existing entry
 				auto lock = std::shared_lock<std::shared_mutex>(_mutex);
 				auto findResult = _writeCache.find(file);
 				if (findResult != _writeCache.end()) {
+					isDirectory = _directoryCache.contains(file);
 					return findResult->second;
 				}
 			}
 
-			return CheckFileWriteTime(file);
+			return CheckFileWriteTime(file, isDirectory);
 		}
 
 		/// <summary>
@@ -212,12 +232,7 @@ export namespace Soup::Core {
 
 			// Check if the file is already known
 			FileId result;
-			if (TryFindFileIdUnsafe(file, result)) {
-				// The form that says it is a directory is the one that is kept
-				auto &known = _files.at(result);
-				if (known.HasFileName() && !file.HasFileName())
-					known = file;
-			} else {
+			if (!TryFindFileIdUnsafe(file, result)) {
 				// Insert the new file
 				result = ++_maxFileId;
 				auto insertResult = _files.emplace(result, file);
@@ -262,7 +277,7 @@ export namespace Soup::Core {
 		/// <summary>
 		/// Find a file path
 		/// </summary>
-		Path GetFilePath(FileId fileId) const {
+		const Path &GetFilePath(FileId fileId) const {
 			auto lock = std::shared_lock<std::shared_mutex>(_mutex);
 
 			return GetFilePathUnsafe(fileId);
@@ -306,6 +321,10 @@ export namespace Soup::Core {
 
 						FileId fileId = ToFileId(absolutePath);
 						auto insertResult = _writeCache.insert_or_assign(fileId, lastWriteTime);
+						if (absolutePath.HasFileName())
+							_directoryCache.erase(fileId);
+						else
+							_directoryCache.insert(fileId);
 					};
 
 				// Load the write times for all files in the directory
@@ -349,7 +368,9 @@ export namespace Soup::Core {
 		/// </summary>
 		static std::string ToKey(const Path &file) {
 			auto key = file.ToString();
-			if (key.size() > 1 && key.ends_with('/'))
+			// A root keeps its separator
+			auto isRoot = key == "/" || (key.size() == 3 && key[1] == ':');
+			if (key.ends_with('/') && !isRoot)
 				key.pop_back();
 
 			return key;
@@ -424,6 +445,7 @@ export namespace Soup::Core {
 		/// </summary>
 		void InvalidateFileWriteTime(FileId fileId) {
 			_writeCache.erase(fileId);
+			_directoryCache.erase(fileId);
 		}
 
 		std::string format_time(std::chrono::time_point<std::chrono::file_clock> time) {
@@ -437,7 +459,7 @@ export namespace Soup::Core {
 		/// Update the write times for the provided file
 		/// </summary>
 		std::optional<std::chrono::time_point<std::chrono::file_clock>> CheckFileWriteTime(
-			FileId fileId) {
+			FileId fileId, bool &isDirectory) {
 			// Acquire exclusive lock to update cache
 			auto lock = std::unique_lock<std::shared_mutex>(_mutex);
 
@@ -448,8 +470,14 @@ export namespace Soup::Core {
 			std::optional<std::chrono::time_point<std::chrono::file_clock>> lastWriteTime =
 				std::nullopt;
 			std::chrono::time_point<std::chrono::file_clock> lastWriteTimeValue;
-			if (System::IFileSystem::Current().TryGetLastWriteTime(filePath, lastWriteTimeValue)) {
+			// Asked without the separator, as the path may be known as a directory
+			// where there is now a file
+			isDirectory = false;
+			if (System::IFileSystem::Current().TryGetLastWriteTime(
+					Path::Parse(ToKey(filePath)), lastWriteTimeValue, isDirectory)) {
 				lastWriteTime = lastWriteTimeValue;
+			} else {
+				isDirectory = false;
 			}
 
 			if (lastWriteTime.has_value()) {
@@ -472,6 +500,11 @@ export namespace Soup::Core {
 
 
 			auto insertResult = _writeCache.insert_or_assign(fileId, lastWriteTime);
+			if (isDirectory)
+				_directoryCache.insert(fileId);
+			else
+				_directoryCache.erase(fileId);
+
 			return lastWriteTime;
 		}
 	};

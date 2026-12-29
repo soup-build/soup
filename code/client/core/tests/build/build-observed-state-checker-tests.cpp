@@ -376,8 +376,7 @@ namespace Soup::Core::UnitTests {
 				evaluateState, operationGraph.GetOperationInfo(1), operationResult, deleted);
 		}
 
-		// The entries are found by their parent, so the monitor has to report an enumerated
-		// directory in directory form
+		// The entries are found by their parent, also when the path does not say it is a directory
 		// [[Fact]]
 		void VerifyObservedState_EnumeratedDirectoryWithoutSeparator_ChecksItsEntries() {
 			auto fileSystemState = FileSystemState(

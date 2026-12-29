@@ -151,7 +151,8 @@ namespace Soup::Core::UnitTests {
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto newTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
-			fileSystem->CreateMockFile(Path("C:/Root/Out/"), std::make_shared<MockFile>(newTime));
+			fileSystem->CreateMockDirectory(
+				Path("C:/Root/Out"), std::make_shared<MockDirectory>(newTime));
 			auto uut = FileSystemState(
 				10,
 				std::unordered_map<FileId, Path>({
@@ -179,7 +180,7 @@ namespace Soup::Core::UnitTests {
 				"Verify the directory above is not read again.");
 			Assert::AreEqual(
 				std::vector<std::string>({
-					"TryGetLastWriteTime: C:/Root/Out/",
+					"TryGetLastWriteTime: C:/Root/Out",
 				}),
 				fileSystem->GetRequests(),
 				"Verify file system requests match expected.");
@@ -252,7 +253,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void ToFileId_ExistingWithSeparator_KeepsDirectory() {
+		void ToFileId_ExistingWithSeparator_IsSameFile() {
 			auto uut = FileSystemState(
 				10,
 				std::unordered_map<FileId, Path>({{
@@ -268,7 +269,7 @@ namespace Soup::Core::UnitTests {
 				std::unordered_map<FileId, Path>({
 					{
 						8,
-						Path("C:/Root/Folder/"),
+						Path("C:/Root/Folder"),
 					},
 				}),
 				uut.GetFiles(),
@@ -276,7 +277,7 @@ namespace Soup::Core::UnitTests {
 		}
 
 		// [[Fact]]
-		void ToFileId_ExistingDirectoryWithoutSeparator_KeepsDirectory() {
+		void ToFileId_ExistingDirectoryWithoutSeparator_IsSameFile() {
 			auto uut = FileSystemState(
 				10,
 				std::unordered_map<FileId, Path>({{

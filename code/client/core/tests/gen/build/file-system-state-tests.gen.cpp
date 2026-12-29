@@ -41,13 +41,13 @@ export TestState RunFileSystemStateTests() {
 	state += Soup::Test::RunTest(className, "TryFindFileId_WithSeparator_Found", [&testClass]() {
 		testClass->TryFindFileId_WithSeparator_Found();
 	});
-	state += Soup::Test::RunTest(
-		className, "ToFileId_ExistingWithSeparator_KeepsDirectory", [&testClass]() {
-			testClass->ToFileId_ExistingWithSeparator_KeepsDirectory();
+	state +=
+		Soup::Test::RunTest(className, "ToFileId_ExistingWithSeparator_IsSameFile", [&testClass]() {
+			testClass->ToFileId_ExistingWithSeparator_IsSameFile();
 		});
 	state += Soup::Test::RunTest(
-		className, "ToFileId_ExistingDirectoryWithoutSeparator_KeepsDirectory", [&testClass]() {
-			testClass->ToFileId_ExistingDirectoryWithoutSeparator_KeepsDirectory();
+		className, "ToFileId_ExistingDirectoryWithoutSeparator_IsSameFile", [&testClass]() {
+			testClass->ToFileId_ExistingDirectoryWithoutSeparator_IsSameFile();
 		});
 	state += Soup::Test::RunTest(
 		className, "ToFileId_Unknown", [&testClass]() { testClass->ToFileId_Unknown(); });

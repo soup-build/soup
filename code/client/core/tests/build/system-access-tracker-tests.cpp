@@ -678,6 +678,27 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
+		// A name that was a directory and is deleted is no longer known as one
+		// [[Fact]]
+		void TouchFileWrite_DirectoryDeletedThenFile_IsFile() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/Name/"), false);
+			uut.TouchFileDelete(Path("C:/Root/Name"), false);
+			uut.TouchFileWrite(Path("C:/Root/Name"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Name"}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
 		// The same name with and without a trailing separator is one path, kept as a directory
 		// [[Fact]]
 		void TouchFileRead_WithAndWithoutSeparator_IsOnePath() {

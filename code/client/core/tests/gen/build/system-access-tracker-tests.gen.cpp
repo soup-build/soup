@@ -116,6 +116,10 @@ export TestState RunSystemAccessTrackerTests() {
 		testClass->TouchFileRead_Missing_IsNotInput();
 	});
 	state += Soup::Test::RunTest(
+		className, "TouchFileWrite_DirectoryDeletedThenFile_IsFile", [&testClass]() {
+			testClass->TouchFileWrite_DirectoryDeletedThenFile_IsFile();
+		});
+	state += Soup::Test::RunTest(
 		className, "TouchFileRead_WithAndWithoutSeparator_IsOnePath", [&testClass]() {
 			testClass->TouchFileRead_WithAndWithoutSeparator_IsOnePath();
 		});

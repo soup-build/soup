@@ -2,7 +2,7 @@ Version: 6
 Closure: {
 	'C++': {
 		mkdir: { Version: './', Build: '0', Tool: '0' }
-		'mwasplund|opal': { Version: 0.14.1, Digest: 'sha256:fcc8ec8a00237a96878ae612e1912df21f58224b2c8c17bbed658389589ed119', Build: '0', Tool: '0' }
+		'mwasplund|opal': { Version: 0.14.2, Digest: 'sha256:9840cff6041eadb72f7b70c2dedcfc1d317540c9ceb7a1276632ac8e8efc8b83', Build: '0', Tool: '0' }
 	}
 }
 Builds: {
