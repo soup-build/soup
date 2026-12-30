@@ -328,6 +328,17 @@ namespace Monitor::Linux {
 				SCMP_SYS(mkdirat),
 				SCMP_SYS(rmdir),
 
+				// Calls that create or change a file by path without opening it. The mode,
+				// owner and attribute calls are left out, the build compares none of them.
+				SCMP_SYS(truncate),
+				SCMP_SYS(utime),
+				SCMP_SYS(utimes),
+				SCMP_SYS(utimensat),
+				SCMP_SYS(futimesat),
+				SCMP_SYS(mknod),
+				SCMP_SYS(mknodat),
+				SCMP_SYS(bind),
+
 				// Reading the entries of a directory, which is what makes them an input
 				SCMP_SYS(getdents),
 				SCMP_SYS(getdents64),

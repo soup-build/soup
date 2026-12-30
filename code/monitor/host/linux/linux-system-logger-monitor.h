@@ -157,6 +157,22 @@ namespace Monitor::Linux {
 			m_stream << "unlink(" << pathname << ") = " << result << std::endl;
 		}
 
+		void OnTruncate(std::string_view path, int32_t result) override final {
+			m_stream << "truncate(" << path << ") = " << result << std::endl;
+		}
+
+		void OnUtime(std::string_view path, int32_t result) override final {
+			m_stream << "utime(" << path << ") = " << result << std::endl;
+		}
+
+		void OnMknod(std::string_view path, int32_t result) override final {
+			m_stream << "mknod(" << path << ") = " << result << std::endl;
+		}
+
+		void OnBind(std::string_view path, int32_t result) override final {
+			m_stream << "bind(" << path << ") = " << result << std::endl;
+		}
+
 		// ProcessApi
 		void OnClone(int32_t result) override final {
 			m_stream << "clone() = " << result << std::endl;
