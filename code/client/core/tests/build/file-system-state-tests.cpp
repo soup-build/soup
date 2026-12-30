@@ -144,6 +144,67 @@ namespace Soup::Core::UnitTests {
 		// The write time of a directory changes when a file is added to it, the one that
 		// was read before is read again. The directory above it is left alone.
 		// [[Fact]]
+		void GetLastWriteTime_File_IsNotDirectory() {
+			auto setLastWriteTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/Root/Name"), std::make_shared<MockFile>(setLastWriteTime));
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/Name")},
+				}));
+
+			bool isDirectory = true;
+			auto lastWriteTime = uut.GetLastWriteTime(2, isDirectory);
+
+			Assert::IsTrue(lastWriteTime.has_value(), "Verify the write time is found.");
+			Assert::IsFalse(isDirectory, "Verify it is not a directory.");
+		}
+
+		// [[Fact]]
+		void GetLastWriteTime_Directory_IsDirectory() {
+			auto setLastWriteTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockDirectory(
+				Path("C:/Root/Name"), std::make_shared<MockDirectory>(setLastWriteTime));
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/Name")},
+				}));
+
+			bool isDirectory = false;
+			auto lastWriteTime = uut.GetLastWriteTime(2, isDirectory);
+
+			Assert::IsTrue(lastWriteTime.has_value(), "Verify the write time is found.");
+			Assert::IsTrue(isDirectory, "Verify it is a directory.");
+		}
+
+		// [[Fact]]
+		void GetLastWriteTime_Missing_IsNotDirectory() {
+			auto setLastWriteTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto uut = FileSystemState(
+				10,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/Name")},
+				}));
+
+			bool isDirectory = true;
+			auto lastWriteTime = uut.GetLastWriteTime(2, isDirectory);
+
+			Assert::IsFalse(lastWriteTime.has_value(), "Verify the write time is missing.");
+			Assert::IsFalse(isDirectory, "Verify it is not a directory.");
+		}
+
+		// [[Fact]]
 		void InvalidateParentDirectoryWriteTimes_ReadsDirectoryAgain() {
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
@@ -151,8 +212,7 @@ namespace Soup::Core::UnitTests {
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
 			auto newTime = std::chrono::clock_cast<std::chrono::file_clock>(
 				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
-			fileSystem->CreateMockDirectory(
-				Path("C:/Root/Out/"), std::make_shared<MockDirectory>(newTime));
+			fileSystem->CreateMockFile(Path("C:/Root/Out/"), std::make_shared<MockFile>(newTime));
 			auto uut = FileSystemState(
 				10,
 				std::unordered_map<FileId, Path>({

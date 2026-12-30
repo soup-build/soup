@@ -3069,9 +3069,9 @@ namespace Soup::Core::UnitTests {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
-			fileSystem->CreateMockDirectory(
+			fileSystem->CreateMockFile(
 				Path("C:/TestWorkingDirectory/Directory/"),
-				std::make_shared<MockDirectory>(directoryTime));
+				std::make_shared<MockFile>(directoryTime));
 			auto fileSystemState = FileSystemState(
 				4,
 				std::unordered_map<FileId, Path>({
@@ -3222,9 +3222,9 @@ namespace Soup::Core::UnitTests {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
-			fileSystem->CreateMockDirectory(
+			fileSystem->CreateMockFile(
 				Path("C:/TestWorkingDirectory/Directory/"),
-				std::make_shared<MockDirectory>(directoryTime));
+				std::make_shared<MockFile>(directoryTime));
 			auto fileSystemState = FileSystemState(
 				4,
 				std::unordered_map<FileId, Path>({

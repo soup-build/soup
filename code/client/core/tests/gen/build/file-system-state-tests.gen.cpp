@@ -28,6 +28,17 @@ export TestState RunFileSystemStateTests() {
 	state += Soup::Test::RunTest(className, "GetLastWriteTime_Found", [&testClass]() {
 		testClass->GetLastWriteTime_Found();
 	});
+	state += Soup::Test::RunTest(className, "GetLastWriteTime_File_IsNotDirectory", [&testClass]() {
+		testClass->GetLastWriteTime_File_IsNotDirectory();
+	});
+	state +=
+		Soup::Test::RunTest(className, "GetLastWriteTime_Directory_IsDirectory", [&testClass]() {
+			testClass->GetLastWriteTime_Directory_IsDirectory();
+		});
+	state +=
+		Soup::Test::RunTest(className, "GetLastWriteTime_Missing_IsNotDirectory", [&testClass]() {
+			testClass->GetLastWriteTime_Missing_IsNotDirectory();
+		});
 	state += Soup::Test::RunTest(
 		className, "InvalidateParentDirectoryWriteTimes_ReadsDirectoryAgain", [&testClass]() {
 			testClass->InvalidateParentDirectoryWriteTimes_ReadsDirectoryAgain();
