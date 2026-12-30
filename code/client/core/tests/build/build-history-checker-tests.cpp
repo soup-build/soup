@@ -256,6 +256,94 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
+		// An input that was a file is out of date when a directory is there, whatever its write
+		// time
+		// [[Fact]]
+		void IsOutdated_DirectoryWhereFileWas_Outdated() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test file system, with what is there older than the last evaluate
+			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockDirectory(
+				Path("C:/Root/Name"), std::make_shared<MockDirectory>(inputTime));
+
+			auto fileSystemState = FileSystemState(
+				3,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/Name")},
+				}));
+
+			// Setup the input parameters
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto inputFiles = std::vector<FileId>({
+				2,
+			});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsOutdated(evaluateTime, inputFiles);
+
+			// Verify the results
+			Assert::IsTrue(result, "Verify the result is true.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"INFO: Directory found where a file was [C:/Root/Name]",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
+		// An input that was a directory is not found when a file is there
+		// [[Fact]]
+		void IsOutdated_FileWhereDirectoryWas_Outdated() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			// Register the test file system, with what is there older than the last evaluate
+			auto inputTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 11min);
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(Path("C:/Root/Name"), std::make_shared<MockFile>(inputTime));
+
+			auto fileSystemState = FileSystemState(
+				3,
+				std::unordered_map<FileId, Path>({
+					{2, Path("C:/Root/Name/")},
+				}));
+
+			// Setup the input parameters
+			auto evaluateTime = std::chrono::clock_cast<std::chrono::file_clock>(
+				std::chrono::sys_days(May / 22 / 2015) + 9h + 12min);
+			auto inputFiles = std::vector<FileId>({
+				2,
+			});
+
+			// Perform the check
+			auto uut = BuildHistoryChecker(fileSystemState);
+			bool result = uut.IsOutdated(evaluateTime, inputFiles);
+
+			// Verify the results
+			Assert::IsTrue(result, "Verify the result is true.");
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"INFO: File Missing [C:/Root/Name/]",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
 		// [[Fact]]
 		void IsOutdated_MultipleInputs_RelativeAndAbsolute() {
 			// Register the test listener

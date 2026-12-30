@@ -28,6 +28,14 @@ export TestState RunBuildHistoryCheckerTests() {
 	state += Soup::Test::RunTest(className, "IsOutdated_SingleInput_UpToDate", [&testClass]() {
 		testClass->IsOutdated_SingleInput_UpToDate();
 	});
+	state +=
+		Soup::Test::RunTest(className, "IsOutdated_DirectoryWhereFileWas_Outdated", [&testClass]() {
+			testClass->IsOutdated_DirectoryWhereFileWas_Outdated();
+		});
+	state +=
+		Soup::Test::RunTest(className, "IsOutdated_FileWhereDirectoryWas_Outdated", [&testClass]() {
+			testClass->IsOutdated_FileWhereDirectoryWas_Outdated();
+		});
 	state += Soup::Test::RunTest(
 		className, "IsOutdated_MultipleInputs_RelativeAndAbsolute", [&testClass]() {
 			testClass->IsOutdated_MultipleInputs_RelativeAndAbsolute();
