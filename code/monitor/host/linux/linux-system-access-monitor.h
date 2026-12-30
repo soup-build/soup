@@ -399,18 +399,17 @@ namespace Monitor::Linux {
 		}
 
 		/// <summary>
-		/// The path that is reported for a call. A directory has a trailing separator,
-		/// and a path that was given with one can only be a directory.
+		/// The path that is reported for a call. Only a directory can be reached through
+		/// a trailing separator, and a directory is reported with one.
 		/// </summary>
 		static Path ToPath(std::string_view fileName, PathKind &kind) {
-			if (fileName.ends_with('/'))
+			auto path = Path::Parse(fileName);
+			if (!path.HasFileName())
 				kind = PathKind::Directory;
+			else if (kind == PathKind::Directory)
+				path = Path::Parse(std::format("{}/", fileName));
 
-			auto name = std::string(TrimTrailingSeparator(fileName));
-			if (kind == PathKind::Directory && name != "/")
-				name += "/";
-
-			return Path::Parse(name);
+			return path;
 		}
 
 		bool IsSpecialFile(std::string_view fileName) {
