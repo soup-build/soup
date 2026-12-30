@@ -7,6 +7,7 @@ Each file records one decision about how Soup works: what was decided, why, and 
 | 1 | [Observed access decides what is out of date](./0001-observed-access-decides-what-is-out-of-date.md) | In effect |
 | 2 | [No build servers or daemons](./0002-no-build-servers-or-daemons.md) | Decided, partly implemented |
 | 3 | [Validation is strict](./0003-validation-is-strict.md) | In effect |
+| 4 | [An observed path is settled as a file or a directory](./0004-an-observed-path-is-settled-as-a-file-or-a-directory.md) | In effect |
 | 5 | [Only enumerating a directory depends on its entries](./0005-only-enumerating-a-directory-depends-on-its-entries.md) | In effect |
 | 6 | [The kernel is asked what a file descriptor is](./0006-the-kernel-is-asked-what-a-file-descriptor-is.md) | In effect |
 

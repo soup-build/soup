@@ -292,6 +292,36 @@ namespace Soup::Core {
 		}
 
 		/// <summary>
+		/// The observed paths, each settled as a file or a directory. The file system is
+		/// asked about a path the monitor did not know the kind of.
+		/// </summary>
+		std::vector<Path> ResolveObservedPaths(
+			const std::map<std::string, Monitor::PathKind> &observed,
+			const std::map<std::string, Monitor::PathKind> &written,
+			const Path &workingDirectory) {
+			auto result = std::vector<Path>();
+			for (auto &[name, kind] : observed) {
+				auto path = Path::Parse(name);
+				if (kind == Monitor::PathKind::Unknown) {
+					auto fileId = _fileSystemState.ToFileId(path, workingDirectory);
+
+					// What is known about a path the operation wrote is from before it ran
+					if (written.contains(name))
+						_fileSystemState.InvalidateFileWriteTimes({fileId});
+
+					bool isDirectory = false;
+					_fileSystemState.GetLastWriteTime(fileId, isDirectory);
+					if (isDirectory)
+						path = Path::Parse(name + "/");
+				}
+
+				result.push_back(std::move(path));
+			}
+
+			return result;
+		}
+
+		/// <summary>
 		/// Execute a single build operation
 		/// </summary>
 		void ExecuteOperation(
@@ -381,14 +411,13 @@ namespace Soup::Core {
 
 			if (exitCode == 0) {
 				// Save off the build graph for future builds
-				auto input = std::vector<Path>();
-				for (auto &[name, kind] : monitor->GetInput()) {
-					auto path = Path::Parse(name);
+				auto observedOutput = monitor->GetOutput();
+				auto input = ResolveObservedPaths(
+					monitor->GetInput(), observedOutput, operationInfo.Command.WorkingDirectory);
 #ifdef TRACE_FILE_SYSTEM_STATE
+				for (auto &path : input)
 					Log::Diag("ObservedInput: {}", path.ToString());
 #endif
-					input.push_back(std::move(path));
-				}
 
 				auto enumeratedDirectory = std::vector<Path>();
 				for (auto &[name, kind] : monitor->GetEnumeratedDirectory()) {
@@ -399,14 +428,12 @@ namespace Soup::Core {
 					enumeratedDirectory.push_back(std::move(path));
 				}
 
-				auto output = std::vector<Path>();
-				for (auto &[name, kind] : monitor->GetOutput()) {
-					auto path = Path::Parse(name);
+				auto output = ResolveObservedPaths(
+					observedOutput, observedOutput, operationInfo.Command.WorkingDirectory);
 #ifdef TRACE_FILE_SYSTEM_STATE
+				for (auto &path : output)
 					Log::Diag("ObservedOutput: {}", path.ToString());
 #endif
-					output.push_back(std::move(path));
-				}
 
 				operationResult.ObservedInput =
 					_fileSystemState.ToFileIds(input, operationInfo.Command.WorkingDirectory);
