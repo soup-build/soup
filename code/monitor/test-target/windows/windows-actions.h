@@ -1,0 +1,263 @@
+// <copyright file="windows-actions.h" company="Soup">
+// Copyright (c) Soup. All rights reserved.
+// </copyright>
+
+#pragma once
+
+// What the test program can do on Windows only, or does in its own way there
+namespace Monitor::TestTarget {
+	/// <summary>
+	/// How to open a file, from words separated by commas. An existing file is
+	/// opened unless a word says otherwise.
+	/// </summary>
+	struct OpenOptions {
+		DWORD Access = 0;
+		DWORD Disposition = OPEN_EXISTING;
+		DWORD Flags = 0;
+		bool IsKnown = true;
+
+		explicit OpenOptions(std::string_view words) {
+			while (!words.empty()) {
+				auto end = words.find(',');
+				auto word = words.substr(0, end);
+				words = end == std::string_view::npos ? "" : words.substr(end + 1);
+				if (word == "read")
+					Access |= GENERIC_READ;
+				else if (word == "write")
+					Access |= GENERIC_WRITE;
+				else if (word == "delete")
+					Access |= DELETE;
+				else if (word == "create")
+					Disposition = CREATE_ALWAYS;
+				else if (word == "backup")
+					Flags |= FILE_FLAG_BACKUP_SEMANTICS;
+				else if (word == "link")
+					Flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+				else if (word == "delete-on-close")
+					Flags |= FILE_FLAG_DELETE_ON_CLOSE;
+				else
+					IsKnown = false;
+			}
+		}
+	};
+
+	/// <summary>
+	/// A transaction for the calls that need one. The functions are looked up, so
+	/// the program does not depend on the library when it starts.
+	/// </summary>
+	HANDLE OpenTransaction() {
+		using CreateFunction =
+			HANDLE(WINAPI *)(LPSECURITY_ATTRIBUTES, LPGUID, DWORD, DWORD, DWORD, DWORD, LPWSTR);
+		auto result = INVALID_HANDLE_VALUE;
+		auto library = LoadLibraryA("ktmw32.dll");
+		if (library != nullptr) {
+			auto create = (CreateFunction)GetProcAddress(library, "CreateTransaction");
+			if (create != nullptr)
+				result = create(nullptr, nullptr, 0, 0, 0, 0, nullptr);
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// Make one Windows call directly, the C++ runtime only uses some of them and
+	/// picks which. The second argument is another path, or how to open the file.
+	/// Prints the error code that the call left, which a successful open sets too.
+	/// </summary>
+	export int WindowsCall(std::string_view call, const char *path, const char *second) {
+		auto widePathValue = std::filesystem::path(path).wstring();
+		auto wideSecondValue = std::filesystem::path(second).wstring();
+		auto widePath = widePathValue.c_str();
+		auto wideSecond = wideSecondValue.c_str();
+		const DWORD Share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+		// COPY_FILE_DIRECTORY, which not every version of the SDK has
+		const DWORD CopyDirectory = 0x80;
+
+		auto isOpen = call.starts_with("CreateFile");
+		auto options = OpenOptions(isOpen ? second : "");
+		if (!options.IsKnown)
+			return Fail("unknown way to open a file");
+
+		// The transaction is never committed, the monitor reports the call itself
+		HANDLE transaction = nullptr;
+		if (call.find("Transacted") != std::string_view::npos) {
+			transaction = OpenTransaction();
+			if (transaction == INVALID_HANDLE_VALUE)
+				return Fail("CreateTransaction failed");
+		}
+
+		WIN32_FILE_ATTRIBUTE_DATA attributes;
+		HANDLE file = INVALID_HANDLE_VALUE;
+		auto result = false;
+		SetLastError(ERROR_SUCCESS);
+		if (call == "CreateDirectoryA")
+			result = CreateDirectoryA(path, nullptr);
+		else if (call == "CreateDirectoryW")
+			result = CreateDirectoryW(widePath, nullptr);
+		else if (call == "CreateDirectoryExA")
+			result = CreateDirectoryExA(second, path, nullptr);
+		else if (call == "CreateDirectoryExW")
+			result = CreateDirectoryExW(wideSecond, widePath, nullptr);
+		else if (call == "CreateDirectoryTransactedA")
+			result = CreateDirectoryTransactedA(nullptr, path, nullptr, transaction);
+		else if (call == "CreateDirectoryTransactedW")
+			result = CreateDirectoryTransactedW(nullptr, widePath, nullptr, transaction);
+		else if (call == "DeleteFileA")
+			result = DeleteFileA(path);
+		else if (call == "DeleteFileW")
+			result = DeleteFileW(widePath);
+		else if (call == "DeleteFileTransactedA")
+			result = DeleteFileTransactedA(path, transaction);
+		else if (call == "DeleteFileTransactedW")
+			result = DeleteFileTransactedW(widePath, transaction);
+		else if (call == "CopyFileA")
+			result = CopyFileA(path, second, FALSE);
+		else if (call == "CopyFileW")
+			result = CopyFileW(widePath, wideSecond, FALSE);
+		else if (call == "CopyFileExW")
+			result = CopyFileExW(widePath, wideSecond, nullptr, nullptr, nullptr, 0);
+		else if (call == "CopyFileExW-directory")
+			result = CopyFileExW(widePath, wideSecond, nullptr, nullptr, nullptr, CopyDirectory);
+		else if (call == "MoveFileExW")
+			result = MoveFileExW(widePath, wideSecond, 0);
+		else if (call == "SetFileAttributesW")
+			result = SetFileAttributesW(widePath, FILE_ATTRIBUTE_NORMAL);
+		else if (call == "GetFileAttributesA")
+			result = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+		else if (call == "GetFileAttributesW")
+			result = GetFileAttributesW(widePath) != INVALID_FILE_ATTRIBUTES;
+		else if (call == "GetFileAttributesExA")
+			result = GetFileAttributesExA(path, GetFileExInfoStandard, &attributes);
+		else if (call == "GetFileAttributesExW")
+			result = GetFileAttributesExW(widePath, GetFileExInfoStandard, &attributes);
+		else if (call == "GetFileAttributesTransactedA")
+			result = GetFileAttributesTransactedA(
+				path, GetFileExInfoStandard, &attributes, transaction);
+		else if (call == "GetFileAttributesTransactedW")
+			result = GetFileAttributesTransactedW(
+				widePath, GetFileExInfoStandard, &attributes, transaction);
+		else if (call == "CreateFileA")
+			file = CreateFileA(
+				path, options.Access, Share, nullptr, options.Disposition, options.Flags, nullptr);
+		else if (call == "CreateFileW")
+			file = CreateFileW(
+				widePath,
+				options.Access,
+				Share,
+				nullptr,
+				options.Disposition,
+				options.Flags,
+				nullptr);
+		else if (call == "CreateFile2") {
+			CREATEFILE2_EXTENDED_PARAMETERS parameters = {};
+			parameters.dwSize = sizeof(parameters);
+			parameters.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
+			parameters.dwFileFlags = options.Flags;
+			file = CreateFile2(widePath, options.Access, Share, options.Disposition, &parameters);
+		} else if (call == "CreateFileTransactedA")
+			file = CreateFileTransactedA(
+				path,
+				options.Access,
+				Share,
+				nullptr,
+				options.Disposition,
+				options.Flags,
+				nullptr,
+				transaction,
+				nullptr,
+				nullptr);
+		else if (call == "CreateFileTransactedW")
+			file = CreateFileTransactedW(
+				widePath,
+				options.Access,
+				Share,
+				nullptr,
+				options.Disposition,
+				options.Flags,
+				nullptr,
+				transaction,
+				nullptr,
+				nullptr);
+		else
+			return Fail("unknown Windows call");
+
+		auto error = GetLastError();
+		if (file != INVALID_HANDLE_VALUE)
+			result = CloseHandle(file);
+
+		std::cout << error << std::flush;
+		return result ? 0 : 1;
+	}
+
+	/// <summary>
+	/// Start processes that are still running when this one ends, and print their ids
+	/// </summary>
+	export int LeaveBehind(int count) {
+		// Not the working directory of the operation: a directory cannot be removed
+		// while it is the working directory of a process
+		char systemDirectory[MAX_PATH];
+		if (GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
+			return Fail("GetSystemDirectory failed");
+
+		for (int i = 0; i < count; i++) {
+			auto command = "\"" + GetSelf() + "\" wait-forever";
+			STARTUPINFOA startup = {};
+			startup.cb = sizeof(startup);
+			PROCESS_INFORMATION process = {};
+
+			// No handle is inherited: a process that holds the output pipes is waited for
+			if (!CreateProcessA(
+					nullptr,
+					command.data(),
+					nullptr,
+					nullptr,
+					FALSE,
+					DETACHED_PROCESS,
+					nullptr,
+					systemDirectory,
+					&startup,
+					&process))
+				return Fail("CreateProcess failed");
+			std::cout << process.dwProcessId << std::endl;
+			CloseHandle(process.hThread);
+			CloseHandle(process.hProcess);
+		}
+
+		return 0;
+	}
+
+	/// <summary>
+	/// Children that have ended by themselves when this process ends
+	/// </summary>
+	export int ChildrenExitEarly() {
+		const int Count = 8;
+		HANDLE children[Count];
+		for (int i = 0; i < Count; i++) {
+			auto command = "\"" + GetSelf() + "\" exit 0";
+			STARTUPINFOA startup = {};
+			startup.cb = sizeof(startup);
+			PROCESS_INFORMATION process = {};
+			if (!CreateProcessA(
+					nullptr,
+					command.data(),
+					nullptr,
+					nullptr,
+					FALSE,
+					0,
+					nullptr,
+					nullptr,
+					&startup,
+					&process))
+				return Fail("CreateProcess failed");
+			CloseHandle(process.hThread);
+			children[i] = process.hProcess;
+		}
+
+		auto waitResult = WaitForMultipleObjects(Count, children, TRUE, INFINITE);
+		for (auto child : children)
+			CloseHandle(child);
+		if (waitResult == WAIT_FAILED)
+			return Fail("WaitForMultipleObjects failed");
+		return 0;
+	}
+}

@@ -140,9 +140,9 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					monitor.TouchPathRead(
-						Path("./InputFile2.in"), Monitor::PathKind::Unknown, true, false);
+						Path("./InputFile2.in"), Monitor::PathKind::File, true, false);
 					monitor.TouchPathWrite(
-						Path("./OutputFile2.out"), Monitor::PathKind::Unknown, false);
+						Path("./OutputFile2.out"), Monitor::PathKind::File, false);
 				});
 
 			// Setup the input build state
@@ -276,9 +276,8 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					// Read and write the same file
-					monitor.TouchPathRead(
-						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
-					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::Unknown, false);
+					monitor.TouchPathRead(Path("./File.txt"), Monitor::PathKind::File, true, false);
+					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::File, false);
 				});
 
 			// Setup the input build state
@@ -415,9 +414,8 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					// Read and write the same file
-					monitor.TouchPathRead(
-						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
-					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::Unknown, false);
+					monitor.TouchPathRead(Path("./File.txt"), Monitor::PathKind::File, true, false);
+					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::File, false);
 				});
 
 			// Setup the input build state
@@ -1323,7 +1321,7 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					monitor.TouchPathWrite(
-						Path("./OutputFile.out"), Monitor::PathKind::Unknown, false);
+						Path("./OutputFile.out"), Monitor::PathKind::File, false);
 				});
 
 			// Setup the input build state
@@ -1467,7 +1465,7 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::Unknown, false);
+					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::File, false);
 				});
 
 			// Setup the input build state
@@ -1612,8 +1610,7 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchPathRead(
-						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
+					monitor.TouchPathRead(Path("./File.txt"), Monitor::PathKind::File, true, false);
 				});
 
 			// Setup the input build state
@@ -2397,8 +2394,7 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchPathRead(
-						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
+					monitor.TouchPathRead(Path("./File.txt"), Monitor::PathKind::File, true, false);
 				});
 
 			auto operationGraph = OperationGraph(
@@ -2597,10 +2593,10 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					monitor.TouchPathRead(
-						Path("./InputFile.in"), Monitor::PathKind::Unknown, true, false);
+						Path("./InputFile.in"), Monitor::PathKind::File, true, false);
 					monitor.TouchDirectoryEnumerate(Path("./Directory/"), false);
 					monitor.TouchPathWrite(
-						Path("./OutputFile.out"), Monitor::PathKind::Unknown, false);
+						Path("./OutputFile.out"), Monitor::PathKind::File, false);
 				});
 
 			// Setup the input build state
@@ -2819,8 +2815,7 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 3 [C:/TestWorkingDirectory/] ./Command3.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchPathWrite(
-						Path("./Out/File.txt"), Monitor::PathKind::Unknown, false);
+					monitor.TouchPathWrite(Path("./Out/File.txt"), Monitor::PathKind::File, false);
 				});
 			monitorProcessManager->RegisterExecuteCallback(
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
@@ -3012,8 +3007,7 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchPathDelete(
-						Path("./Out/Old.txt"), Monitor::PathKind::Unknown, false);
+					monitor.TouchPathDelete(Path("./Out/Old.txt"), Monitor::PathKind::File, false);
 				});
 
 			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
@@ -3550,6 +3544,183 @@ namespace Soup::Core::UnitTests {
 				}),
 				monitorProcessManager->GetRequests(),
 				"Verify monitor process manager requests match expected.");
+		}
+
+		// The file system is asked about a path the monitor did not know the kind of
+		// [[Fact]]
+		void Execute_OneOperation_UnknownInput_Directory_HasSeparator() {
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockDirectory(
+				Path("C:/TestWorkingDirectory/Name"), std::make_shared<MockDirectory>());
+			auto fileSystemState = FileSystemState();
+
+			auto result =
+				RunOneOperation(fileSystemState, [](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchPathRead(Path("./Name"), Monitor::PathKind::Unknown, true, false);
+				});
+
+			Assert::AreEqual(
+				std::vector<Path>({Path("C:/TestWorkingDirectory/Name/")}),
+				fileSystemState.GetFilePaths(result.ObservedInput),
+				"Verify the observed path matches expected.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Name",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// A file is recorded as it was reported
+		// [[Fact]]
+		void Execute_OneOperation_UnknownInput_File_HasNoSeparator() {
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockFile(
+				Path("C:/TestWorkingDirectory/Name"), std::make_shared<MockFile>());
+			auto fileSystemState = FileSystemState();
+
+			auto result =
+				RunOneOperation(fileSystemState, [](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchPathRead(Path("./Name"), Monitor::PathKind::Unknown, true, false);
+				});
+
+			Assert::AreEqual(
+				std::vector<Path>({Path("C:/TestWorkingDirectory/Name")}),
+				fileSystemState.GetFilePaths(result.ObservedInput),
+				"Verify the observed path matches expected.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Name",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// A path that is gone when the operation ends is recorded as a file
+		// [[Fact]]
+		void Execute_OneOperation_UnknownInput_Missing_HasNoSeparator() {
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState();
+
+			auto result =
+				RunOneOperation(fileSystemState, [](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchPathRead(Path("./Name"), Monitor::PathKind::Unknown, true, false);
+				});
+
+			Assert::AreEqual(
+				std::vector<Path>({Path("C:/TestWorkingDirectory/Name")}),
+				fileSystemState.GetFilePaths(result.ObservedInput),
+				"Verify the observed path matches expected.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Name",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// A kind the monitor knows is not looked up
+		// [[Fact]]
+		void Execute_OneOperation_KnownInput_IsNotAskedAbout() {
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			auto fileSystemState = FileSystemState();
+
+			auto result =
+				RunOneOperation(fileSystemState, [](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchPathRead(Path("./Name"), Monitor::PathKind::File, true, false);
+				});
+
+			Assert::AreEqual(
+				std::vector<Path>({Path("C:/TestWorkingDirectory/Name")}),
+				fileSystemState.GetFilePaths(result.ObservedInput),
+				"Verify the observed path matches expected.");
+			Assert::AreEqual(
+				std::vector<std::string>({}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+		// What is known about a path the operation wrote is from before it ran
+		// [[Fact]]
+		void Execute_OneOperation_UnknownOutput_IsAskedAboutAgain() {
+			auto fileSystem = std::make_shared<MockFileSystem>();
+			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
+			fileSystem->CreateMockDirectory(
+				Path("C:/TestWorkingDirectory/Name"), std::make_shared<MockDirectory>());
+			auto fileSystemState = FileSystemState(
+				2,
+				std::unordered_map<FileId, Path>({
+					{1, Path("C:/TestWorkingDirectory/Name")},
+				}),
+				{},
+				std::unordered_map<
+					FileId,
+					std::optional<std::chrono::time_point<std::chrono::file_clock>>>({
+					{1, std::nullopt},
+				}));
+
+			auto result =
+				RunOneOperation(fileSystemState, [](Monitor::ISystemAccessMonitor &monitor) {
+					monitor.TouchPathWrite(Path("./Name"), Monitor::PathKind::Unknown, false);
+				});
+
+			Assert::AreEqual(
+				std::vector<Path>({Path("C:/TestWorkingDirectory/Name/")}),
+				fileSystemState.GetFilePaths(result.ObservedOutput),
+				"Verify the observed path matches expected.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Name",
+				}),
+				fileSystem->GetRequests(),
+				"Verify file system requests match expected.");
+		}
+
+	private:
+		/// <summary>
+		/// Run a single operation that reports what the callback does and return its result
+		/// </summary>
+		OperationResult RunOneOperation(
+			FileSystemState &fileSystemState,
+			std::function<void(Monitor::ISystemAccessMonitor &)> callback) {
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+			auto system = std::make_shared<MockSystem>();
+			auto scopedSystem = ScopedSystemRegister(system);
+			auto monitorProcessManager = std::make_shared<Monitor::MockMonitorProcessManager>();
+			auto scopedMonitorProcessManager =
+				Monitor::ScopedMonitorProcessManagerRegister(monitorProcessManager);
+			monitorProcessManager->RegisterExecuteCallback(
+				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
+				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
+				std::move(callback));
+
+			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
+			auto operationGraph = OperationGraph(
+				{
+					1,
+				},
+				{
+					OperationInfo(
+						1,
+						"TestCommand: 1",
+						CommandInfo(
+							Path("C:/TestWorkingDirectory/"), Path("./Command.exe"), {"Arguments"}),
+						{},
+						{},
+						{},
+						{},
+						{},
+						1),
+				});
+			auto operationResults = OperationResults();
+			uut.Evaluate(operationGraph, operationResults, Path(), {}, {}, std::nullopt);
+
+			return operationResults.GetResults().at(1);
 		}
 	};
 }
