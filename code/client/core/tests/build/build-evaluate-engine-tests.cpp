@@ -3069,9 +3069,9 @@ namespace Soup::Core::UnitTests {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
-			fileSystem->CreateMockFile(
-				Path("C:/TestWorkingDirectory/Directory/"),
-				std::make_shared<MockFile>(directoryTime));
+			fileSystem->CreateMockDirectory(
+				Path("C:/TestWorkingDirectory/Directory"),
+				std::make_shared<MockDirectory>(directoryTime));
 			auto fileSystemState = FileSystemState(
 				4,
 				std::unordered_map<FileId, Path>({
@@ -3191,7 +3191,7 @@ namespace Soup::Core::UnitTests {
 			// Verify expected file system requests
 			Assert::AreEqual(
 				std::vector<std::string>({
-					"TryGetLastWriteTime: C:/TestWorkingDirectory/Directory/",
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Directory",
 				}),
 				fileSystem->GetRequests(),
 				"Verify file system requests match expected.");
@@ -3222,9 +3222,9 @@ namespace Soup::Core::UnitTests {
 			// Register the test file system
 			auto fileSystem = std::make_shared<MockFileSystem>();
 			auto scopedFileSystem = ScopedFileSystemRegister(fileSystem);
-			fileSystem->CreateMockFile(
-				Path("C:/TestWorkingDirectory/Directory/"),
-				std::make_shared<MockFile>(directoryTime));
+			fileSystem->CreateMockDirectory(
+				Path("C:/TestWorkingDirectory/Directory"),
+				std::make_shared<MockDirectory>(directoryTime));
 			auto fileSystemState = FileSystemState(
 				4,
 				std::unordered_map<FileId, Path>({
@@ -3351,7 +3351,7 @@ namespace Soup::Core::UnitTests {
 			// Verify expected file system requests
 			Assert::AreEqual(
 				std::vector<std::string>({
-					"TryGetLastWriteTime: C:/TestWorkingDirectory/Directory/",
+					"TryGetLastWriteTime: C:/TestWorkingDirectory/Directory",
 				}),
 				fileSystem->GetRequests(),
 				"Verify file system requests match expected.");
