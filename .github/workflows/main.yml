@@ -4,6 +4,8 @@ on:
     branches: [ main ]
 jobs:
   windows-build:
+    # Survey branch only, see survey.yml
+    if: false
     strategy:
       matrix:
         os: [

@@ -1,0 +1,147 @@
+# Temporary, not for merging. Issue 451: do the open pull requests work together with MSVC?
+# The first two surveys are in the history of this branch.
+name: Left behind survey
+on:
+  pull_request:
+    branches: [ main ]
+permissions:
+  contents: read
+concurrency:
+  group: survey-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SOUP_COMMIT: a108591e29c80f1607e006a8e18fbb7916c3bb63      # soup-build/soup#454
+  SOUP_CPP_COMMIT: 64a03d726756cb5012d8b60aa544a90a6df7ed08  # soup-build/soup-cpp#44
+  SOUP_C_COMMIT: 662106d30b8f8d2368cd7603d9d91c30d2ded970    # soup-build/soup-c#12
+  SOUP_TEST_COMMIT: 129d2c1ad0f87ce4f7274f4dd50a22fd2dd5668f # mwasplund/soup-test#13
+  SOUP_C_BASE_COMMIT: 11a6979b3b210bff9bafadc1f39173ba9ffa7452     # soup-c main
+  DYNAMIC_HEADERS_COMMIT: ed5a508122b602f6c8b0db8e94247f66de8e81b2 # soup-c masplund/dynamic-headers
+jobs:
+  build-soup:
+    name: Build strict soup
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        path: soup
+        ref: ${{ env.SOUP_COMMIT }}
+        submodules: true
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+    - uses: soup-build/setup-soup@v1
+      id: released
+      with:
+        version: v0.48.1
+    - run: dotnet restore ./soup/code/generate-sharp/generate-sharp.sln
+    - run: swhere
+    - run: soup restore ./soup/code/client/cli/
+    - run: soup restore ./soup/code/monitor/client/
+    - name: Build
+      shell: bash
+      env:
+        RELEASED: ${{ steps.released.outputs.soupPath }}
+      run: |
+        set -e
+        soup() { "$(cygpath -u "$RELEASED")/Soup/soup.exe" "$@"; }
+        soup build ./soup/code/monitor/client/ -architecture x64 -flavor Release
+        soup build ./soup/code/monitor/client/ -architecture x86 -flavor Release
+        soup build ./soup/code/client/cli/ -p 1 -flavor Release
+        BIN=$(cygpath -u "$(soup target ./soup/code/client/cli/ -flavor Release | tr -d '\r')")/bin
+        X64=$(cygpath -u "$(soup target ./soup/code/monitor/client/ -architecture x64 -flavor Release | tr -d '\r')")/bin
+        X86=$(cygpath -u "$(soup target ./soup/code/monitor/client/ -architecture x86 -flavor Release | tr -d '\r')")/bin
+        mkdir -p new
+        cp -r "$(cygpath -u "$RELEASED")"/* new/
+        cp "$BIN"/*.exe new/Soup/
+        cp "$X64/monitor-client.dll" new/Soup/monitor-client.64.dll
+        cp "$X86/monitor-client.dll" new/Soup/monitor-client.32.dll
+        grep -c "that is not approved and was ended" new/Soup/soup.exe
+        tar czf soup.tgz -C new .
+    - uses: actions/upload-artifact@v7
+      with:
+        name: strict-soup
+        path: soup.tgz
+        retention-days: 7
+
+  strict:
+    needs: build-soup
+    strategy:
+      fail-fast: false
+      matrix:
+        # The other areas ran in runs 52120090235 and 52126416589
+        area: [ c-merged, released-c-cause ]
+    name: Strict ${{matrix.area}}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      SURVEY_LOGS: ${{ github.workspace }}/logs
+      SURVEY_ROOT: ${{ github.workspace }}
+      PYTHONUTF8: 1
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        path: survey
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        path: soup
+        ref: ${{ env.SOUP_COMMIT }}
+        submodules: true
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: soup-build/soup-cpp
+        path: soup-cpp
+        ref: ${{ env.SOUP_CPP_COMMIT }}
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: soup-build/soup-c
+        path: soup-c
+        ref: ${{ env.SOUP_C_COMMIT }}
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/checkout@v7
+      with:
+        repository: mwasplund/soup-test
+        path: soup-test
+        ref: ${{ env.SOUP_TEST_COMMIT }}
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+    - uses: soup-build/setup-soup@v1
+      if: startsWith(matrix.area, 'released')
+      id: released
+      with:
+        version: v0.48.1
+    - uses: actions/download-artifact@v8
+      if: ${{ !startsWith(matrix.area, 'released') }}
+      with:
+        name: strict-soup
+    - name: Choose the soup
+      shell: bash
+      env:
+        RELEASED: ${{ steps.released.outputs.soupPath }}
+      run: |
+        if [ -n "$RELEASED" ]; then
+          DIR=$RELEASED
+        else
+          mkdir new && tar xzf soup.tgz -C new
+          DIR=$(cygpath -w "$PWD/new")
+          echo "$DIR" >> "$GITHUB_PATH"
+        fi
+        echo "SURVEY_SOUP=$DIR\\Soup\\soup.exe" >> "$GITHUB_ENV"
+        "$(cygpath -u "$DIR")/Soup/soup.exe" version
+    - run: dotnet restore ./soup/code/generate-sharp/generate-sharp.sln
+    - run: swhere
+    - name: Survey
+      run: python3 ./survey/.github/survey/strict.py ${{matrix.area}}
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: strict-logs-${{matrix.area}}
+        path: logs
+        retention-days: 30
