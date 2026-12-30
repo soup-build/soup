@@ -30,12 +30,12 @@ namespace Monitor::Windows {
 		}
 
 		virtual void OnCreateDirectoryA(
-			std::string_view pathName, bool /*result*/, bool wasBlocked) override final {
+			std::string_view pathName, bool /*result*/, uint32_t /*error*/, bool wasBlocked) override final {
 			m_stream << "CreateDirectoryA: " << pathName << " " << wasBlocked << std::endl;
 		}
 
 		virtual void OnCreateDirectoryW(
-			std::wstring_view pathName, bool /*result*/, bool wasBlocked) override final {
+			std::wstring_view pathName, bool /*result*/, uint32_t /*error*/, bool wasBlocked) override final {
 			m_stream << "CreateDirectoryW: " << StringConverter::ToUTF8(pathName) << " "
 					 << wasBlocked << std::endl;
 		}
@@ -646,6 +646,7 @@ namespace Monitor::Windows {
 			std::string_view /*templateDirectory*/,
 			std::string_view newDirectory,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateDirectoryExA: " << newDirectory << " " << wasBlocked << std::endl;
 		}
@@ -654,6 +655,7 @@ namespace Monitor::Windows {
 			std::wstring_view /*templateDirectory*/,
 			std::wstring_view newDirectory,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateDirectoryExW: " << StringConverter::ToUTF8(newDirectory) << " "
 					 << wasBlocked << std::endl;
@@ -663,6 +665,7 @@ namespace Monitor::Windows {
 			std::string_view /*templateDirectory*/,
 			std::string_view newDirectory,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateDirectoryTransactedA: " << newDirectory << " " << wasBlocked
 					 << std::endl;
@@ -672,6 +675,7 @@ namespace Monitor::Windows {
 			std::wstring_view /*templateDirectory*/,
 			std::wstring_view newDirectory,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateDirectoryTransactedW: " << StringConverter::ToUTF8(newDirectory)
 					 << " " << wasBlocked << std::endl;

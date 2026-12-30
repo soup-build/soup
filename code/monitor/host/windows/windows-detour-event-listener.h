@@ -91,15 +91,17 @@ namespace Monitor::Windows {
 				case DetourEventType::CreateDirectoryA: {
 					auto pathName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCreateDirectoryA(pathName, result, wasBlocked);
+					m_monitor->OnCreateDirectoryA(pathName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateDirectoryW: {
 					auto pathName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCreateDirectoryW(pathName, result, wasBlocked);
+					m_monitor->OnCreateDirectoryW(pathName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateFile2: {
@@ -805,36 +807,40 @@ namespace Monitor::Windows {
 					auto templateDirectory = ReadStringValue(message, offset);
 					auto newDirectory = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateDirectoryExA(
-						templateDirectory, newDirectory, result, wasBlocked);
+						templateDirectory, newDirectory, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateDirectoryExW: {
 					auto templateDirectory = ReadWStringValue(message, offset);
 					auto newDirectory = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateDirectoryExW(
-						templateDirectory, newDirectory, result, wasBlocked);
+						templateDirectory, newDirectory, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateDirectoryTransactedA: {
 					auto templateDirectory = ReadStringValue(message, offset);
 					auto newDirectory = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateDirectoryTransactedA(
-						templateDirectory, newDirectory, result, wasBlocked);
+						templateDirectory, newDirectory, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateDirectoryTransactedW: {
 					auto templateDirectory = ReadWStringValue(message, offset);
 					auto newDirectory = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateDirectoryTransactedW(
-						templateDirectory, newDirectory, result, wasBlocked);
+						templateDirectory, newDirectory, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateFileTransactedA: {
