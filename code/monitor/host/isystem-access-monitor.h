@@ -1,6 +1,15 @@
 ﻿#pragma once
 
 namespace Monitor {
+	/// <summary>
+	/// What is known about the path of an access
+	/// </summary>
+	export enum class PathKind {
+		Unknown,
+		File,
+		Directory,
+	};
+
 	export class ISystemAccessMonitor {
 	public:
 		virtual void OnCreateProcess(std::string_view applicationName, bool wasDetoured) = 0;

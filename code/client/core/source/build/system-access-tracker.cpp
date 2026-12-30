@@ -4,6 +4,7 @@
 
 module;
 
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -28,8 +29,8 @@ namespace Soup::Core {
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
-		// The paths that were reported as a directory
-		std::set<std::string> _directory;
+		// What is known about each path, where a path that is not here is unknown
+		std::map<std::string, Monitor::PathKind> _kind;
 
 	public:
 		SystemAccessTracker()
@@ -37,7 +38,7 @@ namespace Soup::Core {
 			  _input(),
 			  _output(),
 			  _deleteOnClose(),
-			  _directory() {
+			  _kind() {
 		}
 
 		void VerifyResult() {
@@ -118,7 +119,7 @@ namespace Soup::Core {
 				Log::Warning("DirectoryEnumerateBlocked: {}", directoryPath.ToString());
 			} else {
 				auto value = ToKey(directoryPath);
-				_directory.insert(value);
+				_kind[value] = Monitor::PathKind::Directory;
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchDirectoryEnumerate {}", value);
@@ -195,19 +196,22 @@ namespace Soup::Core {
 			auto isRoot = key == "/" || (key.size() == 3 && key[1] == ':');
 			if (key.ends_with('/') && !isRoot) {
 				key.pop_back();
-				_directory.insert(key);
+				_kind[key] = Monitor::PathKind::Directory;
 			}
 
 			return key;
 		}
 
 		/// <summary>
-		/// The paths with a trailing separator on those reported as a directory
+		/// The paths with a trailing separator on those known to be a directory
 		/// </summary>
 		std::set<std::string> ToPaths(const std::set<std::string> &keys) const {
 			auto result = std::set<std::string>();
 			for (auto &key : keys) {
-				auto isDirectory = _directory.contains(key) && !key.ends_with('/');
+				auto kind = _kind.find(key);
+				auto isDirectory = kind != _kind.end() &&
+								   kind->second == Monitor::PathKind::Directory &&
+								   !key.ends_with('/');
 				result.insert(isDirectory ? key + "/" : key);
 			}
 
@@ -220,7 +224,7 @@ namespace Soup::Core {
 		void Remove(const std::string &value) {
 			_input.erase(value);
 			_enumeratedDirectory.erase(value);
-			_directory.erase(value);
+			_kind.erase(value);
 			auto wasOutput = _output.erase(value) > 0;
 			auto isKnown = _deleted.contains(value) || _transient.contains(value);
 
