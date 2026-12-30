@@ -28,12 +28,16 @@ namespace Soup::Core {
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
+		// The paths that were reported as a directory
+		std::set<std::string> _directory;
+
 	public:
 		SystemAccessTracker()
 			: _activeProcessCount(0),
 			  _input(),
 			  _output(),
-			  _deleteOnClose() {
+			  _deleteOnClose(),
+			  _directory() {
 		}
 
 		void VerifyResult() {
@@ -51,21 +55,21 @@ namespace Soup::Core {
 		/// What the operation read that was there
 		/// </summary>
 		std::set<std::string> GetInput() {
-			return _input;
+			return ToPaths(_input);
 		}
 
 		/// <summary>
 		/// The directories whose entries the operation read
 		/// </summary>
 		std::set<std::string> GetEnumeratedDirectory() {
-			return _enumeratedDirectory;
+			return ToPaths(_enumeratedDirectory);
 		}
 
 		/// <summary>
 		/// What the operation wrote and left behind
 		/// </summary>
 		std::set<std::string> GetOutput() {
-			return _output;
+			return ToPaths(_output);
 		}
 
 		/// <summary>
@@ -73,14 +77,14 @@ namespace Soup::Core {
 		/// afterwards. It was there before the operation ran.
 		/// </summary>
 		std::set<std::string> GetDeleted() {
-			return _deleted;
+			return ToPaths(_deleted);
 		}
 
 		/// <summary>
 		/// What the operation wrote and then deleted
 		/// </summary>
 		std::set<std::string> GetTransient() {
-			return _transient;
+			return ToPaths(_transient);
 		}
 
 		virtual void OnCreateProcess(
@@ -95,7 +99,7 @@ namespace Soup::Core {
 			if (wasBlocked) {
 				Log::Warning("FileReadBlocked: {}", filePath.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = ToKey(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileRead {} {}", FormatUtils::FormatBool(exists), value);
@@ -113,7 +117,8 @@ namespace Soup::Core {
 			if (wasBlocked) {
 				Log::Warning("DirectoryEnumerateBlocked: {}", directoryPath.ToString());
 			} else {
-				auto value = directoryPath.ToString();
+				auto value = ToKey(directoryPath);
+				_directory.insert(value);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchDirectoryEnumerate {}", value);
@@ -134,7 +139,7 @@ namespace Soup::Core {
 				// TODO: Warning
 				Log::Info("FileWriteBlocked: {}", filePath.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = ToKey(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileWrite {}", value);
@@ -152,7 +157,7 @@ namespace Soup::Core {
 				// TODO: Warning
 				Log::Info("FileDeleteBlocked: {}", filePath.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = ToKey(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchFileDelete {}", value);
@@ -166,7 +171,7 @@ namespace Soup::Core {
 		}
 
 		virtual void TouchFileDeleteOnClose(Path filePath) override final {
-			auto value = filePath.ToString();
+			auto value = ToKey(filePath);
 
 #ifdef TRACE_SYSTEM_ACCESS
 			Log::Diag("TouchFileDeleteOnClose {}", value);
@@ -181,11 +186,41 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
+		/// The name a path is tracked by. A path does not always say that it is a
+		/// directory, so one with a trailing separator is the same as one without.
+		/// </summary>
+		std::string ToKey(const Path &path) {
+			auto key = path.ToString();
+			// A root keeps its separator
+			auto isRoot = key == "/" || (key.size() == 3 && key[1] == ':');
+			if (key.ends_with('/') && !isRoot) {
+				key.pop_back();
+				_directory.insert(key);
+			}
+
+			return key;
+		}
+
+		/// <summary>
+		/// The paths with a trailing separator on those reported as a directory
+		/// </summary>
+		std::set<std::string> ToPaths(const std::set<std::string> &keys) const {
+			auto result = std::set<std::string>();
+			for (auto &key : keys) {
+				auto isDirectory = _directory.contains(key) && !key.ends_with('/');
+				result.insert(isDirectory ? key + "/" : key);
+			}
+
+			return result;
+		}
+
+		/// <summary>
 		/// Forget a path that was deleted, and keep whether the operation wrote it
 		/// </summary>
 		void Remove(const std::string &value) {
 			_input.erase(value);
 			_enumeratedDirectory.erase(value);
+			_directory.erase(value);
 			auto wasOutput = _output.erase(value) > 0;
 			auto isKnown = _deleted.contains(value) || _transient.contains(value);
 

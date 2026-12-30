@@ -678,9 +678,68 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
-		// The same name with and without a trailing separator is two paths
+		// A delete without the separator removes what was read with it
 		// [[Fact]]
-		void TouchFileRead_WithAndWithoutSeparator_AreDifferentPaths() {
+		void TouchFileDelete_DirectoryByItsOtherForm_IsRemoved() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileRead(Path("C:/Root/Name/"), true, false);
+			uut.TouchFileDelete(Path("C:/Root/Name"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Name"}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
+		}
+
+		// A path that is later reported as a directory is one output, kept as a directory
+		// [[Fact]]
+		void TouchFileWrite_ThenAsDirectory_IsOneDirectory() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/Name"), false);
+			uut.TouchFileWrite(Path("C:/Root/Name/"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Name/"}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
+		// A name that was a directory and is deleted is no longer known as one
+		// [[Fact]]
+		void TouchFileWrite_DirectoryDeletedThenFile_IsFile() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchFileWrite(Path("C:/Root/Name/"), false);
+			uut.TouchFileDelete(Path("C:/Root/Name"), false);
+			uut.TouchFileWrite(Path("C:/Root/Name"), false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+			Assert::AreEqual(
+				std::set<std::string>({"C:/Root/Name"}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
+		// The same name with and without a trailing separator is one path, kept as a directory
+		// [[Fact]]
+		void TouchFileRead_WithAndWithoutSeparator_IsOnePath() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
@@ -691,7 +750,7 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory", "C:/Root/Directory/"}),
+				std::set<std::string>({"C:/Root/Directory/"}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
