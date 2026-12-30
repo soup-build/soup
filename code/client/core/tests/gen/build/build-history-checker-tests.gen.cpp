@@ -33,8 +33,8 @@ export TestState RunBuildHistoryCheckerTests() {
 			testClass->IsOutdated_MultipleInputs_RelativeAndAbsolute();
 		});
 	state +=
-		Soup::Test::RunTest(className, "IsOutdated_FileKnownAsDirectory_Outdated", [&testClass]() {
-			testClass->IsOutdated_FileKnownAsDirectory_Outdated();
+		Soup::Test::RunTest(className, "IsOutdated_FileWhereDirectoryWas_Outdated", [&testClass]() {
+			testClass->IsOutdated_FileWhereDirectoryWas_Outdated();
 		});
 	state +=
 		Soup::Test::RunTest(className, "IsOutdated_DirectoryKnownAsFile_UpToDate", [&testClass]() {

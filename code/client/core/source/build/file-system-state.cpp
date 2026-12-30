@@ -364,20 +364,6 @@ export namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// The path without a trailing separator, which is how the file system is asked
-		/// about a path that can be a file or a directory
-		/// </summary>
-		static std::string WithoutTrailingSeparator(const Path &file) {
-			auto key = file.ToString();
-			// A root keeps its separator
-			auto isRoot = key == "/" || (key.size() == 3 && key[1] == ':');
-			if (key.ends_with('/') && !isRoot)
-				key.pop_back();
-
-			return key;
-		}
-
-		/// <summary>
 		/// Find an file id
 		/// </summary>
 		bool TryFindFileIdUnsafe(const Path &file, FileId &fileId) const {
@@ -471,13 +457,9 @@ export namespace Soup::Core {
 			std::optional<std::chrono::time_point<std::chrono::file_clock>> lastWriteTime =
 				std::nullopt;
 			std::chrono::time_point<std::chrono::file_clock> lastWriteTimeValue;
-			// Asked without the separator, as the path may be known as a directory
-			// where there is now a file
 			isDirectory = false;
 			if (System::IFileSystem::Current().TryGetLastWriteTime(
-					Path::Parse(WithoutTrailingSeparator(filePath)),
-					lastWriteTimeValue,
-					isDirectory)) {
+					filePath, lastWriteTimeValue, isDirectory)) {
 				lastWriteTime = lastWriteTimeValue;
 			} else {
 				isDirectory = false;
