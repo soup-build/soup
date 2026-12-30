@@ -397,6 +397,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyEvent(std::format("directory: {}/", directory));
 			result.Verify(
 				!result.HasEvent(std::format("enumerate: {}/", directory)),
 				"Verify the directory is not reported as enumerated");

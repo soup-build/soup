@@ -51,13 +51,13 @@ namespace Monitor::Tests {
 
 	private:
 		/// <summary>
-		/// A directory is shown with a trailing separator, and a path known to be a
-		/// file is also kept as an event of its own
+		/// A path known to be a file is also kept as an event of its own, and one known
+		/// to be a directory as well
 		/// </summary>
 		std::string ToName(const Path &path, PathKind kind) {
 			auto name = path.ToString();
-			if (kind == PathKind::Directory && !name.ends_with('/'))
-				name += "/";
+			if (kind == PathKind::Directory)
+				Add(std::format("directory: {}", name));
 			else if (kind == PathKind::File)
 				Add(std::format("file: {}", name));
 

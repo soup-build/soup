@@ -318,7 +318,7 @@ namespace Monitor::Linux {
 						else if (target == PathQueryTarget::File)
 							kind = PathKind::File;
 
-						_monitor->TouchPathRead(Path::Parse(name), kind, true, wasBlocked);
+						_monitor->TouchPathRead(ToPath(name, kind), kind, true, wasBlocked);
 						if (!_opened.contains(key))
 							_queried.insert_or_assign(std::move(key), kind);
 					}
@@ -363,7 +363,8 @@ namespace Monitor::Linux {
 		void ForgetQuery(const std::string &key) {
 			auto findQuery = _queried.find(key);
 			if (findQuery != _queried.end()) {
-				_monitor->TouchPathDelete(Path::Parse(key), findQuery->second, false);
+				auto kind = findQuery->second;
+				_monitor->TouchPathDelete(ToPath(key, kind), kind, false);
 				_queried.erase(findQuery);
 			}
 		}
@@ -392,20 +393,24 @@ namespace Monitor::Linux {
 
 			// A directory is tracked under a name of its own, which is removed as well
 			auto otherKind = kind == PathKind::Directory ? PathKind::Unknown : PathKind::Directory;
-			_monitor->TouchPathDelete(path, kind, wasBlocked);
+			_monitor->TouchPathDelete(std::move(path), kind, wasBlocked);
 			if (key != "/")
-				_monitor->TouchPathDelete(std::move(path), otherKind, wasBlocked);
+				_monitor->TouchPathDelete(ToPath(key, otherKind), otherKind, wasBlocked);
 		}
 
 		/// <summary>
-		/// The path of a call without its trailing separator, which only a directory
-		/// can be reached with
+		/// The path that is reported for a call. A directory has a trailing separator,
+		/// and a path that was given with one can only be a directory.
 		/// </summary>
 		static Path ToPath(std::string_view fileName, PathKind &kind) {
-			if (fileName.size() > 1 && fileName.ends_with('/'))
+			if (fileName.ends_with('/'))
 				kind = PathKind::Directory;
 
-			return Path::Parse(TrimTrailingSeparator(fileName));
+			auto name = std::string(TrimTrailingSeparator(fileName));
+			if (kind == PathKind::Directory && name != "/")
+				name += "/";
+
+			return Path::Parse(name);
 		}
 
 		bool IsSpecialFile(std::string_view fileName) {

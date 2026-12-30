@@ -22,6 +22,10 @@ export TestState RunSystemAccessTrackerTests() {
 		testClass->TouchPathRead_Blocked_IsNotRecorded();
 	});
 	state += Soup::Test::RunTest(
+		className, "TouchPathRead_DirectoryWithoutSeparator_Throws", [&testClass]() {
+			testClass->TouchPathRead_DirectoryWithoutSeparator_Throws();
+		});
+	state += Soup::Test::RunTest(
 		className, "TouchPathRead_ExistsDirectory_IsInputWithSeparator", [&testClass]() {
 			testClass->TouchPathRead_ExistsDirectory_IsInputWithSeparator();
 		});

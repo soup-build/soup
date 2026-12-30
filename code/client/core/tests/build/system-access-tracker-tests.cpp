@@ -99,6 +99,21 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
+		// [[Fact]]
+		void TouchPathRead_DirectoryWithoutSeparator_Throws() {
+			auto uut = SystemAccessTracker();
+
+			auto exception = Assert::Throws<std::runtime_error>([&uut]() {
+				uut.TouchPathRead(
+					Path("C:/Root/Directory"), Monitor::PathKind::Directory, true, false);
+			});
+
+			Assert::AreEqual(
+				"A directory was reported without a trailing separator: C:/Root/Directory",
+				exception.what(),
+				"Verify the message matches expected.");
+		}
+
 		// The separator is how the engine knows to check a directory for existence only
 		// [[Fact]]
 		void TouchPathRead_ExistsDirectory_IsInputWithSeparator() {
@@ -107,7 +122,8 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchPathRead(Path("C:/Root/Directory"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathRead(
+				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
 
 			// Verify the results
 			Assert::AreEqual(
@@ -190,7 +206,7 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchPathWrite(Path("C:/Root/Directory"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(Path("C:/Root/Directory/"), Monitor::PathKind::Directory, false);
 
 			// Verify the results
 			Assert::AreEqual(
@@ -490,7 +506,7 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchPathWrite(Path("C:/Root/Directory"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(Path("C:/Root/Directory/"), Monitor::PathKind::Directory, false);
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
@@ -520,7 +536,8 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchPathRead(Path("C:/Root/Directory"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathRead(
+				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
 
 			// Verify the results
 			Assert::AreEqual(
@@ -549,7 +566,8 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchPathRead(Path("C:/Root/Directory"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathRead(
+				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
@@ -608,7 +626,7 @@ namespace Soup::Core::UnitTests {
 
 			auto uut = SystemAccessTracker();
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
-			uut.TouchPathDelete(Path("C:/Root/Directory"), Monitor::PathKind::Directory, false);
+			uut.TouchPathDelete(Path("C:/Root/Directory/"), Monitor::PathKind::Directory, false);
 
 			// Verify the results
 			Assert::AreEqual(
@@ -635,7 +653,7 @@ namespace Soup::Core::UnitTests {
 
 			auto uut = SystemAccessTracker();
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
-			uut.TouchPathDeleteOnClose(Path("C:/Root/Directory"), Monitor::PathKind::Directory);
+			uut.TouchPathDeleteOnClose(Path("C:/Root/Directory/"), Monitor::PathKind::Directory);
 			uut.VerifyResult();
 
 			// Verify the results
@@ -686,7 +704,8 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchPathRead(Path("C:/Root/Directory"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathRead(
+				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
 			uut.TouchPathRead(Path("C:/Root/Directory"), Monitor::PathKind::Unknown, true, false);
 
 			// Verify the results

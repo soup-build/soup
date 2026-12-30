@@ -1761,7 +1761,7 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					monitor.TouchPathRead(
-						Path("./Directory"), Monitor::PathKind::Directory, true, false);
+						Path("./Directory/"), Monitor::PathKind::Directory, true, false);
 				});
 
 			// Setup the input build state
@@ -1860,7 +1860,7 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					monitor.TouchPathRead(
-						Path("./Directory"), Monitor::PathKind::Directory, true, false);
+						Path("./Directory/"), Monitor::PathKind::Directory, true, false);
 				});
 
 			// Setup the input build state
@@ -1957,7 +1957,7 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					monitor.TouchPathRead(
-						Path("./Directory"), Monitor::PathKind::Directory, true, false);
+						Path("./Directory/"), Monitor::PathKind::Directory, true, false);
 				});
 
 			// Setup the input build state

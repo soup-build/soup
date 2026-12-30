@@ -184,12 +184,14 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// The name a path is tracked by, where a directory has a trailing separator
+		/// The name a path is tracked by. A directory is reported with a trailing
+		/// separator.
 		/// </summary>
 		std::string ToName(const Path &path, Monitor::PathKind kind) {
 			auto name = path.ToString();
 			if (kind == Monitor::PathKind::Directory && !name.ends_with('/'))
-				name += "/";
+				throw std::runtime_error(
+					"A directory was reported without a trailing separator: " + name);
 
 			return name;
 		}
