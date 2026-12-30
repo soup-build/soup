@@ -247,9 +247,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpTemplateDirectory, lpNewDirectory, lpSecurityAttributes);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpTemplateDirectory);
 		message.AppendValue(lpNewDirectory);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -273,9 +275,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpTemplateDirectory, lpNewDirectory, lpSecurityAttributes);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpTemplateDirectory);
 		message.AppendValue(lpNewDirectory);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -300,9 +304,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpTemplateDirectory, lpNewDirectory, lpSecurityAttributes, hTransaction);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpTemplateDirectory);
 		message.AppendValue(lpNewDirectory);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -327,9 +333,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpTemplateDirectory, lpNewDirectory, lpSecurityAttributes, hTransaction);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpTemplateDirectory);
 		message.AppendValue(lpNewDirectory);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;

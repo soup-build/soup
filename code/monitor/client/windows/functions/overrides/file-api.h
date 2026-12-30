@@ -42,8 +42,10 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 			result = Cache::FileApi::CreateDirectoryA(lpPathName, lpSecurityAttributes);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpPathName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -64,8 +66,10 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 			result = Cache::FileApi::CreateDirectoryW(lpPathName, lpSecurityAttributes);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpPathName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;

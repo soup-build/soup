@@ -33,15 +33,13 @@ namespace Monitor::Windows {
 		}
 
 		void OnCreateDirectoryA(
-			std::string_view pathName, bool result, bool wasBlocked) override final {
-			auto kind = result ? PathKind::Directory : PathKind::Unknown;
-			TouchFileWrite(pathName, kind, wasBlocked);
+			std::string_view pathName, bool result, uint32_t error, bool wasBlocked) override final {
+			TouchCreateDirectory(pathName, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryW(
-			std::wstring_view pathName, bool result, bool wasBlocked) override final {
-			auto kind = result ? PathKind::Directory : PathKind::Unknown;
-			TouchFileWrite(pathName, kind, wasBlocked);
+			std::wstring_view pathName, bool result, uint32_t error, bool wasBlocked) override final {
+			TouchCreateDirectory(pathName, result, error, wasBlocked);
 		}
 
 		void OnCreateFile2(
@@ -616,36 +614,36 @@ namespace Monitor::Windows {
 			std::string_view /*templateDirectory*/,
 			std::string_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			auto kind = result ? PathKind::Directory : PathKind::Unknown;
-			TouchFileWrite(newDirectory, kind, wasBlocked);
+			TouchCreateDirectory(newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryExW(
 			std::wstring_view /*templateDirectory*/,
 			std::wstring_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			auto kind = result ? PathKind::Directory : PathKind::Unknown;
-			TouchFileWrite(newDirectory, kind, wasBlocked);
+			TouchCreateDirectory(newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryTransactedA(
 			std::string_view /*templateDirectory*/,
 			std::string_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			auto kind = result ? PathKind::Directory : PathKind::Unknown;
-			TouchFileWrite(newDirectory, kind, wasBlocked);
+			TouchCreateDirectory(newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryTransactedW(
 			std::wstring_view /*templateDirectory*/,
 			std::wstring_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			auto kind = result ? PathKind::Directory : PathKind::Unknown;
-			TouchFileWrite(newDirectory, kind, wasBlocked);
+			TouchCreateDirectory(newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateFileTransactedA(
@@ -1192,6 +1190,20 @@ namespace Monitor::Windows {
 			if (!IsSpecialFile(fileName)) {
 				auto path = ToPath(fileName, kind);
 				_monitor->TouchPathWrite(std::move(path), kind, wasBlocked);
+			}
+		}
+
+		// Making a directory with its parents asks for each parent, most are already there. A
+		// call that failed wrote nothing, but it did find out whether the path is there.
+		template <typename T>
+		void TouchCreateDirectory(T pathName, bool result, uint32_t error, bool wasBlocked) {
+			if (result || wasBlocked) {
+				auto kind = result ? PathKind::Directory : PathKind::Unknown;
+				TouchFileWrite(pathName, kind, wasBlocked);
+			} else {
+				// A file with the name fails with the same error
+				bool exists = error == ERROR_ALREADY_EXISTS;
+				TouchFileRead(pathName, PathKind::Unknown, exists, wasBlocked);
 			}
 		}
 

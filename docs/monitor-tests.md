@@ -72,7 +72,7 @@ A process that is left behind ends by itself after a minute, so a failing test c
 
 1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp`, or to the file of the system when it only exists there, and a line for it in `main.cpp`. Keep it to one behaviour.
 2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Put a comment on it that says what it covers and why. Run the program with `m_context.Run({...})` and check the result.
-3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand.
+3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand. A test that runs the same check for several cases is a theory, so each case has a name and fails on its own: list the cases with `[[InlineData(...)]]`, or name a list of the test class with `[[MemberData(...)]]` and register it with `RunMonitorTheory`.
 4. Run the script of your platform. The pull request build runs the other one.
 
 A test for a fix should fail without the fix. Check that by reverting the fix locally and running the tests once.

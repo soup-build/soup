@@ -41,15 +41,15 @@ namespace Monitor::Windows {
 		}
 
 		void OnCreateDirectoryA(
-			std::string_view pathName, bool result, bool wasBlocked) override final {
-			_monitor1->OnCreateDirectoryA(pathName, result, wasBlocked);
-			_monitor2->OnCreateDirectoryA(pathName, result, wasBlocked);
+			std::string_view pathName, bool result, uint32_t error, bool wasBlocked) override final {
+			_monitor1->OnCreateDirectoryA(pathName, result, error, wasBlocked);
+			_monitor2->OnCreateDirectoryA(pathName, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryW(
-			std::wstring_view pathName, bool result, bool wasBlocked) override final {
-			_monitor1->OnCreateDirectoryW(pathName, result, wasBlocked);
-			_monitor2->OnCreateDirectoryW(pathName, result, wasBlocked);
+			std::wstring_view pathName, bool result, uint32_t error, bool wasBlocked) override final {
+			_monitor1->OnCreateDirectoryW(pathName, result, error, wasBlocked);
+			_monitor2->OnCreateDirectoryW(pathName, result, error, wasBlocked);
 		}
 
 		void OnCreateFile2(
@@ -758,40 +758,44 @@ namespace Monitor::Windows {
 			std::string_view templateDirectory,
 			std::string_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCreateDirectoryExA(templateDirectory, newDirectory, result, wasBlocked);
-			_monitor2->OnCreateDirectoryExA(templateDirectory, newDirectory, result, wasBlocked);
+			_monitor1->OnCreateDirectoryExA(templateDirectory, newDirectory, result, error, wasBlocked);
+			_monitor2->OnCreateDirectoryExA(templateDirectory, newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryExW(
 			std::wstring_view templateDirectory,
 			std::wstring_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCreateDirectoryExW(templateDirectory, newDirectory, result, wasBlocked);
-			_monitor2->OnCreateDirectoryExW(templateDirectory, newDirectory, result, wasBlocked);
+			_monitor1->OnCreateDirectoryExW(templateDirectory, newDirectory, result, error, wasBlocked);
+			_monitor2->OnCreateDirectoryExW(templateDirectory, newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryTransactedA(
 			std::string_view templateDirectory,
 			std::string_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateDirectoryTransactedA(
-				templateDirectory, newDirectory, result, wasBlocked);
+				templateDirectory, newDirectory, result, error, wasBlocked);
 			_monitor2->OnCreateDirectoryTransactedA(
-				templateDirectory, newDirectory, result, wasBlocked);
+				templateDirectory, newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryTransactedW(
 			std::wstring_view templateDirectory,
 			std::wstring_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateDirectoryTransactedW(
-				templateDirectory, newDirectory, result, wasBlocked);
+				templateDirectory, newDirectory, result, error, wasBlocked);
 			_monitor2->OnCreateDirectoryTransactedW(
-				templateDirectory, newDirectory, result, wasBlocked);
+				templateDirectory, newDirectory, result, error, wasBlocked);
 		}
 
 		void OnCreateFileTransactedA(

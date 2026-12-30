@@ -11,6 +11,30 @@ namespace Monitor::Tests {
 	/// </summary>
 	class WindowsProcessTests {
 	public:
+		// The cases of the theories that name them with MemberData
+		static constexpr auto CreateDirectoryCalls = std::to_array<const char *>(
+			{"CreateDirectoryA",
+			 "CreateDirectoryW",
+			 "CreateDirectoryExA",
+			 "CreateDirectoryExW",
+			 "CreateDirectoryTransactedA",
+			 "CreateDirectoryTransactedW"});
+
+		static constexpr auto OpenCalls = std::to_array<const char *>(
+			{"CreateFileA",
+			 "CreateFileW",
+			 "CreateFile2",
+			 "CreateFileTransactedA",
+			 "CreateFileTransactedW"});
+
+		static constexpr auto GetFileAttributesCalls = std::to_array<const char *>(
+			{"GetFileAttributesA",
+			 "GetFileAttributesW",
+			 "GetFileAttributesExA",
+			 "GetFileAttributesExW",
+			 "GetFileAttributesTransactedA",
+			 "GetFileAttributesTransactedW"});
+
 		WindowsProcessTests(const TestContext &context)
 			: m_context(context) {
 		}
@@ -42,70 +66,76 @@ namespace Monitor::Tests {
 		}
 
 		// A call that made a directory proves that it is one.
-		// [[Fact]]
-		void CreateDirectory_IsReportedAsDirectory() {
+		// [[Theory]]
+		// [[MemberData(CreateDirectoryCalls)]]
+		void CreateDirectory_IsReportedAsDirectory(const std::string &call) {
 			auto templateDirectory = MakeDirectory("make-template");
-			for (auto call :
-				 {"CreateDirectoryA",
-				  "CreateDirectoryW",
-				  "CreateDirectoryExA",
-				  "CreateDirectoryExW",
-				  "CreateDirectoryTransactedA",
-				  "CreateDirectoryTransactedW"}) {
-				auto directory = m_context.GetFile(std::format("make-{}", call));
-				auto result = RunCall(0, {call, directory, templateDirectory});
-				VerifyDirectory(result, std::format("write: {}/", directory), directory);
-			}
+			auto directory = m_context.GetFile(std::format("make-{}", call));
+			auto result = RunCall(0, {call, directory, templateDirectory});
+			VerifyDirectory(result, std::format("write: {}/", directory), directory);
 		}
 
-		// The call fails the same for a file and a directory that is already there.
-		// [[Fact]]
-		void CreateDirectory_Failed_IsReportedAsUnknown() {
+		// The call fails the same for a file and a directory that is already there. It wrote
+		// neither, another operation may have.
+		// [[Theory]]
+		// [[MemberData(CreateDirectoryCalls)]]
+		void CreateDirectory_ExistingFile_IsReportedAsRead(const std::string &call) {
 			m_context.WriteFile("make-on-file");
-			for (auto path : {m_context.GetFile("make-on-file"), MakeDirectory("make-again")}) {
-				auto result = RunCall(1, {"CreateDirectoryW", path});
-				VerifyUnknown(result, "write: " + path, path);
-			}
+			VerifyCreateExisting(call, m_context.GetFile("make-on-file"));
+		}
+
+		// [[Theory]]
+		// [[MemberData(CreateDirectoryCalls)]]
+		void CreateDirectory_ExistingDirectory_IsReportedAsRead(const std::string &call) {
+			VerifyCreateExisting(call, MakeDirectory("make-again"));
+		}
+
+		// [[Fact]]
+		void CreateDirectory_MissingParent_IsReportedAsMissing() {
+			auto path = m_context.GetFile("make-missing/child");
+			auto result = RunCall(1, {"CreateDirectoryW", path});
+			VerifyUnknown(result, std::format("read: {} missing", path), path);
+			result.VerifyNoEventContaining("write: " + path);
 		}
 
 		// Only a file can be deleted by these calls.
-		// [[Fact]]
-		void DeleteFile_IsReportedAsFile() {
-			for (auto call :
-				 {"DeleteFileA", "DeleteFileW", "DeleteFileTransactedA", "DeleteFileTransactedW"}) {
-				auto name = std::format("delete-{}", call);
-				m_context.WriteFile(name);
-				auto file = m_context.GetFile(name);
-				VerifyFile(RunCall(0, {call, file}), "delete: " + file, file);
-			}
+		// [[Theory]]
+		// [[InlineData("DeleteFileA")]]
+		// [[InlineData("DeleteFileW")]]
+		// [[InlineData("DeleteFileTransactedA")]]
+		// [[InlineData("DeleteFileTransactedW")]]
+		void DeleteFile_IsReportedAsFile(const std::string &call) {
+			auto name = std::format("delete-{}", call);
+			m_context.WriteFile(name);
+			auto file = m_context.GetFile(name);
+			VerifyFile(RunCall(0, {call, file}), "delete: " + file, file);
 		}
 
-		// The calls that prove a file refuse a directory, also through a link.
+		// The calls that prove a file refuse a directory.
 		// [[Fact]]
 		void FileCalls_Directory_FailAndAreNotReportedAsFile() {
-			auto directory = MakeDirectory("not-a-file");
-			auto link = MakeJunction("not-a-file-link", "not-a-file");
-			auto target = m_context.GetFile("not-a-file-copy");
-			for (auto path : {directory, link}) {
-				RunCall(1, {"DeleteFileW", path}).VerifyNoEventContaining("file: " + path);
-				auto result = RunCall(1, {"CopyFileW", path, target});
-				result.VerifyNoEventContaining("file: ");
-				Assert::IsTrue(std::filesystem::exists(path), "Verify path is still there");
-			}
+			VerifyFileCallsFail(MakeDirectory("not-a-file"));
+		}
+
+		// Also through a link.
+		// [[Fact]]
+		void FileCalls_Junction_FailAndAreNotReportedAsFile() {
+			MakeDirectory("not-a-file-target");
+			VerifyFileCallsFail(MakeJunction("not-a-file-link", "not-a-file-target"));
 		}
 
 		// A copy proves both the old and the new name.
-		// [[Fact]]
-		void CopyFile_IsReportedAsFiles() {
-			for (auto call : {"CopyFileA", "CopyFileW"}) {
-				auto name = std::format("copy-{}", call);
-				m_context.WriteFile(name);
-				auto source = m_context.GetFile(name);
-				auto target = m_context.GetFile(name + "-target");
-				auto result = RunCall(0, {call, source, target});
-				VerifyFile(result, std::format("read: {} exists", source), source);
-				VerifyFile(result, "write: " + target, target);
-			}
+		// [[Theory]]
+		// [[InlineData("CopyFileA")]]
+		// [[InlineData("CopyFileW")]]
+		void CopyFile_IsReportedAsFiles(const std::string &call) {
+			auto name = std::format("copy-{}", call);
+			m_context.WriteFile(name);
+			auto source = m_context.GetFile(name);
+			auto target = m_context.GetFile(name + "-target");
+			auto result = RunCall(0, {call, source, target});
+			VerifyFile(result, std::format("read: {} exists", source), source);
+			VerifyFile(result, "write: " + target, target);
 		}
 
 		// With COPY_FILE_DIRECTORY the call copies a directory, and the monitor does not
@@ -127,77 +157,110 @@ namespace Monitor::Tests {
 		}
 
 		// The answer to the question says what the path is.
-		// [[Fact]]
-		void GetFileAttributes_IsReportedAsWhatItFound() {
+		// [[Theory]]
+		// [[MemberData(GetFileAttributesCalls)]]
+		void GetFileAttributes_File_IsReportedAsFile(const std::string &call) {
 			m_context.WriteFile("attributes.txt");
 			auto file = m_context.GetFile("attributes.txt");
-			auto directory = MakeDirectory("attributes");
-			auto link = MakeJunction("attributes-link", "attributes");
-			auto missing = m_context.GetFile("attributes-missing");
-			for (auto call :
-				 {"GetFileAttributesA",
-				  "GetFileAttributesW",
-				  "GetFileAttributesExA",
-				  "GetFileAttributesExW",
-				  "GetFileAttributesTransactedA",
-				  "GetFileAttributesTransactedW"}) {
-				VerifyFile(RunCall(0, {call, file}), std::format("read: {} exists", file), file);
-				for (auto path : {directory, link}) {
-					// The same path is reported however the program spelled it
-					for (auto spelled : {path, path + "/"}) {
-						auto result = RunCall(0, {call, spelled});
-						VerifyDirectory(result, std::format("read: {}/ exists", path), path);
-					}
-				}
+			VerifyFile(RunCall(0, {call, file}), std::format("read: {} exists", file), file);
+		}
 
-				auto result = RunCall(1, {call, missing});
-				VerifyUnknown(result, std::format("read: {} missing", missing), missing);
-			}
+		// [[Theory]]
+		// [[MemberData(GetFileAttributesCalls)]]
+		void GetFileAttributes_Directory_IsReportedAsDirectory(const std::string &call) {
+			auto directory = MakeDirectory("attributes");
+			auto result = RunCall(0, {call, directory});
+			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
+		}
+
+		// The same path is reported however the program spelled it.
+		// [[Theory]]
+		// [[MemberData(GetFileAttributesCalls)]]
+		void GetFileAttributes_DirectoryWithSeparator_IsReportedAsDirectory(
+			const std::string &call) {
+			auto directory = MakeDirectory("attributes");
+			auto result = RunCall(0, {call, directory + "/"});
+			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
+		}
+
+		// [[Theory]]
+		// [[MemberData(GetFileAttributesCalls)]]
+		void GetFileAttributes_Junction_IsReportedAsDirectory(const std::string &call) {
+			MakeDirectory("attributes");
+			auto link = MakeJunction(std::format("attributes-link-{}", call), "attributes");
+			auto result = RunCall(0, {call, link});
+			VerifyDirectory(result, std::format("read: {}/ exists", link), link);
+		}
+
+		// [[Theory]]
+		// [[MemberData(GetFileAttributesCalls)]]
+		void GetFileAttributes_JunctionWithSeparator_IsReportedAsDirectory(
+			const std::string &call) {
+			MakeDirectory("attributes");
+			auto link = MakeJunction(std::format("attributes-spelled-{}", call), "attributes");
+			auto result = RunCall(0, {call, link + "/"});
+			VerifyDirectory(result, std::format("read: {}/ exists", link), link);
+		}
+
+		// [[Theory]]
+		// [[MemberData(GetFileAttributesCalls)]]
+		void GetFileAttributes_Missing_IsReportedAsUnknown(const std::string &call) {
+			auto missing = m_context.GetFile("attributes-missing");
+			auto result = RunCall(1, {call, missing});
+			VerifyUnknown(result, std::format("read: {} missing", missing), missing);
 		}
 
 		// The object that was opened is asked, whatever the flags of the open.
-		// [[Fact]]
-		void CreateFile_IsReportedAsWhatWasOpened() {
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_NewFile_IsReportedAsFile(const std::string &call) {
+			auto file = m_context.GetFile(std::format("open-new-{}", call));
+			VerifyFile(RunCall(0, {call, file, "write,create"}), "write: " + file, file);
+		}
+
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_File_IsReportedAsFile(const std::string &call) {
+			VerifyOpenFile(call, "read");
+		}
+
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_FileWithBackup_IsReportedAsFile(const std::string &call) {
+			VerifyOpenFile(call, "read,backup");
+		}
+
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_Directory_IsReportedAsDirectory(const std::string &call) {
 			auto directory = MakeDirectory("open");
-			for (auto call : OpenCalls) {
-				auto file = m_context.GetFile(std::format("open-{}", call));
-				VerifyFile(RunCall(0, {call, file, "write,create"}), "write: " + file, file);
-
-				m_context.WriteFile(std::format("open-{}", call));
-				for (auto options : {"read", "read,backup"}) {
-					auto result = RunCall(0, {call, file, options});
-					VerifyFile(result, std::format("read: {} exists", file), file);
-				}
-
-				auto result = RunCall(0, {call, directory, "read,backup"});
-				VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
-			}
+			auto result = RunCall(0, {call, directory, "read,backup"});
+			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
 		}
 
 		// A directory cannot be opened without the flag, which says nothing about the path.
-		// [[Fact]]
-		void CreateFile_Failed_IsReportedAsUnknown() {
-			auto directory = MakeDirectory("open-failed");
-			auto missing = m_context.GetFile("open-missing");
-			for (auto call : OpenCalls) {
-				for (auto path : {directory, missing}) {
-					auto result = RunCall(1, {call, path, "read"});
-					result.VerifyNoEventContaining("file: " + path);
-					result.VerifyNoEventContaining(path + "/");
-				}
-			}
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown(const std::string &call) {
+			VerifyOpenFails(call, MakeDirectory("open-failed"));
+		}
+
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_Missing_IsReportedAsUnknown(const std::string &call) {
+			VerifyOpenFails(call, m_context.GetFile("open-missing"));
 		}
 
 		// An open follows a link unless it asks for the link itself. A junction is a
 		// directory either way.
-		// [[Fact]]
-		void CreateFile_Junction_IsReportedAsDirectory() {
+		// [[Theory]]
+		// [[InlineData("read,backup")]]
+		// [[InlineData("read,backup,link")]]
+		void CreateFile_Junction_IsReportedAsDirectory(const std::string &options) {
 			MakeDirectory("open-target");
-			auto link = MakeJunction("open-link", "open-target");
-			for (auto options : {"read,backup", "read,backup,link"}) {
-				auto result = RunCall(0, {"CreateFileW", link, options});
-				VerifyDirectory(result, std::format("read: {}/ exists", link), link);
-			}
+			auto link = MakeJunction("open-link-" + options, "open-target");
+			auto result = RunCall(0, {"CreateFileW", link, options});
+			VerifyDirectory(result, std::format("read: {}/ exists", link), link);
 		}
 
 		// The delete that happens on close is of what was opened.
@@ -238,18 +301,14 @@ namespace Monitor::Tests {
 
 		// These calls work on both kinds and do not say which one it was.
 		// [[Fact]]
-		void CallsOnEitherKind_AreReportedAsUnknown() {
+		void CallsOnEitherKind_File_AreReportedAsUnknown() {
 			m_context.WriteFile("either-file");
-			auto file = m_context.GetFile("either-file");
-			for (auto path : {file, MakeDirectory("either-directory")}) {
-				auto result = RunCall(0, {"SetFileAttributesW", path});
-				VerifyUnknown(result, "write: " + path, path);
+			VerifyCallsOnEitherKind(m_context.GetFile("either-file"));
+		}
 
-				auto target = path + "-moved";
-				result = RunCall(0, {"MoveFileExW", path, target});
-				VerifyUnknown(result, std::format("read: {} exists", path), path);
-				VerifyUnknown(result, "write: " + target, target);
-			}
+		// [[Fact]]
+		void CallsOnEitherKind_Directory_AreReportedAsUnknown() {
+			VerifyCallsOnEitherKind(MakeDirectory("either-directory"));
 		}
 
 		// The monitor cannot follow a 32 bit program yet. It must not pass for one that
@@ -289,13 +348,6 @@ namespace Monitor::Tests {
 		}
 
 	private:
-		static constexpr auto OpenCalls = std::to_array<const char *>(
-			{"CreateFileA",
-			 "CreateFileW",
-			 "CreateFile2",
-			 "CreateFileTransactedA",
-			 "CreateFileTransactedW"});
-
 		std::string MakeDirectory(const std::string &name) const {
 			std::filesystem::create_directory(m_context.GetRoot() / name);
 			return m_context.GetFile(name);
@@ -338,6 +390,44 @@ namespace Monitor::Tests {
 			result.VerifyNoEventContaining(path + "/");
 		}
 
+		void VerifyCreateExisting(const std::string &call, const std::string &path) const {
+			auto templateDirectory = MakeDirectory("make-again-template");
+			auto result = RunCall(1, {call, path, templateDirectory});
+			VerifyUnknown(result, std::format("read: {} exists", path), path);
+			result.VerifyNoEventContaining("write: " + path);
+		}
+
+		void VerifyFileCallsFail(const std::string &path) const {
+			RunCall(1, {"DeleteFileW", path}).VerifyNoEventContaining("file: " + path);
+			auto target = m_context.GetFile("not-a-file-copy");
+			auto result = RunCall(1, {"CopyFileW", path, target});
+			result.VerifyNoEventContaining("file: ");
+			Assert::IsTrue(std::filesystem::exists(path), "Verify path is still there");
+		}
+
+		void VerifyOpenFile(const std::string &call, const std::string &options) const {
+			m_context.WriteFile("open-existing.txt");
+			auto file = m_context.GetFile("open-existing.txt");
+			auto result = RunCall(0, {call, file, options});
+			VerifyFile(result, std::format("read: {} exists", file), file);
+		}
+
+		void VerifyOpenFails(const std::string &call, const std::string &path) const {
+			auto result = RunCall(1, {call, path, "read"});
+			result.VerifyNoEventContaining("file: " + path);
+			result.VerifyNoEventContaining(path + "/");
+		}
+
+		void VerifyCallsOnEitherKind(const std::string &path) const {
+			auto result = RunCall(0, {"SetFileAttributesW", path});
+			VerifyUnknown(result, "write: " + path, path);
+
+			auto target = path + "-moved";
+			result = RunCall(0, {"MoveFileExW", path, target});
+			VerifyUnknown(result, std::format("read: {} exists", path), path);
+			VerifyUnknown(result, "write: " + target, target);
+		}
+
 		// The 32 bit version of a program that every Windows has
 		static std::string GetNotMonitored() {
 			char directory[MAX_PATH];
@@ -377,36 +467,101 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Read_LongPath_IsReported", [&]() {
 			testClass->Read_LongPath_IsReported();
 		});
-		state += RunMonitorTest(className, "CreateDirectory_IsReportedAsDirectory", [&]() {
-			testClass->CreateDirectory_IsReportedAsDirectory();
-		});
-		state += RunMonitorTest(className, "CreateDirectory_Failed_IsReportedAsUnknown", [&]() {
-			testClass->CreateDirectory_Failed_IsReportedAsUnknown();
-		});
-		state += RunMonitorTest(className, "DeleteFile_IsReportedAsFile", [&]() {
-			testClass->DeleteFile_IsReportedAsFile();
-		});
-		state += RunMonitorTest(
-			className, "FileCalls_Directory_FailAndAreNotReportedAsFile", [&]() {
-				testClass->FileCalls_Directory_FailAndAreNotReportedAsFile();
+		state += RunMonitorTheory(
+			className, "CreateDirectory_IsReportedAsDirectory", WindowsProcessTests::CreateDirectoryCalls, [&](const std::string &call) {
+				testClass->CreateDirectory_IsReportedAsDirectory(call);
 			});
-		state += RunMonitorTest(className, "CopyFile_IsReportedAsFiles", [&]() {
-			testClass->CopyFile_IsReportedAsFiles();
+		state += RunMonitorTheory(
+			className, "CreateDirectory_ExistingFile_IsReportedAsRead", WindowsProcessTests::CreateDirectoryCalls, [&](const std::string &call) {
+				testClass->CreateDirectory_ExistingFile_IsReportedAsRead(call);
+			});
+		state += RunMonitorTheory(
+			className, "CreateDirectory_ExistingDirectory_IsReportedAsRead", WindowsProcessTests::CreateDirectoryCalls, [&](const std::string &call) {
+				testClass->CreateDirectory_ExistingDirectory_IsReportedAsRead(call);
+			});
+		state += RunMonitorTest(className, "CreateDirectory_MissingParent_IsReportedAsMissing", [&]() {
+			testClass->CreateDirectory_MissingParent_IsReportedAsMissing();
+		});
+		state += RunMonitorTest(className, "DeleteFile_IsReportedAsFile(\"DeleteFileA\")", [&]() {
+			testClass->DeleteFile_IsReportedAsFile("DeleteFileA");
+		});
+		state += RunMonitorTest(className, "DeleteFile_IsReportedAsFile(\"DeleteFileW\")", [&]() {
+			testClass->DeleteFile_IsReportedAsFile("DeleteFileW");
+		});
+		state += RunMonitorTest(className, "DeleteFile_IsReportedAsFile(\"DeleteFileTransactedA\")", [&]() {
+			testClass->DeleteFile_IsReportedAsFile("DeleteFileTransactedA");
+		});
+		state += RunMonitorTest(className, "DeleteFile_IsReportedAsFile(\"DeleteFileTransactedW\")", [&]() {
+			testClass->DeleteFile_IsReportedAsFile("DeleteFileTransactedW");
+		});
+		state += RunMonitorTest(className, "FileCalls_Directory_FailAndAreNotReportedAsFile", [&]() {
+			testClass->FileCalls_Directory_FailAndAreNotReportedAsFile();
+		});
+		state += RunMonitorTest(className, "FileCalls_Junction_FailAndAreNotReportedAsFile", [&]() {
+			testClass->FileCalls_Junction_FailAndAreNotReportedAsFile();
+		});
+		state += RunMonitorTest(className, "CopyFile_IsReportedAsFiles(\"CopyFileA\")", [&]() {
+			testClass->CopyFile_IsReportedAsFiles("CopyFileA");
+		});
+		state += RunMonitorTest(className, "CopyFile_IsReportedAsFiles(\"CopyFileW\")", [&]() {
+			testClass->CopyFile_IsReportedAsFiles("CopyFileW");
 		});
 		state += RunMonitorTest(className, "CopyFileEx_IsReportedAsUnknown", [&]() {
 			testClass->CopyFileEx_IsReportedAsUnknown();
 		});
-		state += RunMonitorTest(className, "GetFileAttributes_IsReportedAsWhatItFound", [&]() {
-			testClass->GetFileAttributes_IsReportedAsWhatItFound();
+		state += RunMonitorTheory(
+			className, "GetFileAttributes_File_IsReportedAsFile", WindowsProcessTests::GetFileAttributesCalls, [&](const std::string &call) {
+				testClass->GetFileAttributes_File_IsReportedAsFile(call);
+			});
+		state += RunMonitorTheory(
+			className, "GetFileAttributes_Directory_IsReportedAsDirectory", WindowsProcessTests::GetFileAttributesCalls, [&](const std::string &call) {
+				testClass->GetFileAttributes_Directory_IsReportedAsDirectory(call);
+			});
+		state += RunMonitorTheory(
+			className, "GetFileAttributes_DirectoryWithSeparator_IsReportedAsDirectory", WindowsProcessTests::GetFileAttributesCalls, [&](const std::string &call) {
+				testClass->GetFileAttributes_DirectoryWithSeparator_IsReportedAsDirectory(call);
+			});
+		state += RunMonitorTheory(
+			className, "GetFileAttributes_Junction_IsReportedAsDirectory", WindowsProcessTests::GetFileAttributesCalls, [&](const std::string &call) {
+				testClass->GetFileAttributes_Junction_IsReportedAsDirectory(call);
+			});
+		state += RunMonitorTheory(
+			className, "GetFileAttributes_JunctionWithSeparator_IsReportedAsDirectory", WindowsProcessTests::GetFileAttributesCalls, [&](const std::string &call) {
+				testClass->GetFileAttributes_JunctionWithSeparator_IsReportedAsDirectory(call);
+			});
+		state += RunMonitorTheory(
+			className, "GetFileAttributes_Missing_IsReportedAsUnknown", WindowsProcessTests::GetFileAttributesCalls, [&](const std::string &call) {
+				testClass->GetFileAttributes_Missing_IsReportedAsUnknown(call);
+			});
+		state += RunMonitorTheory(
+			className, "CreateFile_NewFile_IsReportedAsFile", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
+				testClass->CreateFile_NewFile_IsReportedAsFile(call);
+			});
+		state += RunMonitorTheory(
+			className, "CreateFile_File_IsReportedAsFile", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
+				testClass->CreateFile_File_IsReportedAsFile(call);
+			});
+		state += RunMonitorTheory(
+			className, "CreateFile_FileWithBackup_IsReportedAsFile", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
+				testClass->CreateFile_FileWithBackup_IsReportedAsFile(call);
+			});
+		state += RunMonitorTheory(
+			className, "CreateFile_Directory_IsReportedAsDirectory", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
+				testClass->CreateFile_Directory_IsReportedAsDirectory(call);
+			});
+		state += RunMonitorTheory(
+			className, "CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
+				testClass->CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown(call);
+			});
+		state += RunMonitorTheory(
+			className, "CreateFile_Missing_IsReportedAsUnknown", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
+				testClass->CreateFile_Missing_IsReportedAsUnknown(call);
+			});
+		state += RunMonitorTest(className, "CreateFile_Junction_IsReportedAsDirectory(\"read,backup\")", [&]() {
+			testClass->CreateFile_Junction_IsReportedAsDirectory("read,backup");
 		});
-		state += RunMonitorTest(className, "CreateFile_IsReportedAsWhatWasOpened", [&]() {
-			testClass->CreateFile_IsReportedAsWhatWasOpened();
-		});
-		state += RunMonitorTest(className, "CreateFile_Failed_IsReportedAsUnknown", [&]() {
-			testClass->CreateFile_Failed_IsReportedAsUnknown();
-		});
-		state += RunMonitorTest(className, "CreateFile_Junction_IsReportedAsDirectory", [&]() {
-			testClass->CreateFile_Junction_IsReportedAsDirectory();
+		state += RunMonitorTest(className, "CreateFile_Junction_IsReportedAsDirectory(\"read,backup,link\")", [&]() {
+			testClass->CreateFile_Junction_IsReportedAsDirectory("read,backup,link");
 		});
 		state += RunMonitorTest(
 			className, "CreateFile_DeleteOnClose_IsReportedAsWhatWasOpened", [&]() {
@@ -418,8 +573,11 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Device_IsReportedAsUnknown", [&]() {
 			testClass->Device_IsReportedAsUnknown();
 		});
-		state += RunMonitorTest(className, "CallsOnEitherKind_AreReportedAsUnknown", [&]() {
-			testClass->CallsOnEitherKind_AreReportedAsUnknown();
+		state += RunMonitorTest(className, "CallsOnEitherKind_File_AreReportedAsUnknown", [&]() {
+			testClass->CallsOnEitherKind_File_AreReportedAsUnknown();
+		});
+		state += RunMonitorTest(className, "CallsOnEitherKind_Directory_AreReportedAsUnknown", [&]() {
+			testClass->CallsOnEitherKind_Directory_AreReportedAsUnknown();
 		});
 		state += RunMonitorTest(className, "NotMonitored_Success_FailsOperation", [&]() {
 			testClass->NotMonitored_Success_FailsOperation();
