@@ -14,9 +14,9 @@ namespace Monitor::Linux {
 		// What the operation opened, an input that stays one when it is also asked about
 		std::unordered_set<std::string> _opened;
 
-		// What the operation only asked about, with the name it was recorded under.
+		// What the operation only asked about, with the kind it was reported as.
 		// Removed as an input again when the operation then writes it.
-		std::unordered_map<std::string, std::string> _queried;
+		std::unordered_map<std::string, PathKind> _queried;
 
 	public:
 		LinuxSystemAccessMonitor(std::shared_ptr<ISystemAccessMonitor> monitor)
@@ -41,7 +41,7 @@ namespace Monitor::Linux {
 		void OnCreat(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchFileWrite(pathname, wasBlocked);
+				TouchPathWrite(pathname, PathKind::File, wasBlocked);
 		}
 
 		void OnLink(
@@ -63,21 +63,22 @@ namespace Monitor::Linux {
 
 		void OnSymlink(std::string_view linkpath, int32_t result) override final {
 			bool wasBlocked = false;
+			// A link is the kind of what it leads to, which the call does not say
 			if (result != -1)
-				TouchFileWrite(linkpath, wasBlocked);
+				TouchPathWrite(linkpath, PathKind::Unknown, wasBlocked);
 		}
 
 		void OnMkdir(std::string_view path, uint32_t mode, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchDirectoryWrite(path, wasBlocked);
+				TouchPathWrite(path, PathKind::Directory, wasBlocked);
 		}
 
 		void OnMkdirAt(
 			int32_t dirfd, std::string_view path, uint32_t mode, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchDirectoryWrite(path, wasBlocked);
+				TouchPathWrite(path, PathKind::Directory, wasBlocked);
 		}
 
 		void OnOpen(
@@ -112,15 +113,15 @@ namespace Monitor::Linux {
 		void OnRemove(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchFileDelete(pathname, wasBlocked);
+				TouchPathDelete(pathname, PathKind::Unknown, wasBlocked);
 		}
 
 		void OnRename(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1) {
-				TouchFileDelete(oldpath, wasBlocked);
-				TouchFileWrite(newpath, wasBlocked);
+				TouchPathDelete(oldpath, PathKind::Unknown, wasBlocked);
+				TouchPathWrite(newpath, PathKind::Unknown, wasBlocked);
 			}
 		}
 
@@ -132,8 +133,8 @@ namespace Monitor::Linux {
 			int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1) {
-				TouchFileDelete(oldpath, wasBlocked);
-				TouchFileWrite(newpath, wasBlocked);
+				TouchPathDelete(oldpath, PathKind::Unknown, wasBlocked);
+				TouchPathWrite(newpath, PathKind::Unknown, wasBlocked);
 			}
 		}
 
@@ -145,15 +146,15 @@ namespace Monitor::Linux {
 			int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1) {
-				TouchFileDelete(oldpath, wasBlocked);
-				TouchFileWrite(newpath, wasBlocked);
+				TouchPathDelete(oldpath, PathKind::Unknown, wasBlocked);
+				TouchPathWrite(newpath, PathKind::Unknown, wasBlocked);
 			}
 		}
 
 		void OnRmdir(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchFileDelete(pathname, wasBlocked);
+				TouchPathDelete(pathname, PathKind::Directory, wasBlocked);
 		}
 
 		void OnGetDents(std::string_view directory, int32_t result) override final {
@@ -191,7 +192,7 @@ namespace Monitor::Linux {
 		void OnUnlink(std::string_view pathname, int32_t result) override final {
 			bool wasBlocked = false;
 			if (result != -1)
-				TouchFileDelete(pathname, wasBlocked);
+				TouchPathDelete(pathname, PathKind::File, wasBlocked);
 		}
 
 		// ProcessApi
@@ -204,7 +205,7 @@ namespace Monitor::Linux {
 		void OnExecve(std::string_view file, int32_t result) override final {
 			bool wasBlocked = false;
 			bool exists = result != -1;
-			TouchFileRead(file, exists, wasBlocked);
+			TouchPathRead(file, exists ? PathKind::File : PathKind::Unknown, exists, wasBlocked);
 		}
 
 		void OnExecveAt(std::string_view file, int32_t result) override final {
@@ -225,21 +226,17 @@ namespace Monitor::Linux {
 			_monitor->OnCreateProcess(applicationName, wasDetoured);
 		}
 
-		void TouchFileRead(std::wstring_view fileName, bool exists, bool wasBlocked) {
-			TouchFileRead(StringConverter::ToUTF8(fileName), exists, wasBlocked);
-		}
-
-		void TouchFileRead(std::string_view fileName, bool exists, bool wasBlocked) {
+		void TouchPathRead(std::string_view fileName, PathKind kind, bool exists, bool wasBlocked) {
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
-				auto path = Path::Parse(fileName);
+				auto path = ToPath(fileName, kind);
 				if (exists) {
 					auto key = GetKey(path);
 					_queried.erase(key);
 					_opened.insert(std::move(key));
 				}
 
-				_monitor->TouchFileRead(std::move(path), exists, wasBlocked);
+				_monitor->TouchPathRead(std::move(path), kind, exists, wasBlocked);
 			}
 		}
 
@@ -256,6 +253,7 @@ namespace Monitor::Linux {
 			bool isReadWrite = (flags & O_ACCMODE) == O_RDWR;
 			bool isReadOnly = (flags & O_ACCMODE) == O_RDONLY;
 			bool isUnnamed = (flags & O_TMPFILE) == O_TMPFILE;
+			bool isDirectoryOnly = (flags & O_DIRECTORY) == O_DIRECTORY;
 			bool wasBlocked = false;
 
 			if (result == -1) {
@@ -264,19 +262,27 @@ namespace Monitor::Linux {
 					// now knows about
 					TouchPathQuery(fileName, true, 0, failedTarget);
 				} else if ((isReadWrite || isReadOnly) && (error == ENOENT || error == ENOTDIR)) {
-					TouchFileRead(fileName, false, wasBlocked);
+					TouchPathRead(fileName, PathKind::Unknown, false, wasBlocked);
 				}
 			} else if (isUnnamed) {
 				// The path is the directory the file is made in, the file has no name.
 				// A link that gives it one is reported as a write of that name.
 				TouchPathQuery(fileName, true, 0, PathQueryTarget::Directory);
 			} else {
+				// A directory can not be opened to write, and only a directory opens
+				// when one is asked for
+				auto kind = PathKind::Unknown;
+				if (isWriteOnly || isReadWrite)
+					kind = PathKind::File;
+				else if (isDirectoryOnly)
+					kind = PathKind::Directory;
+
 				// TODO: Warn about RW
 				if (isWriteOnly || isReadWrite)
-					TouchFileWrite(fileName, wasBlocked);
+					TouchPathWrite(fileName, kind, wasBlocked);
 
 				if (isReadWrite || isReadOnly)
-					TouchFileRead(fileName, true, wasBlocked);
+					TouchPathRead(fileName, kind, true, wasBlocked);
 			}
 		}
 
@@ -291,8 +297,11 @@ namespace Monitor::Linux {
 				// Never an input
 			} else if (!succeeded) {
 				// Other failures (permissions, link loops) say nothing about existence
-				if (error == ENOENT || error == ENOTDIR)
-					_monitor->TouchFileRead(Path::Parse(fileName), false, wasBlocked);
+				if (error == ENOENT || error == ENOTDIR) {
+					auto kind = PathKind::Unknown;
+					auto path = ToPath(fileName, kind);
+					_monitor->TouchPathRead(std::move(path), kind, false, wasBlocked);
+				}
 			} else {
 				// Asking about its own output does not make it an input
 				auto name = std::string(TrimTrailingSeparator(fileName));
@@ -300,17 +309,18 @@ namespace Monitor::Linux {
 				if (!_written.contains(key) && !IsAboveRoot(key)) {
 					if (target == PathQueryTarget::DanglingLink) {
 						// Inputs are checked through the link, where there is nothing
-						_monitor->TouchFileRead(Path::Parse(name), false, wasBlocked);
+						_monitor->TouchPathRead(
+							Path::Parse(name), PathKind::Unknown, false, wasBlocked);
 					} else {
-						// A trailing separator records that only the existence of the
-						// directory matters, not its entries
-						auto recorded = name;
-						if (target == PathQueryTarget::Directory && recorded != "/")
-							recorded += "/";
+						auto kind = PathKind::Unknown;
+						if (target == PathQueryTarget::Directory)
+							kind = PathKind::Directory;
+						else if (target == PathQueryTarget::File)
+							kind = PathKind::File;
 
-						_monitor->TouchFileRead(Path::Parse(recorded), true, wasBlocked);
+						_monitor->TouchPathRead(ToPath(name, kind), kind, true, wasBlocked);
 						if (!_opened.contains(key))
-							_queried.insert_or_assign(std::move(key), std::move(recorded));
+							_queried.insert_or_assign(std::move(key), kind);
 					}
 				}
 			}
@@ -327,7 +337,7 @@ namespace Monitor::Linux {
 			if (oldpath.starts_with('/'))
 				TouchPathQuery(oldpath, true, 0, PathQueryTarget::File);
 
-			TouchFileWrite(newpath, wasBlocked);
+			TouchPathWrite(newpath, PathKind::File, wasBlocked);
 		}
 
 		// ".." from the root directory is the root directory
@@ -335,18 +345,14 @@ namespace Monitor::Linux {
 			return key == "/.." || key.starts_with("/../");
 		}
 
-		void TouchFileWrite(std::wstring_view fileName, bool wasBlocked) {
-			TouchFileWrite(StringConverter::ToUTF8(fileName), wasBlocked);
-		}
-
-		void TouchFileWrite(std::string_view fileName, bool wasBlocked) {
+		void TouchPathWrite(std::string_view fileName, PathKind kind, bool wasBlocked) {
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
-				auto path = Path::Parse(fileName);
+				auto path = ToPath(fileName, kind);
 				auto key = GetKey(path);
 				ForgetQuery(key);
 				_written.insert(std::move(key));
-				_monitor->TouchFileWrite(std::move(path), wasBlocked);
+				_monitor->TouchPathWrite(std::move(path), kind, wasBlocked);
 			}
 		}
 
@@ -357,7 +363,8 @@ namespace Monitor::Linux {
 		void ForgetQuery(const std::string &key) {
 			auto findQuery = _queried.find(key);
 			if (findQuery != _queried.end()) {
-				_monitor->TouchFileDelete(Path::Parse(findQuery->second), false);
+				auto kind = findQuery->second;
+				_monitor->TouchPathDelete(ToPath(key, kind), kind, false);
 				_queried.erase(findQuery);
 			}
 		}
@@ -377,40 +384,32 @@ namespace Monitor::Linux {
 			}
 		}
 
-		void TouchDirectoryWrite(std::string_view directory, bool wasBlocked) {
-			if (!IsSpecialFile(directory)) {
-				auto trimmed = std::string(TrimTrailingSeparator(directory));
-				auto key = GetKey(Path::Parse(trimmed));
-				ForgetQuery(key);
-				_written.insert(std::move(key));
-				if (trimmed != "/")
-					trimmed += "/";
-				_monitor->TouchFileWrite(Path::Parse(trimmed), wasBlocked);
-			}
-		}
-
-		void TouchFileDelete(std::wstring_view fileName, bool wasBlocked) {
-			TouchFileDelete(StringConverter::ToUTF8(fileName), wasBlocked);
-		}
-
-		void TouchFileDelete(std::string_view fileName, bool wasBlocked) {
-			auto trimmed = std::string(TrimTrailingSeparator(fileName));
-			auto path = Path::Parse(trimmed);
+		void TouchPathDelete(std::string_view fileName, PathKind kind, bool wasBlocked) {
+			auto path = ToPath(fileName, kind);
 			auto key = GetKey(path);
 			_written.erase(key);
 			_opened.erase(key);
 			_queried.erase(key);
-			_monitor->TouchFileDelete(std::move(path), wasBlocked);
-			if (trimmed != "/")
-				_monitor->TouchFileDelete(Path::Parse(trimmed + "/"), wasBlocked);
+
+			// A directory is tracked under a name of its own, which is removed as well
+			auto otherKind = kind == PathKind::Directory ? PathKind::Unknown : PathKind::Directory;
+			_monitor->TouchPathDelete(std::move(path), kind, wasBlocked);
+			if (key != "/")
+				_monitor->TouchPathDelete(ToPath(key, otherKind), otherKind, wasBlocked);
 		}
 
-		void TouchFileDeleteOnClose(std::wstring_view fileName) {
-			TouchFileDeleteOnClose(StringConverter::ToUTF8(fileName));
-		}
+		/// <summary>
+		/// The path that is reported for a call. Only a directory can be reached through
+		/// a trailing separator, and a directory is reported with one.
+		/// </summary>
+		static Path ToPath(std::string_view fileName, PathKind &kind) {
+			auto path = Path::Parse(fileName);
+			if (!path.HasFileName())
+				kind = PathKind::Directory;
+			else if (kind == PathKind::Directory)
+				path = Path::Parse(std::format("{}/", fileName));
 
-		void TouchFileDeleteOnClose(std::string_view fileName) {
-			_monitor->TouchFileDeleteOnClose(Path::Parse(fileName));
+			return path;
 		}
 
 		bool IsSpecialFile(std::string_view fileName) {

@@ -139,8 +139,10 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileRead(Path("./InputFile2.in"), true, false);
-					monitor.TouchFileWrite(Path("./OutputFile2.out"), false);
+					monitor.TouchPathRead(
+						Path("./InputFile2.in"), Monitor::PathKind::Unknown, true, false);
+					monitor.TouchPathWrite(
+						Path("./OutputFile2.out"), Monitor::PathKind::Unknown, false);
 				});
 
 			// Setup the input build state
@@ -274,8 +276,9 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					// Read and write the same file
-					monitor.TouchFileRead(Path("./File.txt"), true, false);
-					monitor.TouchFileWrite(Path("./File.txt"), false);
+					monitor.TouchPathRead(
+						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
+					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::Unknown, false);
 				});
 
 			// Setup the input build state
@@ -412,8 +415,9 @@ namespace Soup::Core::UnitTests {
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
 					// Read and write the same file
-					monitor.TouchFileRead(Path("./File.txt"), true, false);
-					monitor.TouchFileWrite(Path("./File.txt"), false);
+					monitor.TouchPathRead(
+						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
+					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::Unknown, false);
 				});
 
 			// Setup the input build state
@@ -1318,7 +1322,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileWrite(Path("./OutputFile.out"), false);
+					monitor.TouchPathWrite(
+						Path("./OutputFile.out"), Monitor::PathKind::Unknown, false);
 				});
 
 			// Setup the input build state
@@ -1462,7 +1467,7 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileWrite(Path("./File.txt"), false);
+					monitor.TouchPathWrite(Path("./File.txt"), Monitor::PathKind::Unknown, false);
 				});
 
 			// Setup the input build state
@@ -1607,7 +1612,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileRead(Path("./File.txt"), true, false);
+					monitor.TouchPathRead(
+						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
 				});
 
 			// Setup the input build state
@@ -1754,7 +1760,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileRead(Path("./Directory/"), true, false);
+					monitor.TouchPathRead(
+						Path("./Directory/"), Monitor::PathKind::Directory, true, false);
 				});
 
 			// Setup the input build state
@@ -1852,7 +1859,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileRead(Path("./Directory/"), true, false);
+					monitor.TouchPathRead(
+						Path("./Directory/"), Monitor::PathKind::Directory, true, false);
 				});
 
 			// Setup the input build state
@@ -1948,7 +1956,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileRead(Path("./Directory/"), true, false);
+					monitor.TouchPathRead(
+						Path("./Directory/"), Monitor::PathKind::Directory, true, false);
 				});
 
 			// Setup the input build state
@@ -2388,7 +2397,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileRead(Path("./File.txt"), true, false);
+					monitor.TouchPathRead(
+						Path("./File.txt"), Monitor::PathKind::Unknown, true, false);
 				});
 
 			auto operationGraph = OperationGraph(
@@ -2586,9 +2596,11 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileRead(Path("./InputFile.in"), true, false);
+					monitor.TouchPathRead(
+						Path("./InputFile.in"), Monitor::PathKind::Unknown, true, false);
 					monitor.TouchDirectoryEnumerate(Path("./Directory/"), false);
-					monitor.TouchFileWrite(Path("./OutputFile.out"), false);
+					monitor.TouchPathWrite(
+						Path("./OutputFile.out"), Monitor::PathKind::Unknown, false);
 				});
 
 			// Setup the input build state
@@ -2807,7 +2819,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 3 [C:/TestWorkingDirectory/] ./Command3.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileWrite(Path("./Out/File.txt"), false);
+					monitor.TouchPathWrite(
+						Path("./Out/File.txt"), Monitor::PathKind::Unknown, false);
 				});
 			monitorProcessManager->RegisterExecuteCallback(
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
@@ -2999,7 +3012,8 @@ namespace Soup::Core::UnitTests {
 				"CreateMonitorProcess: 1 [C:/TestWorkingDirectory/] ./Command1.exe Arguments "
 				"Environment [2] 1 0 AllowedRead [0] AllowedWrite [0]",
 				[](Monitor::ISystemAccessMonitor &monitor) {
-					monitor.TouchFileDelete(Path("./Out/Old.txt"), false);
+					monitor.TouchPathDelete(
+						Path("./Out/Old.txt"), Monitor::PathKind::Unknown, false);
 				});
 
 			auto uut = BuildEvaluateEngine(1, false, false, false, fileSystemState);
