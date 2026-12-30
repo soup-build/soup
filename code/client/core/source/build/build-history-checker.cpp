@@ -31,7 +31,8 @@ namespace Soup::Core {
 		/// </summary>
 		bool IsOutdated(
 			std::chrono::time_point<std::chrono::file_clock> lastEvaluateTime, FileId inputFile) {
-			auto lastWriteTime = _fileSystemState.GetLastWriteTime(inputFile);
+			bool isDirectory = false;
+			auto lastWriteTime = _fileSystemState.GetLastWriteTime(inputFile, isDirectory);
 			const auto &targetFilePath = _fileSystemState.GetFilePath(inputFile);
 
 			// Perform the final check
@@ -40,7 +41,11 @@ namespace Soup::Core {
 				Log::Info("File Missing [{}]", targetFilePath.ToString());
 				return true;
 			} else if (targetFilePath.HasFileName()) {
-				if (lastWriteTime.value() > lastEvaluateTime) {
+				if (isDirectory) {
+					// A directory that is moved into place keeps its write time
+					Log::Info("Directory found where a file was [{}]", targetFilePath.ToString());
+					return true;
+				} else if (lastWriteTime.value() > lastEvaluateTime) {
 					Log::Info("File altered after last evaluate [{}]", targetFilePath.ToString());
 					return true;
 				} else {
