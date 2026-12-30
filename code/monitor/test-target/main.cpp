@@ -40,6 +40,8 @@ int main(int argc, char **argv) {
 		return DeleteFile(argument);
 	if (mode == "spawn")
 		return RunSelf(argument, secondArgument);
+	if (mode == "spawn-program")
+		return RunProgram(argument, secondArgument, argc > 4 ? argv[4] : "");
 	if (mode == "wait-forever")
 		return WaitForever();
 

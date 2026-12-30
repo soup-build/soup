@@ -46,8 +46,11 @@ namespace Monitor {
 			Append(value, sizeof(wchar_t) * (std::wstring_view(value).size() + 1));
 		}
 
+		// The same size from a 32 bit program, the monitor does not know which one sent it.
+		// The sign is kept, INVALID_HANDLE_VALUE has to stay -1.
 		void AppendValue(void *value) {
-			Append(&value, sizeof(value));
+			auto wideValue = static_cast<int64_t>(reinterpret_cast<intptr_t>(value));
+			Append(&wideValue, sizeof(wideValue));
 		}
 
 		void AppendValue(int value) {

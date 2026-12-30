@@ -25,8 +25,6 @@
 #include <stdio.h>
 #include <strsafe.h>
 
-#define DllExport __declspec(dllexport)
-
 #elif defined(__linux__)
 
 #include <dlfcn.h>
