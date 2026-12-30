@@ -30,3 +30,6 @@ Failed to read the path of a system call that succeeded
 ```
 
 The build cannot tell which files the program used, and it fails rather than record an incomplete set of inputs and outputs. There is no setting to allow it. Run such a program outside of the build, or before it.
+
+### Changes to the mode, owner or attributes of a file
+A change to the mode, the owner or the extended attributes of a file (`chmod`, `chown`, `setxattr` and their variants) is not tracked. A file is not an output of an operation that only does this to it, and the build does not compare any of the three.
