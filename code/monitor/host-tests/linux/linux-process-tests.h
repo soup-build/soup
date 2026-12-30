@@ -171,31 +171,43 @@ namespace Monitor::Tests {
 
 		// Every call that asks about a path is decoded on its own, and the C library
 		// only uses some of them.
-		// [[Fact]]
-		void SystemCall_File_IsReported() {
+		// [[Theory]]
+		// [[InlineData("stat")]]
+		// [[InlineData("lstat")]]
+		// [[InlineData("newfstatat")]]
+		// [[InlineData("statx")]]
+		// [[InlineData("faccessat")]]
+		// [[InlineData("faccessat2")]]
+		void SystemCall_File_IsReported(std::string call) {
 			m_context.WriteFile("syscall-file.txt");
 			auto file = m_context.GetFile("syscall-file.txt");
 
-			for (auto call : {"stat", "lstat", "newfstatat", "statx", "faccessat", "faccessat2"}) {
-				auto result = m_context.Run({"syscall", call, file});
+			auto result = m_context.Run({"syscall", call, file});
 
-				result.VerifyExitCode(0);
-				result.VerifyEvent(std::format("read: {} exists", file));
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", file));
 		}
 
 		// stat reads the kind of path from its result, access has to look it up.
-		// [[Fact]]
-		void SystemCall_Directory_IsReportedAsDirectory() {
+		// [[Theory]]
+		// [[InlineData("stat")]]
+		// [[InlineData("statx")]]
+		// [[InlineData("faccessat")]]
+		// [[InlineData("faccessat2")]]
+		void SystemCall_Directory_IsReportedAsDirectory(std::string call) {
 			std::filesystem::create_directory(m_context.GetRoot() / "syscall-directory");
 			auto directory = m_context.GetFile("syscall-directory");
 
-			for (auto call : {"stat", "statx", "faccessat", "faccessat2"}) {
-				auto result = m_context.Run({"syscall", call, directory});
+			auto result = m_context.Run({"syscall", call, directory});
 
-				result.VerifyExitCode(0);
-				result.VerifyEvent(std::format("read: {}/ exists", directory));
-			}
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+		}
+
+		// [[Fact]]
+		void Access_Directory_IsReportedAsDirectory() {
+			std::filesystem::create_directory(m_context.GetRoot() / "access-directory");
+			auto directory = m_context.GetFile("access-directory");
 
 			auto result = m_context.Run({"access", directory});
 
@@ -546,11 +558,38 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "Exists_UnreadablePath_FailsOperation", [&]() {
 			testClass->Exists_UnreadablePath_FailsOperation();
 		});
-		state += RunMonitorTest(className, "SystemCall_File_IsReported", [&]() {
-			testClass->SystemCall_File_IsReported();
+		state += RunMonitorTest(className, "SystemCall_File_IsReported(\"stat\")", [&]() {
+			testClass->SystemCall_File_IsReported("stat");
 		});
-		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory", [&]() {
-			testClass->SystemCall_Directory_IsReportedAsDirectory();
+		state += RunMonitorTest(className, "SystemCall_File_IsReported(\"lstat\")", [&]() {
+			testClass->SystemCall_File_IsReported("lstat");
+		});
+		state += RunMonitorTest(className, "SystemCall_File_IsReported(\"newfstatat\")", [&]() {
+			testClass->SystemCall_File_IsReported("newfstatat");
+		});
+		state += RunMonitorTest(className, "SystemCall_File_IsReported(\"statx\")", [&]() {
+			testClass->SystemCall_File_IsReported("statx");
+		});
+		state += RunMonitorTest(className, "SystemCall_File_IsReported(\"faccessat\")", [&]() {
+			testClass->SystemCall_File_IsReported("faccessat");
+		});
+		state += RunMonitorTest(className, "SystemCall_File_IsReported(\"faccessat2\")", [&]() {
+			testClass->SystemCall_File_IsReported("faccessat2");
+		});
+		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory(\"stat\")", [&]() {
+			testClass->SystemCall_Directory_IsReportedAsDirectory("stat");
+		});
+		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory(\"statx\")", [&]() {
+			testClass->SystemCall_Directory_IsReportedAsDirectory("statx");
+		});
+		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory(\"faccessat\")", [&]() {
+			testClass->SystemCall_Directory_IsReportedAsDirectory("faccessat");
+		});
+		state += RunMonitorTest(className, "SystemCall_Directory_IsReportedAsDirectory(\"faccessat2\")", [&]() {
+			testClass->SystemCall_Directory_IsReportedAsDirectory("faccessat2");
+		});
+		state += RunMonitorTest(className, "Access_Directory_IsReportedAsDirectory", [&]() {
+			testClass->Access_Directory_IsReportedAsDirectory();
 		});
 		state += RunMonitorTest(className, "Open_MissingPath_IsReportedMissing(\"open\")", [&]() {
 			testClass->Open_MissingPath_IsReportedMissing("open");

@@ -27,6 +27,22 @@ namespace Monitor::Tests {
 	}
 
 	/// <summary>
+	/// Run a theory that takes its cases from a list, each case is a test of its own
+	/// </summary>
+	template <typename TCases, typename T>
+	TestState RunMonitorTheory(
+		const std::string &className, const std::string &testName, const TCases &cases, T test) {
+		TestState state = {0, 0};
+		for (const std::string value : cases) {
+			state += RunMonitorTest(className, std::format("{}(\"{}\")", testName, value), [&]() {
+				test(value);
+			});
+		}
+
+		return state;
+	}
+
+	/// <summary>
 	/// The result of one program that ran under the monitor
 	/// </summary>
 	struct RunResult {
