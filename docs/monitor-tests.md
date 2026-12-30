@@ -20,7 +20,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 
 | Path | What it is |
 |---|---|
-| `code/monitor/test-target/` | `monitor-test-target`, the program that is run under the monitor. Its first argument selects one small behaviour. `main.cpp` only picks the behaviour, the behaviours are in the module in `actions.cpp`. |
+| `code/monitor/test-target/` | `monitor-test-target`, the program that is run under the monitor. Its first argument selects one small behaviour. `main.cpp` only picks the behaviour, the behaviours are in the module in `actions.cpp`, which includes those of one system from `linux/linux-actions.h` or `windows/windows-actions.h`. |
 | `code/monitor/host-tests/` | `monitor-host-tests`, the test executable. It takes the path of the test program as its argument. |
 | `code/monitor/host-tests/test-context.h` | Runs the test program under the monitor and returns the exit code, the output, the reported accesses and the log. |
 | `code/monitor/host-tests/recording-monitor.h` | An `ISystemAccessMonitor` that keeps every reported access as a line of text, for example `read: /path exists` or `write: /path`. |
@@ -43,7 +43,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `non-dumpable-exists <path>` | Linux. Makes its memory unreadable to the monitor and asks whether the path exists |
 | `symlink-exists <target> <name>` | Linux. Makes a symbolic link and asks whether it exists |
 | `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat`, `symlinkat`, `open`, `openat`, `openat2`, `openat-read-write`, `openat-write`, `openat-directory`, `openat-create-exclusive`, `openat-unnamed`, `openat-unnamed-link`, `getdents`, `getdents64`, `getdents64-any` or `mkdir-getdents64` |
-| `windows-call <call> <path> [path or options]` | Windows. Makes one Windows call directly, for example `CreateDirectoryW`, and prints the error code it left. The calls are listed in `WindowsCall` in `actions.cpp`. `CreateFile*` takes how to open the file instead of a second path: words such as `read`, `write`, `create` or `backup`, separated by commas |
+| `windows-call <call> <path> [path or options]` | Windows. Makes one Windows call directly, for example `CreateDirectoryW`, and prints the error code it left. The calls are listed in `WindowsCall` in `windows/windows-actions.h`. `CreateFile*` takes how to open the file instead of a second path: words such as `read`, `write`, `create` or `backup`, separated by commas |
 | `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
 | `access <path>` | Linux. Calls `access`, exit code 1 when it fails |
 | `readlink <path>` | Linux. Calls `readlink`, exit code 1 when it fails |
@@ -70,7 +70,7 @@ A process that is left behind ends by itself after a minute, so a failing test c
 
 ## Adding a test
 
-1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp` and a line for it in `main.cpp`. Keep it to one behaviour.
+1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp`, or to the file of the system when it only exists there, and a line for it in `main.cpp`. Keep it to one behaviour.
 2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Put a comment on it that says what it covers and why. Run the program with `m_context.Run({...})` and check the result.
 3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand.
 4. Run the script of your platform. The pull request build runs the other one.
