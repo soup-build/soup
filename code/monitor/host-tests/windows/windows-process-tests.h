@@ -252,6 +252,42 @@ namespace Monitor::Tests {
 			}
 		}
 
+		// The monitor cannot follow a 32 bit program yet. It must not pass for one that
+		// used no files, the operation would never run again.
+		// [[Fact]]
+		void NotMonitored_Success_FailsOperation() {
+			auto outcome = std::string();
+			try {
+				RunNotMonitored("0", false);
+			} catch (const std::runtime_error &error) {
+				outcome = error.what();
+			}
+
+			Assert::AreEqual(
+				"The program could not be monitored, the files it used are unknown: " +
+					GetNotMonitored(),
+				outcome,
+				"Verify the error names the program");
+			Platform::VerifyNothingAttached();
+		}
+
+		// A program that failed is not recorded, so its own exit code is kept. This is also
+		// how a program that is missing a dll ends.
+		// [[Fact]]
+		void NotMonitored_Failure_KeepsExitCode() {
+			auto result = RunNotMonitored("3", false);
+
+			result.VerifyExitCode(3);
+		}
+
+		// The user asked for a build that ignores what is reported.
+		// [[Fact]]
+		void NotMonitored_PartialMonitor_IsAllowed() {
+			auto result = RunNotMonitored("0", true);
+
+			result.VerifyExitCode(0);
+		}
+
 	private:
 		static constexpr auto OpenCalls = std::to_array<const char *>(
 			{"CreateFileA",
@@ -300,6 +336,24 @@ namespace Monitor::Tests {
 			result.Verify(!result.HasEvent("file: " + path), "Verify path is not a file");
 			result.Verify(!result.HasEvent("directory: " + path), "Verify path is not a directory");
 			result.VerifyNoEventContaining(path + "/");
+		}
+
+		// The 32 bit version of a program that every Windows has
+		static std::string GetNotMonitored() {
+			char directory[MAX_PATH];
+			auto length = GetSystemWow64DirectoryA(directory, MAX_PATH);
+			Assert::IsTrue(length > 0 && length < MAX_PATH, "Verify 32 bit programs can run");
+			return Path::Parse((std::filesystem::path(directory) / "cmd.exe").generic_string())
+				.ToString();
+		}
+
+		RunResult RunNotMonitored(const std::string &exitCode, bool partialMonitor) const {
+			return m_context.Run(
+				GetNotMonitored(),
+				m_context.GetFile(""),
+				{std::format("/c \"exit {}\"", exitCode)},
+				false,
+				partialMonitor);
 		}
 
 		// The test directory is removed without the extended prefix, which cannot
@@ -366,6 +420,15 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "CallsOnEitherKind_AreReportedAsUnknown", [&]() {
 			testClass->CallsOnEitherKind_AreReportedAsUnknown();
+		});
+		state += RunMonitorTest(className, "NotMonitored_Success_FailsOperation", [&]() {
+			testClass->NotMonitored_Success_FailsOperation();
+		});
+		state += RunMonitorTest(className, "NotMonitored_Failure_KeepsExitCode", [&]() {
+			testClass->NotMonitored_Failure_KeepsExitCode();
+		});
+		state += RunMonitorTest(className, "NotMonitored_PartialMonitor_IsAllowed", [&]() {
+			testClass->NotMonitored_PartialMonitor_IsAllowed();
 		});
 		return state;
 	}
