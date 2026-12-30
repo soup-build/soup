@@ -4,6 +4,7 @@
 
 module;
 
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -34,9 +35,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -57,13 +62,14 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.in",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -85,9 +91,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -127,13 +137,14 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/Directory/",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -155,14 +166,14 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"/",
-					"C:/",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"/", Monitor::PathKind::Directory}, {"C:/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -183,11 +194,12 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -210,11 +222,12 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/Directory/",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -237,9 +250,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -264,15 +281,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.txt",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.txt", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.txt",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.txt", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -291,13 +306,18 @@ namespace Soup::Core::UnitTests {
 			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
 
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 
 		// What the operation deleted without writing it was there before it ran
@@ -307,15 +327,18 @@ namespace Soup::Core::UnitTests {
 			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
 
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetDeleted(),
 				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 
 		// A delete that was blocked changed nothing
@@ -328,13 +351,17 @@ namespace Soup::Core::UnitTests {
 			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, true);
 
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 
 		// Deleting a file to write it again is how a tool replaces its output
@@ -345,13 +372,16 @@ namespace Soup::Core::UnitTests {
 			uut.TouchPathWrite(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
 
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 		}
@@ -369,9 +399,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -393,9 +427,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -417,11 +455,12 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -448,15 +487,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.in",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -480,15 +517,19 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -511,13 +552,17 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -541,15 +586,18 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -572,15 +620,19 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -600,13 +652,17 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -630,13 +686,17 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -658,13 +718,17 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -685,36 +749,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
-
-			// Verify expected logs
-			Assert::AreEqual(
-				std::vector<std::string>({}),
-				testListener->GetMessages(),
-				"Verify log messages match expected.");
-		}
-
-		// The same name with and without a trailing separator is two paths
-		// [[Fact]]
-		void TouchPathRead_WithAndWithoutSeparator_AreDifferentPaths() {
-			// Register the test listener
-			auto testListener = std::make_shared<TestTraceListener>();
-			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
-
-			auto uut = SystemAccessTracker();
-			uut.TouchPathRead(
-				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
-			uut.TouchPathRead(Path("C:/Root/Directory"), Monitor::PathKind::Unknown, true, false);
-
-			// Verify the results
-			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory", "C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -737,9 +778,12 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.out"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -764,11 +808,14 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.in"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -791,9 +838,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -815,11 +866,14 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.in"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -844,9 +898,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -868,11 +926,12 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.tmp",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -897,9 +956,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -922,9 +985,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -948,15 +1015,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.in",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -980,9 +1045,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -1006,9 +1075,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -1017,6 +1090,100 @@ namespace Soup::Core::UnitTests {
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
+		}
+
+		// The same name with and without a trailing separator is one path, kept as a directory
+		// [[Fact]]
+		void TouchPathRead_WithAndWithoutSeparator_IsOnePath() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/Name/"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathRead(Path("C:/Root/Name"), Monitor::PathKind::Unknown, true, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name/", Monitor::PathKind::Directory}}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+		}
+
+		// Only a directory has a trailing separator
+		// [[Fact]]
+		void TouchPathRead_SeparatorWithoutKind_IsDirectory() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/Name/"), Monitor::PathKind::Unknown, true, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name/", Monitor::PathKind::Directory}}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+		}
+
+		// What an access knows about a path is kept, also when a later one does not know
+		// [[Fact]]
+		void TouchPathWrite_File_IsKnownAsFile() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::File, false);
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::Unknown, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name", Monitor::PathKind::File}}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
+		// A path that is later reported as a directory is one output, kept as a directory
+		// [[Fact]]
+		void TouchPathWrite_ThenAsDirectory_IsOneDirectory() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathWrite(Path("C:/Root/Name/"), Monitor::PathKind::Directory, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name/", Monitor::PathKind::Directory}}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
+		// A delete without the separator removes what was read with it
+		// [[Fact]]
+		void TouchPathDelete_DirectoryByItsOtherForm_IsRemoved() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/Name/"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathDelete(Path("C:/Root/Name"), Monitor::PathKind::Unknown, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name", Monitor::PathKind::Unknown}}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
+		}
+
+		// A name that was a directory and is deleted is no longer known as one
+		// [[Fact]]
+		void TouchPathWrite_DirectoryDeletedThenFile_IsFile() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Name/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathDelete(Path("C:/Root/Name/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::File, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name", Monitor::PathKind::File}}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 	};
 }

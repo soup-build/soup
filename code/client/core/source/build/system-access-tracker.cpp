@@ -4,6 +4,7 @@
 
 module;
 
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -28,12 +29,16 @@ namespace Soup::Core {
 		std::set<std::string> _output;
 		std::set<std::string> _deleteOnClose;
 
+		// What is known about each path, where a path that is not here is unknown
+		std::map<std::string, Monitor::PathKind> _kind;
+
 	public:
 		SystemAccessTracker()
 			: _activeProcessCount(0),
 			  _input(),
 			  _output(),
-			  _deleteOnClose() {
+			  _deleteOnClose(),
+			  _kind() {
 		}
 
 		void VerifyResult() {
@@ -50,37 +55,37 @@ namespace Soup::Core {
 		/// <summary>
 		/// What the operation read that was there
 		/// </summary>
-		std::set<std::string> GetInput() {
-			return _input;
+		std::map<std::string, Monitor::PathKind> GetInput() {
+			return ToPaths(_input);
 		}
 
 		/// <summary>
 		/// The directories whose entries the operation read
 		/// </summary>
-		std::set<std::string> GetEnumeratedDirectory() {
-			return _enumeratedDirectory;
+		std::map<std::string, Monitor::PathKind> GetEnumeratedDirectory() {
+			return ToPaths(_enumeratedDirectory);
 		}
 
 		/// <summary>
 		/// What the operation wrote and left behind
 		/// </summary>
-		std::set<std::string> GetOutput() {
-			return _output;
+		std::map<std::string, Monitor::PathKind> GetOutput() {
+			return ToPaths(_output);
 		}
 
 		/// <summary>
 		/// What the operation deleted without having written it, and did not write
 		/// afterwards. It was there before the operation ran.
 		/// </summary>
-		std::set<std::string> GetDeleted() {
-			return _deleted;
+		std::map<std::string, Monitor::PathKind> GetDeleted() {
+			return ToPaths(_deleted);
 		}
 
 		/// <summary>
 		/// What the operation wrote and then deleted
 		/// </summary>
-		std::set<std::string> GetTransient() {
-			return _transient;
+		std::map<std::string, Monitor::PathKind> GetTransient() {
+			return ToPaths(_transient);
 		}
 
 		virtual void OnCreateProcess(
@@ -114,7 +119,7 @@ namespace Soup::Core {
 			if (wasBlocked) {
 				Log::Warning("DirectoryEnumerateBlocked: {}", directoryPath.ToString());
 			} else {
-				auto value = directoryPath.ToString();
+				auto value = ToName(directoryPath, Monitor::PathKind::Directory);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchDirectoryEnumerate {}", value);
@@ -184,8 +189,8 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// The name a path is tracked by. A directory is reported with a trailing
-		/// separator.
+		/// The name a path is tracked by, which is the same with and without a trailing
+		/// separator. What the access knows about the path is kept with it.
 		/// </summary>
 		std::string ToName(const Path &path, Monitor::PathKind kind) {
 			auto name = path.ToString();
@@ -193,7 +198,34 @@ namespace Soup::Core {
 				throw std::runtime_error(
 					"A directory was reported without a trailing separator: " + name);
 
+			if (!path.HasFileName()) {
+				// Only a directory has a trailing separator, which a root keeps
+				kind = Monitor::PathKind::Directory;
+				auto isRoot = path.HasRoot() && name.size() == path.GetRoot().size() + 1;
+				if (!isRoot)
+					name.pop_back();
+			}
+
+			if (kind != Monitor::PathKind::Unknown)
+				_kind.insert_or_assign(name, kind);
+
 			return name;
+		}
+
+		/// <summary>
+		/// The paths with what is known about each, where a directory has a trailing
+		/// separator
+		/// </summary>
+		std::map<std::string, Monitor::PathKind> ToPaths(const std::set<std::string> &names) const {
+			auto result = std::map<std::string, Monitor::PathKind>();
+			for (auto &name : names) {
+				auto findKind = _kind.find(name);
+				auto kind = findKind != _kind.end() ? findKind->second : Monitor::PathKind::Unknown;
+				auto isDirectory = kind == Monitor::PathKind::Directory && !name.ends_with('/');
+				result.emplace(isDirectory ? name + "/" : name, kind);
+			}
+
+			return result;
 		}
 
 		/// <summary>
@@ -202,6 +234,7 @@ namespace Soup::Core {
 		void Remove(const std::string &value) {
 			_input.erase(value);
 			_enumeratedDirectory.erase(value);
+			_kind.erase(value);
 			auto wasOutput = _output.erase(value) > 0;
 			auto isKnown = _deleted.contains(value) || _transient.contains(value);
 

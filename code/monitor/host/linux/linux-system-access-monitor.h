@@ -390,12 +390,7 @@ namespace Monitor::Linux {
 			_written.erase(key);
 			_opened.erase(key);
 			_queried.erase(key);
-
-			// A directory is tracked under a name of its own, which is removed as well
-			auto otherKind = kind == PathKind::Directory ? PathKind::Unknown : PathKind::Directory;
 			_monitor->TouchPathDelete(std::move(path), kind, wasBlocked);
-			if (key != "/")
-				_monitor->TouchPathDelete(ToPath(key, otherKind), otherKind, wasBlocked);
 		}
 
 		/// <summary>

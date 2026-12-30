@@ -120,10 +120,6 @@ export TestState RunSystemAccessTrackerTests() {
 		testClass->TouchPathRead_Missing_IsNotInput();
 	});
 	state += Soup::Test::RunTest(
-		className, "TouchPathRead_WithAndWithoutSeparator_AreDifferentPaths", [&testClass]() {
-			testClass->TouchPathRead_WithAndWithoutSeparator_AreDifferentPaths();
-		});
-	state += Soup::Test::RunTest(
 		className, "TouchPathWrite_DeletedThenWritten_IsOutput", [&testClass]() {
 			testClass->TouchPathWrite_DeletedThenWritten_IsOutput();
 		});
@@ -145,6 +141,29 @@ export TestState RunSystemAccessTrackerTests() {
 	state += Soup::Test::RunTest(
 		className, "TouchDirectoryEnumerate_OwnOutput_IsNotInput", [&testClass]() {
 			testClass->TouchDirectoryEnumerate_OwnOutput_IsNotInput();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRead_WithAndWithoutSeparator_IsOnePath", [&testClass]() {
+			testClass->TouchPathRead_WithAndWithoutSeparator_IsOnePath();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRead_SeparatorWithoutKind_IsDirectory", [&testClass]() {
+			testClass->TouchPathRead_SeparatorWithoutKind_IsDirectory();
+		});
+	state += Soup::Test::RunTest(className, "TouchPathWrite_File_IsKnownAsFile", [&testClass]() {
+		testClass->TouchPathWrite_File_IsKnownAsFile();
+	});
+	state += Soup::Test::RunTest(
+		className, "TouchPathWrite_ThenAsDirectory_IsOneDirectory", [&testClass]() {
+			testClass->TouchPathWrite_ThenAsDirectory_IsOneDirectory();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathDelete_DirectoryByItsOtherForm_IsRemoved", [&testClass]() {
+			testClass->TouchPathDelete_DirectoryByItsOtherForm_IsRemoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathWrite_DirectoryDeletedThenFile_IsFile", [&testClass]() {
+			testClass->TouchPathWrite_DirectoryDeletedThenFile_IsFile();
 		});
 
 	return state;
