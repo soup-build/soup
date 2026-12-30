@@ -382,8 +382,8 @@ namespace Soup::Core {
 			if (exitCode == 0) {
 				// Save off the build graph for future builds
 				auto input = std::vector<Path>();
-				for (auto &value : monitor->GetInput()) {
-					auto path = Path::Parse(value);
+				for (auto &[name, kind] : monitor->GetInput()) {
+					auto path = Path::Parse(name);
 #ifdef TRACE_FILE_SYSTEM_STATE
 					Log::Diag("ObservedInput: {}", path.ToString());
 #endif
@@ -391,8 +391,8 @@ namespace Soup::Core {
 				}
 
 				auto enumeratedDirectory = std::vector<Path>();
-				for (auto &value : monitor->GetEnumeratedDirectory()) {
-					auto path = Path::Parse(value);
+				for (auto &[name, kind] : monitor->GetEnumeratedDirectory()) {
+					auto path = Path::Parse(name);
 #ifdef TRACE_FILE_SYSTEM_STATE
 					Log::Diag("ObservedEnumeratedDirectory: {}", path.ToString());
 #endif
@@ -400,8 +400,8 @@ namespace Soup::Core {
 				}
 
 				auto output = std::vector<Path>();
-				for (auto &value : monitor->GetOutput()) {
-					auto path = Path::Parse(value);
+				for (auto &[name, kind] : monitor->GetOutput()) {
+					auto path = Path::Parse(name);
 #ifdef TRACE_FILE_SYSTEM_STATE
 					Log::Diag("ObservedOutput: {}", path.ToString());
 #endif
@@ -418,17 +418,17 @@ namespace Soup::Core {
 				// Deleted and transient files are both considered changes to a directory
 				auto removed = std::vector<FileId>();
 				auto transient = monitor->GetTransient();
-				for (auto &value : monitor->GetDeleted())
-					deleted.push_back(value);
+				for (auto &[name, kind] : monitor->GetDeleted())
+					deleted.push_back(name);
 
 				for (auto &value : deleted) {
 					removed.push_back(_fileSystemState.ToFileId(
 						Path::Parse(value), operationInfo.Command.WorkingDirectory));
 				}
 
-				for (auto &value : transient) {
+				for (auto &[name, kind] : transient) {
 					removed.push_back(_fileSystemState.ToFileId(
-						Path::Parse(value), operationInfo.Command.WorkingDirectory));
+						Path::Parse(name), operationInfo.Command.WorkingDirectory));
 				}
 
 				// Mark this operation as successful to enable future

@@ -325,6 +325,54 @@ namespace Monitor::Tests {
 		}
 
 		// Reading the entries of a directory is what makes them an input
+		// A path opened to write can only be a file
+		// [[Fact]]
+		void Write_File_IsReportedAsFile() {
+			auto file = m_context.GetFile("kind-write.txt");
+
+			auto result = m_context.Run({"write", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("file: {}", file));
+		}
+
+		// An open to read does not say what was opened
+		// [[Fact]]
+		void Read_File_IsNotReportedAsFile() {
+			m_context.WriteFile("kind-read.txt");
+			auto file = m_context.GetFile("kind-read.txt");
+
+			auto result = m_context.Run({"read", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyNoEventContaining(std::format("file: {}", file));
+		}
+
+		// The kernel says what it found at a path that is asked about
+		// [[Fact]]
+		void Exists_File_IsReportedAsFile() {
+			m_context.WriteFile("kind-exists.txt");
+			auto file = m_context.GetFile("kind-exists.txt");
+
+			auto result = m_context.Run({"exists", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("file: {}", file));
+		}
+
+		// Only a file is removed by unlink
+		// [[Fact]]
+		void Delete_File_IsReportedAsFile() {
+			m_context.WriteFile("kind-delete.txt");
+			auto file = m_context.GetFile("kind-delete.txt");
+
+			auto result = m_context.Run({"delete", file});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("file: {}", file));
+		}
+
 		// [[Theory]]
 		// [[InlineData("getdents")]]
 		// [[InlineData("getdents64")]]
@@ -335,7 +383,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"syscall", call, directory});
 
 			result.VerifyExitCode(0);
-			result.VerifyEvent(std::format("read: {} exists", directory));
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
 			result.VerifyEvent(std::format("enumerate: {}/", directory));
 		}
 
@@ -348,7 +396,8 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"syscall", "openat-directory", directory});
 
 			result.VerifyExitCode(0);
-			result.VerifyEvent(std::format("read: {} exists", directory));
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyEvent(std::format("directory: {}/", directory));
 			result.Verify(
 				!result.HasEvent(std::format("enumerate: {}/", directory)),
 				"Verify the directory is not reported as enumerated");
@@ -368,7 +417,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"syscall", "getdents64", link});
 
 			result.VerifyExitCode(0);
-			result.VerifyEvent(std::format("read: {} exists", link));
+			result.VerifyEvent(std::format("read: {}/ exists", link));
 			result.VerifyEvent(std::format("enumerate: {}/", target));
 		}
 
@@ -481,6 +530,18 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "Exists_ThenWrite_IsAnOutput", [&]() {
 			testClass->Exists_ThenWrite_IsAnOutput();
+		});
+		state += RunMonitorTest(className, "Write_File_IsReportedAsFile", [&]() {
+			testClass->Write_File_IsReportedAsFile();
+		});
+		state += RunMonitorTest(className, "Read_File_IsNotReportedAsFile", [&]() {
+			testClass->Read_File_IsNotReportedAsFile();
+		});
+		state += RunMonitorTest(className, "Exists_File_IsReportedAsFile", [&]() {
+			testClass->Exists_File_IsReportedAsFile();
+		});
+		state += RunMonitorTest(className, "Delete_File_IsReportedAsFile", [&]() {
+			testClass->Delete_File_IsReportedAsFile();
 		});
 		state += RunMonitorTest(className, "Exists_UnreadablePath_FailsOperation", [&]() {
 			testClass->Exists_UnreadablePath_FailsOperation();

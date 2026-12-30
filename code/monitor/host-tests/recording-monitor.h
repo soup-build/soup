@@ -18,26 +18,26 @@ namespace Monitor::Tests {
 			Add(std::format("process: {}", applicationName));
 		}
 
-		void TouchFileRead(Path filePath, bool exists, bool) override final {
-			Add(std::format("read: {} {}", filePath.ToString(), exists ? "exists" : "missing"));
+		void TouchPathRead(Path path, PathKind kind, bool exists, bool) override final {
+			Add(std::format("read: {} {}", ToName(path, kind), exists ? "exists" : "missing"));
 		}
 
 		void TouchDirectoryEnumerate(Path directoryPath, bool) override final {
 			Add(std::format("enumerate: {}", directoryPath.ToString()));
 		}
 
-		void TouchFileWrite(Path filePath, bool) override final {
-			Add(std::format("write: {}", filePath.ToString()));
+		void TouchPathWrite(Path path, PathKind kind, bool) override final {
+			Add(std::format("write: {}", ToName(path, kind)));
 			if (ThrowOnWrite)
 				throw std::runtime_error("RecordingMonitor: write rejected");
 		}
 
-		void TouchFileDelete(Path filePath, bool) override final {
-			Add(std::format("delete: {}", filePath.ToString()));
+		void TouchPathDelete(Path path, PathKind kind, bool) override final {
+			Add(std::format("delete: {}", ToName(path, kind)));
 		}
 
-		void TouchFileDeleteOnClose(Path filePath) override final {
-			Add(std::format("delete: {}", filePath.ToString()));
+		void TouchPathDeleteOnClose(Path path, PathKind kind) override final {
+			Add(std::format("delete: {}", ToName(path, kind)));
 		}
 
 		void SearchPath(std::string_view path, std::string_view filename) override final {
@@ -50,6 +50,20 @@ namespace Monitor::Tests {
 		}
 
 	private:
+		/// <summary>
+		/// A path known to be a file is also kept as an event of its own, and one known
+		/// to be a directory as well
+		/// </summary>
+		std::string ToName(const Path &path, PathKind kind) {
+			auto name = path.ToString();
+			if (kind == PathKind::Directory)
+				Add(std::format("directory: {}", name));
+			else if (kind == PathKind::File)
+				Add(std::format("file: {}", name));
+
+			return name;
+		}
+
 		void Add(std::string value) {
 			// The Windows monitor reports from its own threads
 			auto lock = std::lock_guard(m_mutex);

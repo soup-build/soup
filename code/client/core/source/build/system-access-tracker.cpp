@@ -55,21 +55,21 @@ namespace Soup::Core {
 		/// <summary>
 		/// What the operation read that was there
 		/// </summary>
-		std::set<std::string> GetInput() {
+		std::map<std::string, Monitor::PathKind> GetInput() {
 			return ToPaths(_input);
 		}
 
 		/// <summary>
 		/// The directories whose entries the operation read
 		/// </summary>
-		std::set<std::string> GetEnumeratedDirectory() {
+		std::map<std::string, Monitor::PathKind> GetEnumeratedDirectory() {
 			return ToPaths(_enumeratedDirectory);
 		}
 
 		/// <summary>
 		/// What the operation wrote and left behind
 		/// </summary>
-		std::set<std::string> GetOutput() {
+		std::map<std::string, Monitor::PathKind> GetOutput() {
 			return ToPaths(_output);
 		}
 
@@ -77,14 +77,14 @@ namespace Soup::Core {
 		/// What the operation deleted without having written it, and did not write
 		/// afterwards. It was there before the operation ran.
 		/// </summary>
-		std::set<std::string> GetDeleted() {
+		std::map<std::string, Monitor::PathKind> GetDeleted() {
 			return ToPaths(_deleted);
 		}
 
 		/// <summary>
 		/// What the operation wrote and then deleted
 		/// </summary>
-		std::set<std::string> GetTransient() {
+		std::map<std::string, Monitor::PathKind> GetTransient() {
 			return ToPaths(_transient);
 		}
 
@@ -96,14 +96,15 @@ namespace Soup::Core {
 				Log::Diag("SystemAccessTracker::OnCreateProcess - {}", applicationName);
 		}
 
-		virtual void TouchFileRead(Path filePath, bool exists, bool wasBlocked) override final {
+		virtual void TouchPathRead(
+			Path path, Monitor::PathKind kind, bool exists, bool wasBlocked) override final {
 			if (wasBlocked) {
-				Log::Warning("FileReadBlocked: {}", filePath.ToString());
+				Log::Warning("FileReadBlocked: {}", path.ToString());
 			} else {
-				auto value = ToKey(filePath);
+				auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchFileRead {} {}", FormatUtils::FormatBool(exists), value);
+				Log::Diag("TouchPathRead {} {}", FormatUtils::FormatBool(exists), value);
 #endif
 
 				if (exists) {
@@ -118,8 +119,7 @@ namespace Soup::Core {
 			if (wasBlocked) {
 				Log::Warning("DirectoryEnumerateBlocked: {}", directoryPath.ToString());
 			} else {
-				auto value = ToKey(directoryPath);
-				_kind[value] = Monitor::PathKind::Directory;
+				auto value = ToName(directoryPath, Monitor::PathKind::Directory);
 
 #ifdef TRACE_SYSTEM_ACCESS
 				Log::Diag("TouchDirectoryEnumerate {}", value);
@@ -135,15 +135,16 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchFileWrite(Path filePath, bool wasBlocked) override final {
+		virtual void TouchPathWrite(
+			Path path, Monitor::PathKind kind, bool wasBlocked) override final {
 			if (wasBlocked) {
 				// TODO: Warning
-				Log::Info("FileWriteBlocked: {}", filePath.ToString());
+				Log::Info("FileWriteBlocked: {}", path.ToString());
 			} else {
-				auto value = ToKey(filePath);
+				auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchFileWrite {}", value);
+				Log::Diag("TouchPathWrite {}", value);
 #endif
 
 				// Deleted to be written again, which makes it an output
@@ -153,15 +154,16 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchFileDelete(Path filePath, bool wasBlocked) override final {
+		virtual void TouchPathDelete(
+			Path path, Monitor::PathKind kind, bool wasBlocked) override final {
 			if (wasBlocked) {
 				// TODO: Warning
-				Log::Info("FileDeleteBlocked: {}", filePath.ToString());
+				Log::Info("FileDeleteBlocked: {}", path.ToString());
 			} else {
-				auto value = ToKey(filePath);
+				auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchFileDelete {}", value);
+				Log::Diag("TouchPathDelete {}", value);
 #endif
 
 				// If this was an output file extract it as it was a transient
@@ -171,11 +173,11 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchFileDeleteOnClose(Path filePath) override final {
-			auto value = ToKey(filePath);
+		virtual void TouchPathDeleteOnClose(Path path, Monitor::PathKind kind) override final {
+			auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-			Log::Diag("TouchFileDeleteOnClose {}", value);
+			Log::Diag("TouchPathDeleteOnClose {}", value);
 #endif
 
 			_deleteOnClose.insert(std::move(value));
@@ -187,32 +189,40 @@ namespace Soup::Core {
 
 	private:
 		/// <summary>
-		/// The name a path is tracked by. A path does not always say that it is a
-		/// directory, so one with a trailing separator is the same as one without.
+		/// The name a path is tracked by, which is the same with and without a trailing
+		/// separator. What the access knows about the path is kept with it.
 		/// </summary>
-		std::string ToKey(const Path &path) {
-			auto key = path.ToString();
-			// A root keeps its separator
-			auto isRoot = key == "/" || (key.size() == 3 && key[1] == ':');
-			if (key.ends_with('/') && !isRoot) {
-				key.pop_back();
-				_kind[key] = Monitor::PathKind::Directory;
+		std::string ToName(const Path &path, Monitor::PathKind kind) {
+			auto name = path.ToString();
+			if (kind == Monitor::PathKind::Directory && path.HasFileName())
+				throw std::runtime_error(
+					"A directory was reported without a trailing separator: " + name);
+
+			if (!path.HasFileName()) {
+				// Only a directory has a trailing separator, which a root keeps
+				kind = Monitor::PathKind::Directory;
+				auto isRoot = path.HasRoot() && name.size() == path.GetRoot().size() + 1;
+				if (!isRoot)
+					name.pop_back();
 			}
 
-			return key;
+			if (kind != Monitor::PathKind::Unknown)
+				_kind.insert_or_assign(name, kind);
+
+			return name;
 		}
 
 		/// <summary>
-		/// The paths with a trailing separator on those known to be a directory
+		/// The paths with what is known about each, where a directory has a trailing
+		/// separator
 		/// </summary>
-		std::set<std::string> ToPaths(const std::set<std::string> &keys) const {
-			auto result = std::set<std::string>();
-			for (auto &key : keys) {
-				auto kind = _kind.find(key);
-				auto isDirectory = kind != _kind.end() &&
-								   kind->second == Monitor::PathKind::Directory &&
-								   !key.ends_with('/');
-				result.insert(isDirectory ? key + "/" : key);
+		std::map<std::string, Monitor::PathKind> ToPaths(const std::set<std::string> &names) const {
+			auto result = std::map<std::string, Monitor::PathKind>();
+			for (auto &name : names) {
+				auto findKind = _kind.find(name);
+				auto kind = findKind != _kind.end() ? findKind->second : Monitor::PathKind::Unknown;
+				auto isDirectory = kind == Monitor::PathKind::Directory && !name.ends_with('/');
+				result.emplace(isDirectory ? name + "/" : name, kind);
 			}
 
 			return result;

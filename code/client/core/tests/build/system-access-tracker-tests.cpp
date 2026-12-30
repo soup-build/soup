@@ -4,6 +4,7 @@
 
 module;
 
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -34,9 +35,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -47,23 +52,24 @@ namespace Soup::Core::UnitTests {
 
 		// A file the operation read is checked for changes
 		// [[Fact]]
-		void TouchFileRead_Exists_IsInput() {
+		void TouchPathRead_Exists_IsInput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, false);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.in",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -74,20 +80,24 @@ namespace Soup::Core::UnitTests {
 
 		// A blocked read never reached the file, so it says nothing about it
 		// [[Fact]]
-		void TouchFileRead_Blocked_IsNotRecorded() {
+		void TouchPathRead_Blocked_IsNotRecorded() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, true);
-			uut.TouchFileRead(Path("C:/Root/Missing.in"), false, true);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, true);
+			uut.TouchPathRead(Path("C:/Root/Missing.in"), Monitor::PathKind::Unknown, false, true);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -99,25 +109,42 @@ namespace Soup::Core::UnitTests {
 				"Verify log messages match expected.");
 		}
 
+		// [[Fact]]
+		void TouchPathRead_DirectoryWithoutSeparator_Throws() {
+			auto uut = SystemAccessTracker();
+
+			auto exception = Assert::Throws<std::runtime_error>([&uut]() {
+				uut.TouchPathRead(
+					Path("C:/Root/Directory"), Monitor::PathKind::Directory, true, false);
+			});
+
+			Assert::AreEqual(
+				"A directory was reported without a trailing separator: C:/Root/Directory",
+				exception.what(),
+				"Verify the message matches expected.");
+		}
+
 		// The separator is how the engine knows to check a directory for existence only
 		// [[Fact]]
-		void TouchFileRead_ExistsDirectory_IsInputWithSeparator() {
+		void TouchPathRead_ExistsDirectory_IsInputWithSeparator() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/Directory/"), true, false);
+			uut.TouchPathRead(
+				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/Directory/",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -128,25 +155,25 @@ namespace Soup::Core::UnitTests {
 
 		// A root is only a path with its separator
 		// [[Fact]]
-		void TouchFileRead_Root_KeepsSeparator() {
+		void TouchPathRead_Root_KeepsSeparator() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/"), true, false);
-			uut.TouchFileRead(Path("/"), true, false);
+			uut.TouchPathRead(Path("C:/"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathRead(Path("/"), Monitor::PathKind::Unknown, true, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"/",
-					"C:/",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"/", Monitor::PathKind::Directory}, {"C:/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -157,21 +184,22 @@ namespace Soup::Core::UnitTests {
 
 		// A file the operation wrote is its output
 		// [[Fact]]
-		void TouchFileWrite_File_IsOutput() {
+		void TouchPathWrite_File_IsOutput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -184,21 +212,22 @@ namespace Soup::Core::UnitTests {
 
 		// A directory the operation made is reported as a directory
 		// [[Fact]]
-		void TouchFileWrite_Directory_IsOutputWithSeparator() {
+		void TouchPathWrite_Directory_IsOutputWithSeparator() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/Directory/"), false);
+			uut.TouchPathWrite(Path("C:/Root/Directory/"), Monitor::PathKind::Directory, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/Directory/",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -211,19 +240,23 @@ namespace Soup::Core::UnitTests {
 
 		// A blocked write made nothing
 		// [[Fact]]
-		void TouchFileWrite_Blocked_IsNotRecorded() {
+		void TouchPathWrite_Blocked_IsNotRecorded() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.out"), true);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, true);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -237,26 +270,24 @@ namespace Soup::Core::UnitTests {
 		// The engine decides what a file that is both read and written means, so it
 		// needs to see both
 		// [[Fact]]
-		void TouchFileWrite_ReadThenWritten_IsInputAndOutput() {
+		void TouchPathWrite_ReadThenWritten_IsInputAndOutput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.txt"), true, false);
-			uut.TouchFileWrite(Path("C:/Root/File.txt"), false);
+			uut.TouchPathRead(Path("C:/Root/File.txt"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathWrite(Path("C:/Root/File.txt"), Monitor::PathKind::Unknown, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.txt",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.txt", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.txt",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.txt", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -269,93 +300,112 @@ namespace Soup::Core::UnitTests {
 
 		// What the operation wrote and deleted was never there for anything else
 		// [[Fact]]
-		void TouchFileDelete_Written_IsTransient() {
+		void TouchPathDelete_Written_IsTransient() {
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+			uut.TouchPathWrite(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
 
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 
 		// What the operation deleted without writing it was there before it ran
 		// [[Fact]]
-		void TouchFileDelete_NotWritten_IsDeleted() {
+		void TouchPathDelete_NotWritten_IsDeleted() {
 			auto uut = SystemAccessTracker();
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
 
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetDeleted(),
 				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 
 		// A delete that was blocked changed nothing
 		// [[Fact]]
-		void TouchFileDelete_Blocked_IsNotDeleted() {
+		void TouchPathDelete_Blocked_IsNotDeleted() {
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), true);
+			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, true);
 
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 
 		// Deleting a file to write it again is how a tool replaces its output
 		// [[Fact]]
-		void TouchFileDelete_ThenWritten_IsOutput() {
+		void TouchPathDelete_ThenWritten_IsOutput() {
 			auto uut = SystemAccessTracker();
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
+			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathWrite(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
 
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetDeleted(), "Verify deleted matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetTransient(),
 				"Verify transient matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.tmp"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 		}
 
 		// A file that was written and deleted is temporary and not an output
 		// [[Fact]]
-		void TouchFileDelete_Output_IsRemoved() {
+		void TouchPathDelete_Output_IsRemoved() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.tmp"), false);
+			uut.TouchPathWrite(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDelete(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -366,20 +416,24 @@ namespace Soup::Core::UnitTests {
 
 		// A file the operation deleted cannot be checked for changes
 		// [[Fact]]
-		void TouchFileDelete_Input_IsRemoved() {
+		void TouchPathDelete_Input_IsRemoved() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, false);
-			uut.TouchFileDelete(Path("C:/Root/File.in"), false);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathDelete(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -390,22 +444,23 @@ namespace Soup::Core::UnitTests {
 
 		// A blocked delete left the file where it was
 		// [[Fact]]
-		void TouchFileDelete_Blocked_IsNotRecorded() {
+		void TouchPathDelete_Blocked_IsNotRecorded() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.out"), true);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDelete(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, true);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -420,27 +475,25 @@ namespace Soup::Core::UnitTests {
 
 		// Only the deleted path is removed
 		// [[Fact]]
-		void TouchFileDelete_OtherFile_IsKept() {
+		void TouchPathDelete_OtherFile_IsKept() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, false);
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
-			uut.TouchFileDelete(Path("C:/Root/Other.tmp"), false);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDelete(Path("C:/Root/Other.tmp"), Monitor::PathKind::Unknown, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.in",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -464,15 +517,19 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -490,18 +547,22 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/Directory/"), false);
+			uut.TouchPathWrite(Path("C:/Root/Directory/"), Monitor::PathKind::Directory, false);
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -514,25 +575,29 @@ namespace Soup::Core::UnitTests {
 
 		// Asking about a directory does not depend on its entries
 		// [[Fact]]
-		void TouchFileRead_ExistsDirectory_IsNotEnumeratedDirectory() {
+		void TouchPathRead_ExistsDirectory_IsNotEnumeratedDirectory() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/Directory/"), true, false);
+			uut.TouchPathRead(
+				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -549,20 +614,25 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/Directory/"), true, false);
+			uut.TouchPathRead(
+				Path("C:/Root/Directory/"), Monitor::PathKind::Directory, true, false);
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Directory/", Monitor::PathKind::Directory}}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -582,13 +652,17 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -601,24 +675,28 @@ namespace Soup::Core::UnitTests {
 
 		// A directory that was removed again has no entries to check
 		// [[Fact]]
-		void TouchFileDelete_EnumeratedDirectory_IsRemoved() {
+		void TouchPathDelete_EnumeratedDirectory_IsRemoved() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
-			uut.TouchFileDelete(Path("C:/Root/Directory/"), false);
+			uut.TouchPathDelete(Path("C:/Root/Directory/"), Monitor::PathKind::Directory, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -635,18 +713,22 @@ namespace Soup::Core::UnitTests {
 
 			auto uut = SystemAccessTracker();
 			uut.TouchDirectoryEnumerate(Path("C:/Root/Directory/"), false);
-			uut.TouchFileDeleteOnClose(Path("C:/Root/Directory/"));
+			uut.TouchPathDeleteOnClose(Path("C:/Root/Directory/"), Monitor::PathKind::Directory);
 			uut.VerifyResult();
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetEnumeratedDirectory(),
 				"Verify enumerated directory matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -657,104 +739,23 @@ namespace Soup::Core::UnitTests {
 
 		// A file that was looked for and not found is not an input
 		// [[Fact]]
-		void TouchFileRead_Missing_IsNotInput() {
+		void TouchPathRead_Missing_IsNotInput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), false, false);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, false, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
-
-			// Verify expected logs
-			Assert::AreEqual(
-				std::vector<std::string>({}),
-				testListener->GetMessages(),
-				"Verify log messages match expected.");
-		}
-
-		// A delete without the separator removes what was read with it
-		// [[Fact]]
-		void TouchFileDelete_DirectoryByItsOtherForm_IsRemoved() {
-			// Register the test listener
-			auto testListener = std::make_shared<TestTraceListener>();
-			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
-
-			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/Name/"), true, false);
-			uut.TouchFileDelete(Path("C:/Root/Name"), false);
-
-			// Verify the results
-			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Name"}),
-				uut.GetDeleted(),
-				"Verify deleted matches expected.");
-		}
-
-		// A path that is later reported as a directory is one output, kept as a directory
-		// [[Fact]]
-		void TouchFileWrite_ThenAsDirectory_IsOneDirectory() {
-			// Register the test listener
-			auto testListener = std::make_shared<TestTraceListener>();
-			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
-
-			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/Name"), false);
-			uut.TouchFileWrite(Path("C:/Root/Name/"), false);
-
-			// Verify the results
-			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Name/"}),
-				uut.GetOutput(),
-				"Verify output matches expected.");
-		}
-
-		// A name that was a directory and is deleted is no longer known as one
-		// [[Fact]]
-		void TouchFileWrite_DirectoryDeletedThenFile_IsFile() {
-			// Register the test listener
-			auto testListener = std::make_shared<TestTraceListener>();
-			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
-
-			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/Name/"), false);
-			uut.TouchFileDelete(Path("C:/Root/Name"), false);
-			uut.TouchFileWrite(Path("C:/Root/Name"), false);
-
-			// Verify the results
-			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
-			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Name"}),
-				uut.GetOutput(),
-				"Verify output matches expected.");
-		}
-
-		// The same name with and without a trailing separator is one path, kept as a directory
-		// [[Fact]]
-		void TouchFileRead_WithAndWithoutSeparator_IsOnePath() {
-			// Register the test listener
-			auto testListener = std::make_shared<TestTraceListener>();
-			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
-
-			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/Directory/"), true, false);
-			uut.TouchFileRead(Path("C:/Root/Directory"), true, false);
-
-			// Verify the results
-			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/Directory/"}),
+				std::map<std::string, Monitor::PathKind>({}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -765,21 +766,24 @@ namespace Soup::Core::UnitTests {
 
 		// A file written again after it was deleted is an output
 		// [[Fact]]
-		void TouchFileWrite_DeletedThenWritten_IsOutput() {
+		void TouchPathWrite_DeletedThenWritten_IsOutput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.out"), false);
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDelete(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.out"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -792,23 +796,26 @@ namespace Soup::Core::UnitTests {
 
 		// A file read again after it was deleted is an input
 		// [[Fact]]
-		void TouchFileRead_DeletedThenRead_IsInput() {
+		void TouchPathRead_DeletedThenRead_IsInput() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, false);
-			uut.TouchFileDelete(Path("C:/Root/File.in"), false);
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, false);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathDelete(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.in"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -819,21 +826,25 @@ namespace Soup::Core::UnitTests {
 
 		// A deleted file that was read and written is neither
 		// [[Fact]]
-		void TouchFileDelete_InputAndOutput_IsRemovedFromBoth() {
+		void TouchPathDelete_InputAndOutput_IsRemovedFromBoth() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.out"), true, false);
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
-			uut.TouchFileDelete(Path("C:/Root/File.out"), false);
+			uut.TouchPathRead(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDelete(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -844,22 +855,25 @@ namespace Soup::Core::UnitTests {
 
 		// A blocked delete left the input where it was
 		// [[Fact]]
-		void TouchFileDelete_BlockedInput_IsKept() {
+		void TouchPathDelete_BlockedInput_IsKept() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, false);
-			uut.TouchFileDelete(Path("C:/Root/File.in"), true);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathDelete(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({"C:/Root/File.in"}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -878,15 +892,19 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileDeleteOnClose(Path("C:/Root/File.out"));
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
+			uut.TouchPathDeleteOnClose(Path("C:/Root/File.out"), Monitor::PathKind::Unknown);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
 			uut.VerifyResult();
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -897,22 +915,23 @@ namespace Soup::Core::UnitTests {
 
 		// The file is there until the process ends
 		// [[Fact]]
-		void TouchFileDeleteOnClose_BeforeVerifyResult_IsKept() {
+		void TouchPathDeleteOnClose_BeforeVerifyResult_IsKept() {
 			// Register the test listener
 			auto testListener = std::make_shared<TestTraceListener>();
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDeleteOnClose(Path("C:/Root/File.tmp"));
+			uut.TouchPathWrite(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDeleteOnClose(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown);
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.tmp",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -931,15 +950,19 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileWrite(Path("C:/Root/File.tmp"), false);
-			uut.TouchFileDeleteOnClose(Path("C:/Root/File.tmp"));
+			uut.TouchPathWrite(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDeleteOnClose(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown);
 			uut.VerifyResult();
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -956,15 +979,19 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.tmp"), true, false);
-			uut.TouchFileDeleteOnClose(Path("C:/Root/File.tmp"));
+			uut.TouchPathRead(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathDeleteOnClose(Path("C:/Root/File.tmp"), Monitor::PathKind::Unknown);
 			uut.VerifyResult();
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -981,22 +1008,20 @@ namespace Soup::Core::UnitTests {
 			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
 
 			auto uut = SystemAccessTracker();
-			uut.TouchFileRead(Path("C:/Root/File.in"), true, false);
-			uut.TouchFileRead(Path("C:/Root/Missing.in"), false, false);
-			uut.TouchFileWrite(Path("C:/Root/File.out"), false);
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::Unknown, true, false);
+			uut.TouchPathRead(Path("C:/Root/Missing.in"), Monitor::PathKind::Unknown, false, false);
+			uut.TouchPathWrite(Path("C:/Root/File.out"), Monitor::PathKind::Unknown, false);
 			uut.VerifyResult();
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.in",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.in", Monitor::PathKind::Unknown}}),
 				uut.GetInput(),
 				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({
-					"C:/Root/File.out",
-				}),
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/File.out", Monitor::PathKind::Unknown}}),
 				uut.GetOutput(),
 				"Verify output matches expected.");
 
@@ -1020,9 +1045,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -1046,9 +1075,13 @@ namespace Soup::Core::UnitTests {
 
 			// Verify the results
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetInput(), "Verify input matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
 			Assert::AreEqual(
-				std::set<std::string>({}), uut.GetOutput(), "Verify output matches expected.");
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 
 			// Verify expected logs
 			Assert::AreEqual(
@@ -1057,6 +1090,100 @@ namespace Soup::Core::UnitTests {
 				}),
 				testListener->GetMessages(),
 				"Verify log messages match expected.");
+		}
+
+		// The same name with and without a trailing separator is one path, kept as a directory
+		// [[Fact]]
+		void TouchPathRead_WithAndWithoutSeparator_IsOnePath() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/Name/"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathRead(Path("C:/Root/Name"), Monitor::PathKind::Unknown, true, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name/", Monitor::PathKind::Directory}}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+		}
+
+		// Only a directory has a trailing separator
+		// [[Fact]]
+		void TouchPathRead_SeparatorWithoutKind_IsDirectory() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/Name/"), Monitor::PathKind::Unknown, true, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name/", Monitor::PathKind::Directory}}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+		}
+
+		// What an access knows about a path is kept, also when a later one does not know
+		// [[Fact]]
+		void TouchPathWrite_File_IsKnownAsFile() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::File, false);
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::Unknown, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name", Monitor::PathKind::File}}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
+		// A path that is later reported as a directory is one output, kept as a directory
+		// [[Fact]]
+		void TouchPathWrite_ThenAsDirectory_IsOneDirectory() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathWrite(Path("C:/Root/Name/"), Monitor::PathKind::Directory, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name/", Monitor::PathKind::Directory}}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
+		}
+
+		// A delete without the separator removes what was read with it
+		// [[Fact]]
+		void TouchPathDelete_DirectoryByItsOtherForm_IsRemoved() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/Name/"), Monitor::PathKind::Directory, true, false);
+			uut.TouchPathDelete(Path("C:/Root/Name"), Monitor::PathKind::Unknown, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>({}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name", Monitor::PathKind::Unknown}}),
+				uut.GetDeleted(),
+				"Verify deleted matches expected.");
+		}
+
+		// A name that was a directory and is deleted is no longer known as one
+		// [[Fact]]
+		void TouchPathWrite_DirectoryDeletedThenFile_IsFile() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Name/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathDelete(Path("C:/Root/Name/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(Path("C:/Root/Name"), Monitor::PathKind::File, false);
+
+			// Verify the results
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/Name", Monitor::PathKind::File}}),
+				uut.GetOutput(),
+				"Verify output matches expected.");
 		}
 	};
 }

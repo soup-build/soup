@@ -1088,7 +1088,8 @@ namespace Monitor::Windows {
 
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
-				_monitor->TouchFileRead(Path::ParseWindows(fileName), exists, wasBlocked);
+				_monitor->TouchPathRead(
+					Path::ParseWindows(fileName), PathKind::Unknown, exists, wasBlocked);
 			}
 		}
 
@@ -1101,7 +1102,8 @@ namespace Monitor::Windows {
 
 			// Verify not a special file
 			if (!IsSpecialFile(fileName)) {
-				_monitor->TouchFileWrite(Path::ParseWindows(fileName), wasBlocked);
+				_monitor->TouchPathWrite(
+					Path::ParseWindows(fileName), PathKind::Unknown, wasBlocked);
 			}
 		}
 
@@ -1111,7 +1113,7 @@ namespace Monitor::Windows {
 
 		void TouchFileDelete(std::string_view fileName, bool wasBlocked) {
 			Log::Diag("WindowsSystemAccessMonitor::TouchFileDelete - {} (wasBlocked={})", fileName, wasBlocked);
-			_monitor->TouchFileDelete(Path::ParseWindows(fileName), wasBlocked);
+			_monitor->TouchPathDelete(Path::ParseWindows(fileName), PathKind::Unknown, wasBlocked);
 		}
 
 		void TouchFileDeleteOnClose(std::wstring_view fileName) {
@@ -1119,7 +1121,7 @@ namespace Monitor::Windows {
 		}
 
 		void TouchFileDeleteOnClose(std::string_view fileName) {
-			_monitor->TouchFileDeleteOnClose(Path::ParseWindows(fileName));
+			_monitor->TouchPathDeleteOnClose(Path::ParseWindows(fileName), PathKind::Unknown);
 		}
 
 		bool IsSpecialFile(std::string_view fileName) {
