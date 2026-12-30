@@ -148,6 +148,26 @@ export TestState RunBuildEvaluateEngineTests() {
 		[&testClass]() {
 			testClass->Evaluate_OneOperation_Incremental_EnumeratedDirectory_Missing_OutOfDate();
 		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_UnknownInput_Directory_HasSeparator", [&testClass]() {
+			testClass->Execute_OneOperation_UnknownInput_Directory_HasSeparator();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_UnknownInput_File_HasNoSeparator", [&testClass]() {
+			testClass->Execute_OneOperation_UnknownInput_File_HasNoSeparator();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_UnknownInput_Missing_HasNoSeparator", [&testClass]() {
+			testClass->Execute_OneOperation_UnknownInput_Missing_HasNoSeparator();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_KnownInput_IsNotAskedAbout", [&testClass]() {
+			testClass->Execute_OneOperation_KnownInput_IsNotAskedAbout();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_OneOperation_UnknownOutput_IsAskedAboutAgain", [&testClass]() {
+			testClass->Execute_OneOperation_UnknownOutput_IsAskedAboutAgain();
+		});
 
 	return state;
 }
