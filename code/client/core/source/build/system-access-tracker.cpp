@@ -189,7 +189,7 @@ namespace Soup::Core {
 		/// </summary>
 		std::string ToName(const Path &path, Monitor::PathKind kind) {
 			auto name = path.ToString();
-			if (kind == Monitor::PathKind::Directory && !name.ends_with('/'))
+			if (kind == Monitor::PathKind::Directory && path.HasFileName())
 				throw std::runtime_error(
 					"A directory was reported without a trailing separator: " + name);
 
