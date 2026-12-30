@@ -46,6 +46,7 @@ namespace Monitor::Windows {
 			uint32_t /*sharedMode*/,
 			uint32_t /*creationDisposition*/,
 			uint64_t /*result*/,
+			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFile2: " << StringConverter::ToUTF8(fileName) << " " << wasBlocked
 					 << std::endl;
@@ -58,6 +59,7 @@ namespace Monitor::Windows {
 			uint32_t /*creationDisposition*/,
 			uint32_t /*flagsAndAttributes*/,
 			uint64_t /*result*/,
+			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileA: " << fileName << " " << wasBlocked << std::endl;
 		}
@@ -69,6 +71,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileW: " << StringConverter::ToUTF8(fileName) << " "
 					 << desiredAccess << " " << sharedMode << " " << creationDisposition << " "
@@ -242,12 +245,18 @@ namespace Monitor::Windows {
 		}
 
 		virtual void OnGetFileAttributesExA(
-			std::string_view fileName, bool /*result*/, bool wasBlocked) override final {
+			std::string_view fileName,
+			bool /*result*/,
+			uint32_t /*attributes*/,
+			bool wasBlocked) override final {
 			m_stream << "GetFileAttributesExA: " << fileName << " " << wasBlocked << std::endl;
 		}
 
 		virtual void OnGetFileAttributesExW(
-			std::wstring_view fileName, bool result, bool wasBlocked) override final {
+			std::wstring_view fileName,
+			bool result,
+			uint32_t /*attributes*/,
+			bool wasBlocked) override final {
 			m_stream << "GetFileAttributesExW: " << StringConverter::ToUTF8(fileName) << " "
 					 << result << " " << wasBlocked << std::endl;
 		}
@@ -673,6 +682,7 @@ namespace Monitor::Windows {
 			uint32_t /*desiredAccess*/,
 			uint32_t /*shareMode*/,
 			uint64_t /*result*/,
+			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileTransactedA: " << fileName << " " << wasBlocked << std::endl;
 		}
@@ -682,6 +692,7 @@ namespace Monitor::Windows {
 			uint32_t /*desiredAccess*/,
 			uint32_t /*shareMode*/,
 			uint64_t /*result*/,
+			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileTransactedW: " << StringConverter::ToUTF8(fileName) << " "
 					 << wasBlocked << std::endl;
@@ -866,13 +877,19 @@ namespace Monitor::Windows {
 		}
 
 		virtual void OnGetFileAttributesTransactedA(
-			std::string_view fileName, uint32_t /*result*/, bool wasBlocked) override final {
+			std::string_view fileName,
+			uint32_t /*result*/,
+			uint32_t /*attributes*/,
+			bool wasBlocked) override final {
 			m_stream << "GetFileAttributesTransactedA: " << fileName << " " << wasBlocked
 					 << std::endl;
 		}
 
 		virtual void OnGetFileAttributesTransactedW(
-			std::wstring_view fileName, uint32_t /*result*/, bool wasBlocked) override final {
+			std::wstring_view fileName,
+			uint32_t /*result*/,
+			uint32_t /*attributes*/,
+			bool wasBlocked) override final {
 			m_stream << "GetFileAttributesTransactedW: " << StringConverter::ToUTF8(fileName)
 					 << " " << wasBlocked << std::endl;
 		}

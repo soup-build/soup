@@ -58,11 +58,24 @@ namespace Monitor::Windows {
 			uint32_t sharedMode,
 			uint32_t creationDisposition,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFile2(
-				fileName, desiredAccess, sharedMode, creationDisposition, result, wasBlocked);
+				fileName,
+				desiredAccess,
+				sharedMode,
+				creationDisposition,
+				result,
+				attributes,
+				wasBlocked);
 			_monitor2->OnCreateFile2(
-				fileName, desiredAccess, sharedMode, creationDisposition, result, wasBlocked);
+				fileName,
+				desiredAccess,
+				sharedMode,
+				creationDisposition,
+				result,
+				attributes,
+				wasBlocked);
 		}
 
 		void OnCreateFileA(
@@ -72,6 +85,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileA(
 				fileName,
@@ -80,6 +94,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				attributes,
 				wasBlocked);
 			_monitor2->OnCreateFileA(
 				fileName,
@@ -88,6 +103,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				attributes,
 				wasBlocked);
 		}
 
@@ -98,6 +114,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileW(
 				fileName,
@@ -106,6 +123,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				attributes,
 				wasBlocked);
 			_monitor2->OnCreateFileW(
 				fileName,
@@ -114,6 +132,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				attributes,
 				wasBlocked);
 		}
 
@@ -298,15 +317,21 @@ namespace Monitor::Windows {
 		}
 
 		void OnGetFileAttributesExA(
-			std::string_view fileName, bool result, bool wasBlocked) override final {
-			_monitor1->OnGetFileAttributesExA(fileName, result, wasBlocked);
-			_monitor2->OnGetFileAttributesExA(fileName, result, wasBlocked);
+			std::string_view fileName,
+			bool result,
+			uint32_t attributes,
+			bool wasBlocked) override final {
+			_monitor1->OnGetFileAttributesExA(fileName, result, attributes, wasBlocked);
+			_monitor2->OnGetFileAttributesExA(fileName, result, attributes, wasBlocked);
 		}
 
 		void OnGetFileAttributesExW(
-			std::wstring_view fileName, bool result, bool wasBlocked) override final {
-			_monitor1->OnGetFileAttributesExW(fileName, result, wasBlocked);
-			_monitor2->OnGetFileAttributesExW(fileName, result, wasBlocked);
+			std::wstring_view fileName,
+			bool result,
+			uint32_t attributes,
+			bool wasBlocked) override final {
+			_monitor1->OnGetFileAttributesExW(fileName, result, attributes, wasBlocked);
+			_monitor2->OnGetFileAttributesExW(fileName, result, attributes, wasBlocked);
 		}
 
 		void OnGetFileInformationByHandle(bool result) override final {
@@ -774,11 +799,12 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileTransactedA(
-				fileName, desiredAccess, shareMode, result, wasBlocked);
+				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
 			_monitor2->OnCreateFileTransactedA(
-				fileName, desiredAccess, shareMode, result, wasBlocked);
+				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
 		}
 
 		void OnCreateFileTransactedW(
@@ -786,11 +812,12 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileTransactedW(
-				fileName, desiredAccess, shareMode, result, wasBlocked);
+				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
 			_monitor2->OnCreateFileTransactedW(
-				fileName, desiredAccess, shareMode, result, wasBlocked);
+				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
 		}
 
 		void OnCreateHardLinkA(
@@ -983,15 +1010,21 @@ namespace Monitor::Windows {
 		}
 
 		void OnGetFileAttributesTransactedA(
-			std::string_view fileName, uint32_t result, bool wasBlocked) override final {
-			_monitor1->OnGetFileAttributesTransactedA(fileName, result, wasBlocked);
-			_monitor2->OnGetFileAttributesTransactedA(fileName, result, wasBlocked);
+			std::string_view fileName,
+			uint32_t result,
+			uint32_t attributes,
+			bool wasBlocked) override final {
+			_monitor1->OnGetFileAttributesTransactedA(fileName, result, attributes, wasBlocked);
+			_monitor2->OnGetFileAttributesTransactedA(fileName, result, attributes, wasBlocked);
 		}
 
 		void OnGetFileAttributesTransactedW(
-			std::wstring_view fileName, uint32_t result, bool wasBlocked) override final {
-			_monitor1->OnGetFileAttributesTransactedW(fileName, result, wasBlocked);
-			_monitor2->OnGetFileAttributesTransactedW(fileName, result, wasBlocked);
+			std::wstring_view fileName,
+			uint32_t result,
+			uint32_t attributes,
+			bool wasBlocked) override final {
+			_monitor1->OnGetFileAttributesTransactedW(fileName, result, attributes, wasBlocked);
+			_monitor2->OnGetFileAttributesTransactedW(fileName, result, attributes, wasBlocked);
 		}
 
 		void OnGetFileBandwidthReservation(bool result) override final {

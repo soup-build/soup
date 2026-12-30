@@ -373,6 +373,7 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(result);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -416,6 +417,7 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(result);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -974,6 +976,7 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 
 		message.AppendValue(lpFileName);
 		message.AppendValue(result);
+		message.AppendValue(GetReturnedAttributes(result, lpFileInformation));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1000,6 +1003,7 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 
 		message.AppendValue(lpFileName);
 		message.AppendValue(result);
+		message.AppendValue(GetReturnedAttributes(result, lpFileInformation));
 		message.AppendValue(blockAccess);
 
 		return result;

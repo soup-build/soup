@@ -2,6 +2,7 @@
 #include "../cache/file-api.h"
 #include "file-system-access-sandbox.h"
 #include "windows/connection-manager.h"
+#include "windows/path-attributes.h"
 
 namespace Monitor::Windows::Functions::Overrides::FileApi {
 	BOOL WINAPI AreFileApisANSI() {
@@ -96,6 +97,7 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 		message.AppendValue(dwShareMode);
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(result);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -136,6 +138,7 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(dwFlagsAndAttributes);
 		message.AppendValue(result);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -176,6 +179,7 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(dwFlagsAndAttributes);
 		message.AppendValue(result);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -690,6 +694,7 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 
 		message.AppendValue(lpFileName);
 		message.AppendValue(result);
+		message.AppendValue(GetReturnedAttributes(result, lpFileInformation));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -713,6 +718,7 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 
 		message.AppendValue(lpFileName);
 		message.AppendValue(result);
+		message.AppendValue(GetReturnedAttributes(result, lpFileInformation));
 		message.AppendValue(blockAccess);
 
 		return result;

@@ -20,6 +20,7 @@ namespace Monitor::Windows {
 			uint32_t sharedMode,
 			uint32_t creationDisposition,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateFileA(
 			std::string_view fileName,
@@ -28,6 +29,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateFileW(
 			std::wstring_view fileName,
@@ -36,6 +38,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnDefineDosDeviceW(
 			uint32_t flags,
@@ -80,9 +83,9 @@ namespace Monitor::Windows {
 		virtual void OnGetFileAttributesW(
 			std::wstring_view fileName, uint32_t result, bool wasBlocked) = 0;
 		virtual void OnGetFileAttributesExA(
-			std::string_view fileName, bool result, bool wasBlocked) = 0;
+			std::string_view fileName, bool result, uint32_t attributes, bool wasBlocked) = 0;
 		virtual void OnGetFileAttributesExW(
-			std::wstring_view fileName, bool result, bool wasBlocked) = 0;
+			std::wstring_view fileName, bool result, uint32_t attributes, bool wasBlocked) = 0;
 		virtual void OnGetFileInformationByHandle(bool result) = 0;
 		virtual void OnGetFileSize(uint32_t result) = 0;
 		virtual void OnGetFileSizeEx(uint32_t result) = 0;
@@ -253,12 +256,14 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateFileTransactedW(
 			std::wstring_view fileName,
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateHardLinkA(
 			std::string_view fileName, std::string_view existingFileName, bool result) = 0;
@@ -315,9 +320,9 @@ namespace Monitor::Windows {
 		virtual void OnGetEnvironmentVariableA(std::string_view name, uint32_t result) = 0;
 		virtual void OnGetEnvironmentVariableW(std::wstring_view name, uint32_t result) = 0;
 		virtual void OnGetFileAttributesTransactedA(
-			std::string_view fileName, uint32_t result, bool wasBlocked) = 0;
+			std::string_view fileName, uint32_t result, uint32_t attributes, bool wasBlocked) = 0;
 		virtual void OnGetFileAttributesTransactedW(
-			std::wstring_view fileName, uint32_t result, bool wasBlocked) = 0;
+			std::wstring_view fileName, uint32_t result, uint32_t attributes, bool wasBlocked) = 0;
 		virtual void OnGetFileBandwidthReservation(bool result) = 0;
 		virtual void OnGetFileInformationByHandleEx(bool result) = 0;
 		virtual void OnGetFileSecurityA(
