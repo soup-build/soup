@@ -91,14 +91,15 @@ namespace Soup::Core {
 				Log::Diag("SystemAccessTracker::OnCreateProcess - {}", applicationName);
 		}
 
-		virtual void TouchFileRead(Path filePath, bool exists, bool wasBlocked) override final {
+		virtual void TouchPathRead(
+			Path path, Monitor::PathKind kind, bool exists, bool wasBlocked) override final {
 			if (wasBlocked) {
-				Log::Warning("FileReadBlocked: {}", filePath.ToString());
+				Log::Warning("FileReadBlocked: {}", path.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchFileRead {} {}", FormatUtils::FormatBool(exists), value);
+				Log::Diag("TouchPathRead {} {}", FormatUtils::FormatBool(exists), value);
 #endif
 
 				if (exists) {
@@ -129,15 +130,16 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchFileWrite(Path filePath, bool wasBlocked) override final {
+		virtual void TouchPathWrite(
+			Path path, Monitor::PathKind kind, bool wasBlocked) override final {
 			if (wasBlocked) {
 				// TODO: Warning
-				Log::Info("FileWriteBlocked: {}", filePath.ToString());
+				Log::Info("FileWriteBlocked: {}", path.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchFileWrite {}", value);
+				Log::Diag("TouchPathWrite {}", value);
 #endif
 
 				// Deleted to be written again, which makes it an output
@@ -147,15 +149,16 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchFileDelete(Path filePath, bool wasBlocked) override final {
+		virtual void TouchPathDelete(
+			Path path, Monitor::PathKind kind, bool wasBlocked) override final {
 			if (wasBlocked) {
 				// TODO: Warning
-				Log::Info("FileDeleteBlocked: {}", filePath.ToString());
+				Log::Info("FileDeleteBlocked: {}", path.ToString());
 			} else {
-				auto value = filePath.ToString();
+				auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-				Log::Diag("TouchFileDelete {}", value);
+				Log::Diag("TouchPathDelete {}", value);
 #endif
 
 				// If this was an output file extract it as it was a transient
@@ -165,11 +168,11 @@ namespace Soup::Core {
 			}
 		}
 
-		virtual void TouchFileDeleteOnClose(Path filePath) override final {
-			auto value = filePath.ToString();
+		virtual void TouchPathDeleteOnClose(Path path, Monitor::PathKind kind) override final {
+			auto value = ToName(path, kind);
 
 #ifdef TRACE_SYSTEM_ACCESS
-			Log::Diag("TouchFileDeleteOnClose {}", value);
+			Log::Diag("TouchPathDeleteOnClose {}", value);
 #endif
 
 			_deleteOnClose.insert(std::move(value));
@@ -180,6 +183,17 @@ namespace Soup::Core {
 		}
 
 	private:
+		/// <summary>
+		/// The name a path is tracked by, where a directory has a trailing separator
+		/// </summary>
+		std::string ToName(const Path &path, Monitor::PathKind kind) {
+			auto name = path.ToString();
+			if (kind == Monitor::PathKind::Directory && !name.ends_with('/'))
+				name += "/";
+
+			return name;
+		}
+
 		/// <summary>
 		/// Forget a path that was deleted, and keep whether the operation wrote it
 		/// </summary>

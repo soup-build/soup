@@ -15,61 +15,61 @@ export TestState RunSystemAccessTrackerTests() {
 	state += Soup::Test::RunTest(className, "Initialize_NoAccess_IsEmpty", [&testClass]() {
 		testClass->Initialize_NoAccess_IsEmpty();
 	});
-	state += Soup::Test::RunTest(className, "TouchFileRead_Exists_IsInput", [&testClass]() {
-		testClass->TouchFileRead_Exists_IsInput();
+	state += Soup::Test::RunTest(className, "TouchPathRead_Exists_IsInput", [&testClass]() {
+		testClass->TouchPathRead_Exists_IsInput();
 	});
-	state += Soup::Test::RunTest(className, "TouchFileRead_Blocked_IsNotRecorded", [&testClass]() {
-		testClass->TouchFileRead_Blocked_IsNotRecorded();
-	});
-	state += Soup::Test::RunTest(
-		className, "TouchFileRead_ExistsDirectory_IsInputWithSeparator", [&testClass]() {
-			testClass->TouchFileRead_ExistsDirectory_IsInputWithSeparator();
-		});
-	state += Soup::Test::RunTest(className, "TouchFileRead_Root_KeepsSeparator", [&testClass]() {
-		testClass->TouchFileRead_Root_KeepsSeparator();
-	});
-	state += Soup::Test::RunTest(className, "TouchFileWrite_File_IsOutput", [&testClass]() {
-		testClass->TouchFileWrite_File_IsOutput();
+	state += Soup::Test::RunTest(className, "TouchPathRead_Blocked_IsNotRecorded", [&testClass]() {
+		testClass->TouchPathRead_Blocked_IsNotRecorded();
 	});
 	state += Soup::Test::RunTest(
-		className, "TouchFileWrite_Directory_IsOutputWithSeparator", [&testClass]() {
-			testClass->TouchFileWrite_Directory_IsOutputWithSeparator();
+		className, "TouchPathRead_ExistsDirectory_IsInputWithSeparator", [&testClass]() {
+			testClass->TouchPathRead_ExistsDirectory_IsInputWithSeparator();
 		});
-	state += Soup::Test::RunTest(className, "TouchFileWrite_Blocked_IsNotRecorded", [&testClass]() {
-		testClass->TouchFileWrite_Blocked_IsNotRecorded();
+	state += Soup::Test::RunTest(className, "TouchPathRead_Root_KeepsSeparator", [&testClass]() {
+		testClass->TouchPathRead_Root_KeepsSeparator();
+	});
+	state += Soup::Test::RunTest(className, "TouchPathWrite_File_IsOutput", [&testClass]() {
+		testClass->TouchPathWrite_File_IsOutput();
 	});
 	state += Soup::Test::RunTest(
-		className, "TouchFileWrite_ReadThenWritten_IsInputAndOutput", [&testClass]() {
-			testClass->TouchFileWrite_ReadThenWritten_IsInputAndOutput();
+		className, "TouchPathWrite_Directory_IsOutputWithSeparator", [&testClass]() {
+			testClass->TouchPathWrite_Directory_IsOutputWithSeparator();
 		});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_Written_IsTransient", [&testClass]() {
-		testClass->TouchFileDelete_Written_IsTransient();
+	state += Soup::Test::RunTest(className, "TouchPathWrite_Blocked_IsNotRecorded", [&testClass]() {
+		testClass->TouchPathWrite_Blocked_IsNotRecorded();
 	});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_NotWritten_IsDeleted", [&testClass]() {
-		testClass->TouchFileDelete_NotWritten_IsDeleted();
+	state += Soup::Test::RunTest(
+		className, "TouchPathWrite_ReadThenWritten_IsInputAndOutput", [&testClass]() {
+			testClass->TouchPathWrite_ReadThenWritten_IsInputAndOutput();
+		});
+	state += Soup::Test::RunTest(className, "TouchPathDelete_Written_IsTransient", [&testClass]() {
+		testClass->TouchPathDelete_Written_IsTransient();
 	});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_Blocked_IsNotDeleted", [&testClass]() {
-		testClass->TouchFileDelete_Blocked_IsNotDeleted();
+	state += Soup::Test::RunTest(className, "TouchPathDelete_NotWritten_IsDeleted", [&testClass]() {
+		testClass->TouchPathDelete_NotWritten_IsDeleted();
 	});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_ThenWritten_IsOutput", [&testClass]() {
-		testClass->TouchFileDelete_ThenWritten_IsOutput();
+	state += Soup::Test::RunTest(className, "TouchPathDelete_Blocked_IsNotDeleted", [&testClass]() {
+		testClass->TouchPathDelete_Blocked_IsNotDeleted();
 	});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_Output_IsRemoved", [&testClass]() {
-		testClass->TouchFileDelete_Output_IsRemoved();
+	state += Soup::Test::RunTest(className, "TouchPathDelete_ThenWritten_IsOutput", [&testClass]() {
+		testClass->TouchPathDelete_ThenWritten_IsOutput();
 	});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_Input_IsRemoved", [&testClass]() {
-		testClass->TouchFileDelete_Input_IsRemoved();
+	state += Soup::Test::RunTest(className, "TouchPathDelete_Output_IsRemoved", [&testClass]() {
+		testClass->TouchPathDelete_Output_IsRemoved();
+	});
+	state += Soup::Test::RunTest(className, "TouchPathDelete_Input_IsRemoved", [&testClass]() {
+		testClass->TouchPathDelete_Input_IsRemoved();
 	});
 	state +=
-		Soup::Test::RunTest(className, "TouchFileDelete_Blocked_IsNotRecorded", [&testClass]() {
-			testClass->TouchFileDelete_Blocked_IsNotRecorded();
+		Soup::Test::RunTest(className, "TouchPathDelete_Blocked_IsNotRecorded", [&testClass]() {
+			testClass->TouchPathDelete_Blocked_IsNotRecorded();
 		});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_OtherFile_IsKept", [&testClass]() {
-		testClass->TouchFileDelete_OtherFile_IsKept();
+	state += Soup::Test::RunTest(className, "TouchPathDelete_OtherFile_IsKept", [&testClass]() {
+		testClass->TouchPathDelete_OtherFile_IsKept();
 	});
 	state += Soup::Test::RunTest(
-		className, "TouchFileDeleteOnClose_BeforeVerifyResult_IsKept", [&testClass]() {
-			testClass->TouchFileDeleteOnClose_BeforeVerifyResult_IsKept();
+		className, "TouchPathDeleteOnClose_BeforeVerifyResult_IsKept", [&testClass]() {
+			testClass->TouchPathDeleteOnClose_BeforeVerifyResult_IsKept();
 		});
 	state += Soup::Test::RunTest(
 		className, "VerifyResult_DeleteOnCloseOutput_IsRemoved", [&testClass]() {
@@ -93,8 +93,8 @@ export TestState RunSystemAccessTrackerTests() {
 			testClass->TouchDirectoryEnumerate_IsInputAndEnumeratedDirectory();
 		});
 	state += Soup::Test::RunTest(
-		className, "TouchFileRead_ExistsDirectory_IsNotEnumeratedDirectory", [&testClass]() {
-			testClass->TouchFileRead_ExistsDirectory_IsNotEnumeratedDirectory();
+		className, "TouchPathRead_ExistsDirectory_IsNotEnumeratedDirectory", [&testClass]() {
+			testClass->TouchPathRead_ExistsDirectory_IsNotEnumeratedDirectory();
 		});
 	state += Soup::Test::RunTest(
 		className, "TouchDirectoryEnumerate_AlsoRead_IsOneInput", [&testClass]() {
@@ -105,34 +105,34 @@ export TestState RunSystemAccessTrackerTests() {
 			testClass->TouchDirectoryEnumerate_Blocked_IsNotRecorded();
 		});
 	state += Soup::Test::RunTest(
-		className, "TouchFileDelete_EnumeratedDirectory_IsRemoved", [&testClass]() {
-			testClass->TouchFileDelete_EnumeratedDirectory_IsRemoved();
+		className, "TouchPathDelete_EnumeratedDirectory_IsRemoved", [&testClass]() {
+			testClass->TouchPathDelete_EnumeratedDirectory_IsRemoved();
 		});
 	state += Soup::Test::RunTest(
 		className, "VerifyResult_DeleteOnCloseEnumeratedDirectory_IsRemoved", [&testClass]() {
 			testClass->VerifyResult_DeleteOnCloseEnumeratedDirectory_IsRemoved();
 		});
-	state += Soup::Test::RunTest(className, "TouchFileRead_Missing_IsNotInput", [&testClass]() {
-		testClass->TouchFileRead_Missing_IsNotInput();
+	state += Soup::Test::RunTest(className, "TouchPathRead_Missing_IsNotInput", [&testClass]() {
+		testClass->TouchPathRead_Missing_IsNotInput();
 	});
 	state += Soup::Test::RunTest(
-		className, "TouchFileRead_WithAndWithoutSeparator_AreDifferentPaths", [&testClass]() {
-			testClass->TouchFileRead_WithAndWithoutSeparator_AreDifferentPaths();
+		className, "TouchPathRead_WithAndWithoutSeparator_AreDifferentPaths", [&testClass]() {
+			testClass->TouchPathRead_WithAndWithoutSeparator_AreDifferentPaths();
 		});
 	state += Soup::Test::RunTest(
-		className, "TouchFileWrite_DeletedThenWritten_IsOutput", [&testClass]() {
-			testClass->TouchFileWrite_DeletedThenWritten_IsOutput();
+		className, "TouchPathWrite_DeletedThenWritten_IsOutput", [&testClass]() {
+			testClass->TouchPathWrite_DeletedThenWritten_IsOutput();
 		});
 	state +=
-		Soup::Test::RunTest(className, "TouchFileRead_DeletedThenRead_IsInput", [&testClass]() {
-			testClass->TouchFileRead_DeletedThenRead_IsInput();
+		Soup::Test::RunTest(className, "TouchPathRead_DeletedThenRead_IsInput", [&testClass]() {
+			testClass->TouchPathRead_DeletedThenRead_IsInput();
 		});
 	state += Soup::Test::RunTest(
-		className, "TouchFileDelete_InputAndOutput_IsRemovedFromBoth", [&testClass]() {
-			testClass->TouchFileDelete_InputAndOutput_IsRemovedFromBoth();
+		className, "TouchPathDelete_InputAndOutput_IsRemovedFromBoth", [&testClass]() {
+			testClass->TouchPathDelete_InputAndOutput_IsRemovedFromBoth();
 		});
-	state += Soup::Test::RunTest(className, "TouchFileDelete_BlockedInput_IsKept", [&testClass]() {
-		testClass->TouchFileDelete_BlockedInput_IsKept();
+	state += Soup::Test::RunTest(className, "TouchPathDelete_BlockedInput_IsKept", [&testClass]() {
+		testClass->TouchPathDelete_BlockedInput_IsKept();
 	});
 	state += Soup::Test::RunTest(
 		className, "VerifyResult_DeleteOnCloseThenWritten_IsRemoved", [&testClass]() {
