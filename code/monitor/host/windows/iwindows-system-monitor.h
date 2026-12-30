@@ -11,9 +11,9 @@ namespace Monitor::Windows {
 		virtual void OnAreFileApisANSI(bool result) = 0;
 		virtual void OnCompareFileTime(int32_t result) = 0;
 		virtual void OnCreateDirectoryA(
-			std::string_view pathName, bool result, bool wasBlocked) = 0;
+			std::string_view pathName, bool result, uint32_t error, bool wasBlocked) = 0;
 		virtual void OnCreateDirectoryW(
-			std::wstring_view pathName, bool result, bool wasBlocked) = 0;
+			std::wstring_view pathName, bool result, uint32_t error, bool wasBlocked) = 0;
 		virtual void OnCreateFile2(
 			std::wstring_view fileName,
 			uint32_t desiredAccess,
@@ -235,21 +235,25 @@ namespace Monitor::Windows {
 			std::string_view templateDirectory,
 			std::string_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCreateDirectoryExW(
 			std::wstring_view templateDirectory,
 			std::wstring_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCreateDirectoryTransactedA(
 			std::string_view templateDirectory,
 			std::string_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCreateDirectoryTransactedW(
 			std::wstring_view templateDirectory,
 			std::wstring_view newDirectory,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCreateFileTransactedA(
 			std::string_view fileName,

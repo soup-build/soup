@@ -45,27 +45,34 @@ namespace Monitor::Tests {
 		// [[Fact]]
 		void CreateDirectory_IsReportedAsDirectory() {
 			auto templateDirectory = MakeDirectory("make-template");
-			for (auto call :
-				 {"CreateDirectoryA",
-				  "CreateDirectoryW",
-				  "CreateDirectoryExA",
-				  "CreateDirectoryExW",
-				  "CreateDirectoryTransactedA",
-				  "CreateDirectoryTransactedW"}) {
+			for (auto call : CreateDirectoryCalls) {
 				auto directory = m_context.GetFile(std::format("make-{}", call));
 				auto result = RunCall(0, {call, directory, templateDirectory});
 				VerifyDirectory(result, std::format("write: {}/", directory), directory);
 			}
 		}
 
-		// The call fails the same for a file and a directory that is already there.
+		// The call fails the same for a file and a directory that is already there. It wrote
+		// neither, another operation may have.
 		// [[Fact]]
-		void CreateDirectory_Failed_IsReportedAsUnknown() {
+		void CreateDirectory_Exists_IsReportedAsRead() {
+			auto templateDirectory = MakeDirectory("make-again-template");
 			m_context.WriteFile("make-on-file");
 			for (auto path : {m_context.GetFile("make-on-file"), MakeDirectory("make-again")}) {
-				auto result = RunCall(1, {"CreateDirectoryW", path});
-				VerifyUnknown(result, "write: " + path, path);
+				for (auto call : CreateDirectoryCalls) {
+					auto result = RunCall(1, {call, path, templateDirectory});
+					VerifyUnknown(result, std::format("read: {} exists", path), path);
+					result.VerifyNoEventContaining("write: " + path);
+				}
 			}
+		}
+
+		// [[Fact]]
+		void CreateDirectory_MissingParent_IsReportedAsMissing() {
+			auto path = m_context.GetFile("make-missing/child");
+			auto result = RunCall(1, {"CreateDirectoryW", path});
+			VerifyUnknown(result, std::format("read: {} missing", path), path);
+			result.VerifyNoEventContaining("write: " + path);
 		}
 
 		// Only a file can be deleted by these calls.
@@ -289,6 +296,14 @@ namespace Monitor::Tests {
 		}
 
 	private:
+		static constexpr auto CreateDirectoryCalls = std::to_array<const char *>(
+			{"CreateDirectoryA",
+			 "CreateDirectoryW",
+			 "CreateDirectoryExA",
+			 "CreateDirectoryExW",
+			 "CreateDirectoryTransactedA",
+			 "CreateDirectoryTransactedW"});
+
 		static constexpr auto OpenCalls = std::to_array<const char *>(
 			{"CreateFileA",
 			 "CreateFileW",
@@ -380,8 +395,11 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "CreateDirectory_IsReportedAsDirectory", [&]() {
 			testClass->CreateDirectory_IsReportedAsDirectory();
 		});
-		state += RunMonitorTest(className, "CreateDirectory_Failed_IsReportedAsUnknown", [&]() {
-			testClass->CreateDirectory_Failed_IsReportedAsUnknown();
+		state += RunMonitorTest(className, "CreateDirectory_Exists_IsReportedAsRead", [&]() {
+			testClass->CreateDirectory_Exists_IsReportedAsRead();
+		});
+		state += RunMonitorTest(className, "CreateDirectory_MissingParent_IsReportedAsMissing", [&]() {
+			testClass->CreateDirectory_MissingParent_IsReportedAsMissing();
 		});
 		state += RunMonitorTest(className, "DeleteFile_IsReportedAsFile", [&]() {
 			testClass->DeleteFile_IsReportedAsFile();
