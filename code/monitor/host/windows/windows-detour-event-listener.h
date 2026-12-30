@@ -108,6 +108,7 @@ namespace Monitor::Windows {
 					auto sharedMode = ReadUInt32Value(message, offset);
 					auto creationDisposition = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFile2(
 						fileName,
@@ -115,6 +116,7 @@ namespace Monitor::Windows {
 						sharedMode,
 						creationDisposition,
 						result,
+						attributes,
 						wasBlocked);
 					break;
 				}
@@ -125,6 +127,7 @@ namespace Monitor::Windows {
 					auto creationDisposition = ReadUInt32Value(message, offset);
 					auto flagsAndAttributes = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileA(
 						fileName,
@@ -133,6 +136,7 @@ namespace Monitor::Windows {
 						creationDisposition,
 						flagsAndAttributes,
 						result,
+						attributes,
 						wasBlocked);
 					break;
 				}
@@ -143,6 +147,7 @@ namespace Monitor::Windows {
 					auto creationDisposition = ReadUInt32Value(message, offset);
 					auto flagsAndAttributes = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileW(
 						fileName,
@@ -151,6 +156,7 @@ namespace Monitor::Windows {
 						creationDisposition,
 						flagsAndAttributes,
 						result,
+						attributes,
 						wasBlocked);
 					break;
 				}
@@ -352,15 +358,17 @@ namespace Monitor::Windows {
 				case DetourEventType::GetFileAttributesExA: {
 					auto fileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnGetFileAttributesExA(fileName, result, wasBlocked);
+					m_monitor->OnGetFileAttributesExA(fileName, result, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::GetFileAttributesExW: {
 					auto fileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnGetFileAttributesExW(fileName, result, wasBlocked);
+					m_monitor->OnGetFileAttributesExW(fileName, result, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::GetFileInformationByHandle: {
@@ -834,9 +842,10 @@ namespace Monitor::Windows {
 					auto desiredAccess = ReadUInt32Value(message, offset);
 					auto shareMode = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileTransactedA(
-						fileName, desiredAccess, shareMode, result, wasBlocked);
+						fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateFileTransactedW: {
@@ -844,9 +853,10 @@ namespace Monitor::Windows {
 					auto desiredAccess = ReadUInt32Value(message, offset);
 					auto shareMode = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileTransactedW(
-						fileName, desiredAccess, shareMode, result, wasBlocked);
+						fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateHardLinkA: {
@@ -1045,15 +1055,19 @@ namespace Monitor::Windows {
 				case DetourEventType::GetFileAttributesTransactedA: {
 					auto fileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnGetFileAttributesTransactedA(fileName, result, wasBlocked);
+					m_monitor->OnGetFileAttributesTransactedA(
+						fileName, result, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::GetFileAttributesTransactedW: {
 					auto fileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnGetFileAttributesTransactedW(fileName, result, wasBlocked);
+					m_monitor->OnGetFileAttributesTransactedW(
+						fileName, result, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::GetFileBandwidthReservation: {

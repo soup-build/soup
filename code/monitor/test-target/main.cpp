@@ -50,6 +50,11 @@ int main(int argc, char **argv) {
 		return ChildrenExitEarly();
 #endif
 
+#if defined(_WIN32)
+	if (mode == "windows-call")
+		return WindowsCall(argument, secondArgument, argc > 4 ? argv[4] : "");
+#endif
+
 #if defined(__linux__)
 	if (mode == "link-exists")
 		return LinkThenExists(argument, secondArgument);

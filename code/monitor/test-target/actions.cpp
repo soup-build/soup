@@ -222,6 +222,189 @@ namespace Monitor::TestTarget {
 		char target[4096];
 		return readlink(path, target, sizeof(target)) != -1 ? 0 : 1;
 	}
+#elif defined(_WIN32)
+	/// <summary>
+	/// How to open a file, from words separated by commas. An existing file is
+	/// opened unless a word says otherwise.
+	/// </summary>
+	struct OpenOptions {
+		DWORD Access = 0;
+		DWORD Disposition = OPEN_EXISTING;
+		DWORD Flags = 0;
+		bool IsKnown = true;
+
+		explicit OpenOptions(std::string_view words) {
+			while (!words.empty()) {
+				auto end = words.find(',');
+				auto word = words.substr(0, end);
+				words = end == std::string_view::npos ? "" : words.substr(end + 1);
+				if (word == "read")
+					Access |= GENERIC_READ;
+				else if (word == "write")
+					Access |= GENERIC_WRITE;
+				else if (word == "delete")
+					Access |= DELETE;
+				else if (word == "create")
+					Disposition = CREATE_ALWAYS;
+				else if (word == "backup")
+					Flags |= FILE_FLAG_BACKUP_SEMANTICS;
+				else if (word == "link")
+					Flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+				else if (word == "delete-on-close")
+					Flags |= FILE_FLAG_DELETE_ON_CLOSE;
+				else
+					IsKnown = false;
+			}
+		}
+	};
+
+	/// <summary>
+	/// A transaction for the calls that need one. The functions are looked up, so
+	/// the program does not depend on the library when it starts.
+	/// </summary>
+	HANDLE OpenTransaction() {
+		using CreateFunction =
+			HANDLE(WINAPI *)(LPSECURITY_ATTRIBUTES, LPGUID, DWORD, DWORD, DWORD, DWORD, LPWSTR);
+		auto result = INVALID_HANDLE_VALUE;
+		auto library = LoadLibraryA("ktmw32.dll");
+		if (library != nullptr) {
+			auto create = (CreateFunction)GetProcAddress(library, "CreateTransaction");
+			if (create != nullptr)
+				result = create(nullptr, nullptr, 0, 0, 0, 0, nullptr);
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// Make one Windows call directly, the C++ runtime only uses some of them and
+	/// picks which. The second argument is another path, or how to open the file.
+	/// Prints the error code that the call left, which a successful open sets too.
+	/// </summary>
+	export int WindowsCall(std::string_view call, const char *path, const char *second) {
+		auto widePathValue = std::filesystem::path(path).wstring();
+		auto wideSecondValue = std::filesystem::path(second).wstring();
+		auto widePath = widePathValue.c_str();
+		auto wideSecond = wideSecondValue.c_str();
+		const DWORD Share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+		// COPY_FILE_DIRECTORY, which not every version of the SDK has
+		const DWORD CopyDirectory = 0x80;
+
+		auto isOpen = call.starts_with("CreateFile");
+		auto options = OpenOptions(isOpen ? second : "");
+		if (!options.IsKnown)
+			return Fail("unknown way to open a file");
+
+		// The transaction is never committed, the monitor reports the call itself
+		HANDLE transaction = nullptr;
+		if (call.find("Transacted") != std::string_view::npos) {
+			transaction = OpenTransaction();
+			if (transaction == INVALID_HANDLE_VALUE)
+				return Fail("CreateTransaction failed");
+		}
+
+		WIN32_FILE_ATTRIBUTE_DATA attributes;
+		HANDLE file = INVALID_HANDLE_VALUE;
+		auto result = false;
+		SetLastError(ERROR_SUCCESS);
+		if (call == "CreateDirectoryA")
+			result = CreateDirectoryA(path, nullptr);
+		else if (call == "CreateDirectoryW")
+			result = CreateDirectoryW(widePath, nullptr);
+		else if (call == "CreateDirectoryExA")
+			result = CreateDirectoryExA(second, path, nullptr);
+		else if (call == "CreateDirectoryExW")
+			result = CreateDirectoryExW(wideSecond, widePath, nullptr);
+		else if (call == "CreateDirectoryTransactedA")
+			result = CreateDirectoryTransactedA(nullptr, path, nullptr, transaction);
+		else if (call == "CreateDirectoryTransactedW")
+			result = CreateDirectoryTransactedW(nullptr, widePath, nullptr, transaction);
+		else if (call == "DeleteFileA")
+			result = DeleteFileA(path);
+		else if (call == "DeleteFileW")
+			result = DeleteFileW(widePath);
+		else if (call == "DeleteFileTransactedA")
+			result = DeleteFileTransactedA(path, transaction);
+		else if (call == "DeleteFileTransactedW")
+			result = DeleteFileTransactedW(widePath, transaction);
+		else if (call == "CopyFileA")
+			result = CopyFileA(path, second, FALSE);
+		else if (call == "CopyFileW")
+			result = CopyFileW(widePath, wideSecond, FALSE);
+		else if (call == "CopyFileExW")
+			result = CopyFileExW(widePath, wideSecond, nullptr, nullptr, nullptr, 0);
+		else if (call == "CopyFileExW-directory")
+			result = CopyFileExW(widePath, wideSecond, nullptr, nullptr, nullptr, CopyDirectory);
+		else if (call == "MoveFileExW")
+			result = MoveFileExW(widePath, wideSecond, 0);
+		else if (call == "SetFileAttributesW")
+			result = SetFileAttributesW(widePath, FILE_ATTRIBUTE_NORMAL);
+		else if (call == "GetFileAttributesA")
+			result = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+		else if (call == "GetFileAttributesW")
+			result = GetFileAttributesW(widePath) != INVALID_FILE_ATTRIBUTES;
+		else if (call == "GetFileAttributesExA")
+			result = GetFileAttributesExA(path, GetFileExInfoStandard, &attributes);
+		else if (call == "GetFileAttributesExW")
+			result = GetFileAttributesExW(widePath, GetFileExInfoStandard, &attributes);
+		else if (call == "GetFileAttributesTransactedA")
+			result = GetFileAttributesTransactedA(
+				path, GetFileExInfoStandard, &attributes, transaction);
+		else if (call == "GetFileAttributesTransactedW")
+			result = GetFileAttributesTransactedW(
+				widePath, GetFileExInfoStandard, &attributes, transaction);
+		else if (call == "CreateFileA")
+			file = CreateFileA(
+				path, options.Access, Share, nullptr, options.Disposition, options.Flags, nullptr);
+		else if (call == "CreateFileW")
+			file = CreateFileW(
+				widePath,
+				options.Access,
+				Share,
+				nullptr,
+				options.Disposition,
+				options.Flags,
+				nullptr);
+		else if (call == "CreateFile2") {
+			CREATEFILE2_EXTENDED_PARAMETERS parameters = {};
+			parameters.dwSize = sizeof(parameters);
+			parameters.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
+			parameters.dwFileFlags = options.Flags;
+			file = CreateFile2(widePath, options.Access, Share, options.Disposition, &parameters);
+		} else if (call == "CreateFileTransactedA")
+			file = CreateFileTransactedA(
+				path,
+				options.Access,
+				Share,
+				nullptr,
+				options.Disposition,
+				options.Flags,
+				nullptr,
+				transaction,
+				nullptr,
+				nullptr);
+		else if (call == "CreateFileTransactedW")
+			file = CreateFileTransactedW(
+				widePath,
+				options.Access,
+				Share,
+				nullptr,
+				options.Disposition,
+				options.Flags,
+				nullptr,
+				transaction,
+				nullptr,
+				nullptr);
+		else
+			return Fail("unknown Windows call");
+
+		auto error = GetLastError();
+		if (file != INVALID_HANDLE_VALUE)
+			result = CloseHandle(file);
+
+		std::cout << error << std::flush;
+		return result ? 0 : 1;
+	}
 #endif
 
 	export int WriteFile(const char *path) {
