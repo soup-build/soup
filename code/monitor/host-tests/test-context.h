@@ -215,7 +215,8 @@ namespace Monitor::Tests {
 			const std::string &executable,
 			const std::string &workingDirectory,
 			std::vector<std::string> arguments,
-			bool throwOnWrite) const {
+			bool throwOnWrite,
+			bool partialMonitor = false) const {
 			auto log = std::make_shared<TestTraceListener>();
 			auto scopedLog = ScopedTraceListenerRegister(log);
 
@@ -229,7 +230,7 @@ namespace Monitor::Tests {
 				{},
 				monitor,
 				false,
-				false,
+				partialMonitor,
 				{},
 				{});
 			process->Start();

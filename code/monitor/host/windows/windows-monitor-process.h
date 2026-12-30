@@ -419,6 +419,15 @@ namespace Monitor::Windows {
 					"Processes of the operation could not be ended, the build cannot continue");
 			}
 
+			// Nothing was seen of a program that succeeded, recording that would keep it from
+			// running again. One that failed has its own error and is not recorded.
+			if (m_exitCode == 0 && !m_hasAnyClients && !m_partialMonitor) {
+				throw std::runtime_error(
+					std::format(
+						"The program could not be monitored, the files it used are unknown: {}",
+						m_executable.ToString()));
+			}
+
 			m_isFinished = true;
 		}
 
