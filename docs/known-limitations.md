@@ -9,15 +9,6 @@ A process that an operation leaves running is ended when the operation finishes 
 
 ## Windows
 
-### 32 bit programs
-On Windows the build loads a library into each program to see the files it uses. This does not work for a 32 bit program yet. An operation that runs one and succeeds fails with:
-
-```
-The program could not be monitored, the files it used are unknown
-```
-
-The build cannot tell when to run the operation again. Use the 64 bit version of the tool. A 32 bit program that is started by a monitored 64 bit program is not caught by this check.
-
 ### Processes at the same time
 On Windows the build follows at most 1024 processes of one operation at the same time. An operation that goes past that fails with:
 

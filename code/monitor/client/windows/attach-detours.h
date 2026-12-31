@@ -1,9 +1,14 @@
 #pragma once
 
 namespace Monitor::Windows {
-	// TODO: This exported method forces a lib to be generated to allow for linking...
-	// Soup should allow runtime references to dlls that have no external symbols
-	DllExport void Noop() {
+	// A process cannot put the dll into a program of the other architecture. Detours starts
+	// rundll32 of that architecture to do it, which calls whatever this dll exports as ordinal 1.
+	// That must be DetourFinishHelperProcess. With any other function the program still starts,
+	// but it is not monitored and nothing reports an error.
+	void CALLBACK FinishHelperProcess(
+		HWND window, HINSTANCE instance, LPSTR commandLine, INT show) {
+#pragma comment(linker, "/EXPORT:FinishHelperProcess=" __FUNCDNAME__ ",@1,NONAME")
+		DetourFinishHelperProcess(window, instance, commandLine, show);
 	}
 
 	void AttachDetours() {

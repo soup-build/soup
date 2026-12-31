@@ -160,16 +160,16 @@ namespace Monitor::TestTarget {
 	}
 
 	/// <summary>
-	/// Run this program again with another mode and wait for it
+	/// Run a build of this program with another mode and wait for it
 	/// </summary>
-	export int RunSelf(const char *mode, const char *argument) {
+	export int RunProgram(
+		const std::string &program, const char *mode, const char *argument) {
 #if defined(__linux__)
-		auto self = GetSelf();
 		auto child = fork();
 		if (child < 0)
 			return Fail("fork failed");
 		if (child == 0) {
-			execl(self.c_str(), self.c_str(), mode, argument, (char *)nullptr);
+			execl(program.c_str(), program.c_str(), mode, argument, (char *)nullptr);
 			_exit(126);
 		}
 
@@ -178,7 +178,7 @@ namespace Monitor::TestTarget {
 			return Fail("waitpid failed");
 		return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 #elif defined(_WIN32)
-		auto command = "\"" + GetSelf() + "\" " + mode + " \"" + argument + "\"";
+		auto command = "\"" + program + "\" " + mode + " \"" + argument + "\"";
 		STARTUPINFOA startup = {};
 		startup.cb = sizeof(startup);
 		PROCESS_INFORMATION process = {};
@@ -194,6 +194,13 @@ namespace Monitor::TestTarget {
 #else
 		return Fail("spawn is not supported on this platform");
 #endif
+	}
+
+	/// <summary>
+	/// Run this program again with another mode and wait for it
+	/// </summary>
+	export int RunSelf(const char *mode, const char *argument) {
+		return RunProgram(GetSelf(), mode, argument);
 	}
 }
 

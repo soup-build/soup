@@ -158,8 +158,10 @@ namespace Monitor::Tests {
 	/// </summary>
 	class TestContext {
 	public:
-		TestContext(std::string target, std::filesystem::path root)
-			: m_target(std::move(target)), m_root(std::move(root)) {
+		TestContext(std::string target, std::string otherTarget, std::filesystem::path root)
+			: m_target(std::move(target)),
+			  m_otherTarget(std::move(otherTarget)),
+			  m_root(std::move(root)) {
 			// The same services the client registers at its start. The Windows monitor
 			// asks the process manager for the folder of the running executable, where
 			// it loads the client dll from.
@@ -178,6 +180,13 @@ namespace Monitor::Tests {
 
 		const std::string &GetTarget() const {
 			return m_target;
+		}
+
+		/// <summary>
+		/// The test program for the other architecture, only on Windows
+		/// </summary>
+		const std::string &GetOtherTarget() const {
+			return m_otherTarget;
 		}
 
 		/// <summary>
@@ -268,6 +277,7 @@ namespace Monitor::Tests {
 
 	private:
 		std::string m_target;
+		std::string m_otherTarget;
 		std::filesystem::path m_root;
 		std::shared_ptr<IMonitorProcessManager> m_manager;
 	};

@@ -43,16 +43,26 @@ namespace Monitor::Tests {
 		/// </summary>
 		static std::string FindMissingRequirement() {
 #if defined(_WIN32)
-			// The monitor loads the dll it injects from the folder of the executable
-			char path[MAX_PATH];
-			auto length = GetModuleFileNameA(nullptr, path, MAX_PATH);
-			auto client = std::filesystem::path(std::string(path, length)).parent_path() /
-						  "monitor-client.64.dll";
-			if (!std::filesystem::exists(client))
-				return client.string();
+			// One for each architecture of the programs that are run
+			for (auto client : {GetClient(), GetClient().replace_filename("monitor-client.32.dll")}) {
+				if (!std::filesystem::exists(client))
+					return client.string();
+			}
 #endif
 			return std::string();
 		}
+
+#if defined(_WIN32)
+		/// <summary>
+		/// The dll that the monitor injects, it loads it from the folder of the executable
+		/// </summary>
+		static std::filesystem::path GetClient() {
+			char path[MAX_PATH];
+			auto length = GetModuleFileNameA(nullptr, path, MAX_PATH);
+			return std::filesystem::path(std::string(path, length)).parent_path() /
+				   "monitor-client.64.dll";
+		}
+#endif
 
 		/// <summary>
 		/// A process is running: it exists and has not ended

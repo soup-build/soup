@@ -315,8 +315,23 @@ namespace Monitor::Tests {
 			VerifyCallsOnEitherKind(MakeDirectory("either-directory"));
 		}
 
-		// The monitor cannot follow a 32 bit program yet. It must not pass for one that
-		// used no files, the operation would never run again.
+		// A 64 bit program that starts a 32 bit one, or the other way around. The dll of the
+		// parent cannot be loaded into the child.
+		// [[Fact]]
+		void ChildProcess_OtherArchitecture_IsReported() {
+			auto file = m_context.GetFile("other-architecture.txt");
+			auto missing = m_context.GetFile("other-architecture-missing.txt");
+
+			auto write = RunOtherArchitecture(0, "write", file);
+			write.VerifyEvent("write: " + file);
+
+			// The handle of a call that failed is the same in both
+			auto read = RunOtherArchitecture(1, "read", missing);
+			read.VerifyEvent("read: " + missing + " missing");
+		}
+
+		// A program that the monitor cannot follow must not pass for one that used no files,
+		// the operation would never run again.
 		// [[Fact]]
 		void NotMonitored_Success_FailsOperation() {
 			auto outcome = std::string();
@@ -552,16 +567,54 @@ namespace Monitor::Tests {
 			VerifyUnknown(result, "write: " + target, target);
 		}
 
-		// The 32 bit version of a program that every Windows has
-		static std::string GetNotMonitored() {
-			char directory[MAX_PATH];
-			auto length = GetSystemWow64DirectoryA(directory, MAX_PATH);
-			Assert::IsTrue(length > 0 && length < MAX_PATH, "Verify 32 bit programs can run");
-			return Path::Parse((std::filesystem::path(directory) / "cmd.exe").generic_string())
-				.ToString();
+		RunResult RunOtherArchitecture(
+			int exitCode, const std::string &mode, const std::string &file) const {
+			auto result =
+				m_context.Run({"spawn-program", m_context.GetOtherTarget(), mode, file});
+			result.VerifyExitCode(exitCode);
+			return result;
 		}
 
+		static std::filesystem::path GetSystemFile(const std::string &name) {
+			char directory[MAX_PATH];
+			auto length = GetSystemDirectoryA(directory, MAX_PATH);
+			Assert::IsTrue(length > 0 && length < MAX_PATH, "Verify system directory is found");
+			return std::filesystem::path(directory) / name;
+		}
+
+		static std::string GetNotMonitored() {
+			return Path::Parse(GetSystemFile("cmd.exe").generic_string()).ToString();
+		}
+
+		// Puts a dll that does nothing in the place of the one the monitor loads into a
+		// program, so the program runs and never connects
+		struct ReplaceClient {
+			std::filesystem::path Client = Platform::GetClient();
+			std::filesystem::path Original = Client.string() + ".original";
+
+			ReplaceClient() {
+				std::filesystem::rename(Client, Original);
+				std::error_code error;
+				std::filesystem::copy_file(GetSystemFile("version.dll"), Client, error);
+				if (error) {
+					Restore();
+					Assert::Fail("Verify client is replaced: " + error.message());
+				}
+			}
+
+			~ReplaceClient() {
+				Restore();
+			}
+
+			void Restore() {
+				std::error_code ignored;
+				std::filesystem::remove(Client, ignored);
+				std::filesystem::rename(Original, Client, ignored);
+			}
+		};
+
 		RunResult RunNotMonitored(const std::string &exitCode, bool partialMonitor) const {
+			auto replaced = ReplaceClient();
 			return m_context.Run(
 				GetNotMonitored(),
 				m_context.GetFile(""),
@@ -702,6 +755,9 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "CallsOnEitherKind_Directory_AreReportedAsUnknown", [&]() {
 			testClass->CallsOnEitherKind_Directory_AreReportedAsUnknown();
+		});
+		state += RunMonitorTest(className, "ChildProcess_OtherArchitecture_IsReported", [&]() {
+			testClass->ChildProcess_OtherArchitecture_IsReported();
 		});
 		state += RunMonitorTest(className, "NotMonitored_Success_FailsOperation", [&]() {
 			testClass->NotMonitored_Success_FailsOperation();

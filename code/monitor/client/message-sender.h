@@ -46,8 +46,10 @@ namespace Monitor {
 			Append(value, sizeof(wchar_t) * (std::wstring_view(value).size() + 1));
 		}
 
+		// Always use 64 bit pointers
 		void AppendValue(void *value) {
-			Append(&value, sizeof(value));
+			auto wideValue = static_cast<int64_t>(reinterpret_cast<intptr_t>(value));
+			Append(&wideValue, sizeof(wideValue));
 		}
 
 		void AppendValue(int value) {
