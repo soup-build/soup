@@ -1,9 +1,10 @@
 #pragma once
 
 namespace Monitor::Windows {
-	// A process cannot load the dll into a program of the other architecture. Detours starts
-	// rundll32 of that architecture for it, which calls the export with ordinal 1 of the dll.
-	// The program runs without the monitor, and without an error, if that is anything else.
+	// A process cannot put the dll into a program of the other architecture. Detours starts
+	// rundll32 of that architecture to do it, which calls whatever this dll exports as ordinal 1.
+	// That must be DetourFinishHelperProcess. With any other function the program still starts,
+	// but it is not monitored and nothing reports an error.
 	void CALLBACK FinishHelperProcess(
 		HWND window, HINSTANCE instance, LPSTR commandLine, INT show) {
 #pragma comment(linker, "/EXPORT:FinishHelperProcess=" __FUNCDNAME__ ",@1,NONAME")
