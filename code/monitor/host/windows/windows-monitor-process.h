@@ -57,6 +57,9 @@ namespace Monitor::Windows {
 
 		// The worker thread is not to wait for the open connections to close
 		std::atomic<bool> m_isAbandoned;
+
+		// Written by the worker thread, read once it has ended
+		bool m_isCleanupFailed;
 		std::atomic<bool> m_workerFailed;
 		std::exception_ptr m_workerException = nullptr;
 
@@ -120,6 +123,7 @@ namespace Monitor::Windows {
 			  m_activeClientCount(0),
 			  m_hasAnyClients(false),
 			  m_isAbandoned(false),
+			  m_isCleanupFailed(false),
 			  m_workerFailed(false),
 			  m_jobHandle(),
 			  m_threadHandle(),
@@ -444,6 +448,13 @@ namespace Monitor::Windows {
 					std::format(
 						"The program could not be monitored, the files it used are unknown: {}",
 						m_executable.ToString()));
+			}
+
+			// The monitor is in a state that should not exist, do not trust what it recorded.
+			// Last, so it does not hide an error of the program or one from above.
+			if (m_exitCode == 0 && m_isCleanupFailed) {
+				throw std::runtime_error(
+					"The connections of the monitor could not be closed, the build cannot continue");
 			}
 
 			m_isFinished = true;
@@ -813,7 +824,7 @@ namespace Monitor::Windows {
 			}
 
 			// Cleanup
-			CleanupConnections();
+			m_isCleanupFailed = !CleanupConnections();
 		}
 
 		/// <summary>
@@ -1059,25 +1070,37 @@ namespace Monitor::Windows {
 		/// <summary>
 		/// Close every pipe. The system writes to an instance until its pending operation has
 		/// ended, so cancel them all and wait for the end of each before they are freed.
+		/// Returns false when some did not end in time.
 		/// </summary>
-		void CleanupConnections() {
+		bool CleanupConnections() {
 			DebugTrace("CleanupConnections");
 			size_t pendingCount = 0;
 			for (auto &pipe : m_pipes) {
 				if (pipe->HasPendingIO) {
-					// Fails when the operation just ended, that is in the queue as well
+					// Fails when the operation just ended, that is in the queue as well. After
+					// any other failure it may never end, which the wait below allows for.
 					CancelIoEx(pipe->PipeHandle.Get(), &pipe->Overlap);
 					pendingCount++;
 				}
 			}
 
-			auto isQueueReadable = true;
-			while (pendingCount > 0 && isQueueReadable) {
+			const ULONGLONG GiveUpMilliseconds = 10000;
+			auto start = GetTickCount64();
+			auto isGivenUp = false;
+			while (pendingCount > 0 && !isGivenUp) {
+				// The limit is on all of them together
+				auto elapsed = GetTickCount64() - start;
+				auto timeoutMilliseconds = static_cast<DWORD>(
+					elapsed < GiveUpMilliseconds ? GiveUpMilliseconds - elapsed : 0);
 				DWORD bytesTransferred = 0;
 				ULONG_PTR key = 0;
 				OVERLAPPED *overlapped = nullptr;
 				auto isSuccess = GetQueuedCompletionStatus(
-					m_completionPort.Get(), &bytesTransferred, &key, &overlapped, INFINITE);
+					m_completionPort.Get(),
+					&bytesTransferred,
+					&key,
+					&overlapped,
+					timeoutMilliseconds);
 				if (overlapped != nullptr) {
 					auto &pipe = *reinterpret_cast<ServerPipeInstance *>(key);
 					if (pipe.HasPendingIO) {
@@ -1085,20 +1108,23 @@ namespace Monitor::Windows {
 						pendingCount--;
 					}
 				} else if (!isSuccess) {
-					isQueueReadable = false;
+					isGivenUp = true;
 				}
 			}
 
 			for (auto &pipe : m_pipes) {
 				pipe->PipeHandle.Close();
 
-				// Not known to have ended, which should never happen. Leaking the memory is
-				// better than the system writing to it once it is used for something else.
+				// Not known to have ended, which should never happen. Leaking the instance,
+				// with the message and overlapped data in it, is better than the system
+				// writing to memory that is used for something else.
 				if (pipe->HasPendingIO)
 					pipe.release();
 			}
 
 			m_pipes.clear();
+
+			return pendingCount == 0;
 		}
 
 		void DebugTrace(std::string_view message) {
