@@ -7,17 +7,6 @@ A build cannot use a tool that hands its work to a process that outlives it, suc
 
 A process that an operation leaves running is ended when the operation finishes and reported in a warning. This is planned to become an error, see [No build servers or daemons](./decisions/0002-no-build-servers-or-daemons.md). Run such a tool with its server turned off.
 
-## Windows
-
-### 32 bit programs
-On Windows the build loads a library into each program to see the files it uses. This does not work for a 32 bit program yet. An operation that runs one and succeeds fails with:
-
-```
-The program could not be monitored, the files it used are unknown
-```
-
-The build cannot tell when to run the operation again. Use the 64 bit version of the tool. A 32 bit program that is started by a monitored 64 bit program is not caught by this check.
-
 ## Linux
 
 ### Programs that hide their memory
