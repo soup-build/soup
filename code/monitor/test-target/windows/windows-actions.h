@@ -260,4 +260,111 @@ namespace Monitor::TestTarget {
 			return Fail("WaitForMultipleObjects failed");
 		return 0;
 	}
+
+	/// <summary>
+	/// Write the file and end without telling the monitor
+	/// </summary>
+	export int WriteThenTerminate(const char *path) {
+		auto result = WriteFile(path);
+		TerminateProcess(GetCurrentProcess(), (UINT)result);
+		return result;
+	}
+
+	/// <summary>
+	/// Children that run one after the other
+	/// </summary>
+	export int ChildrenInTurn(int count) {
+		auto result = 0;
+		for (int i = 0; i < count && result == 0; i++)
+			result = RunSelf("exit", "0");
+		return result;
+	}
+
+	/// <summary>
+	/// Start children that only go on once all of them run their own code, so all of
+	/// them are there at the same time. Each then writes a file, the path with its number
+	/// added. Fails when a child ends before that.
+	/// </summary>
+	export int ChildrenTogether(int count, const std::string &path) {
+		// Not the working directory of the operation, see LeaveBehind: the monitor ends the
+		// children when there are too many
+		char systemDirectory[MAX_PATH];
+		if (GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
+			return Fail("GetSystemDirectory failed");
+
+		auto name = std::format("monitor-test-target-{}", GetCurrentProcessId());
+		auto ready = CreateSemaphoreA(nullptr, 0, count, (name + "-ready").c_str());
+		auto go = CreateEventA(nullptr, TRUE, FALSE, (name + "-go").c_str());
+		if (ready == nullptr || go == nullptr)
+			return Fail("creating the semaphore or event failed");
+
+		auto children = std::vector<HANDLE>();
+		for (int i = 0; i < count; i++) {
+			auto command =
+				std::format("\"{}\" child-together {} \"{}{}\"", GetSelf(), name, path, i);
+			STARTUPINFOA startup = {};
+			startup.cb = sizeof(startup);
+			PROCESS_INFORMATION process = {};
+			if (!CreateProcessA(
+					nullptr,
+					command.data(),
+					nullptr,
+					nullptr,
+					FALSE,
+					0,
+					nullptr,
+					systemDirectory,
+					&startup,
+					&process))
+				return Fail("CreateProcess failed");
+			CloseHandle(process.hThread);
+			children.push_back(process.hProcess);
+		}
+
+		auto readyCount = 0;
+		while (readyCount < count) {
+			if (WaitForSingleObject(ready, 100) == WAIT_OBJECT_0) {
+				readyCount++;
+			} else {
+				// A child that is ready waits, so one that has ended never was
+				for (auto child : children) {
+					if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0) {
+						return Fail(
+							std::format("a child ended when {} of {} ran", readyCount, count));
+					}
+				}
+			}
+		}
+
+		SetEvent(go);
+
+		auto result = 0;
+		for (auto child : children) {
+			DWORD exitCode = 0;
+			WaitForSingleObject(child, INFINITE);
+			GetExitCodeProcess(child, &exitCode);
+			CloseHandle(child);
+			if (exitCode != 0)
+				result = Fail(std::format("a child ended with {}", exitCode));
+		}
+
+		CloseHandle(ready);
+		CloseHandle(go);
+		return result;
+	}
+
+	/// <summary>
+	/// One child of the above, with the name of what its parent made
+	/// </summary>
+	export int ChildTogether(const std::string &name, const char *path) {
+		auto ready = OpenSemaphoreA(SEMAPHORE_MODIFY_STATE, FALSE, (name + "-ready").c_str());
+		auto go = OpenEventA(SYNCHRONIZE, FALSE, (name + "-go").c_str());
+		if (ready == nullptr || go == nullptr)
+			return Fail("opening the semaphore or event failed");
+
+		ReleaseSemaphore(ready, 1, nullptr);
+		if (WaitForSingleObject(go, WaitForeverSeconds * 1000) != WAIT_OBJECT_0)
+			return Fail("the other children did not start");
+		return WriteFile(path);
+	}
 }

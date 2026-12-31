@@ -18,6 +18,15 @@ The program could not be monitored, the files it used are unknown
 
 The build cannot tell when to run the operation again. Use the 64 bit version of the tool. A 32 bit program that is started by a monitored 64 bit program is not caught by this check.
 
+### Processes at the same time
+On Windows the build follows at most 1024 processes of one operation at the same time. An operation that goes past that fails with:
+
+```
+The operation has more than 1024 processes running at the same time, the monitor cannot follow more
+```
+
+There is no setting to raise it. Run fewer processes at once.
+
 ## Linux
 
 ### Programs that hide their memory

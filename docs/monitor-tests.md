@@ -55,6 +55,10 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |
 | `leave-behind-thread-exec` | Linux. Leaves a process behind that was started by exec from a secondary thread |
 | `children-exit-early` | Starts children that have ended by themselves when it ends |
+| `children-together <count> <path>` | Windows. Starts children that wait until all of them run and then each write a file, the path with its number added. Exit code 2 when a child ends before that |
+| `child-together <name> <path>` | Windows. One child of `children-together` |
+| `children-in-turn <count>` | Windows. Starts children one after the other |
+| `write-terminate <file>` | Windows. Writes the file and ends with `TerminateProcess`, so the monitor is not told |
 
 ## What is covered
 
@@ -79,6 +83,7 @@ A test for a fix should fail without the fix. Check that by reverting the fix lo
 
 ## Not covered
 
+- The limit of 1024 connected processes with that many processes. The tests of the limit set a lower one.
 - A failure between the start of the child process and the start of tracing, and a process that cannot be ended within the time limit. Both need a way to make the monitor fail on purpose.
 - The race in which a process that had ended by itself is described before its exit was seen. It cannot be forced from outside the monitor.
 - What only the Windows monitor does: a 32 bit child of a 64 bit process, `CopyFile` and `MoveFile`, delete on close, `SearchPath` and access checks.

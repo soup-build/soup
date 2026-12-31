@@ -10,9 +10,11 @@ module;
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #if defined(__linux__)
 #include <fcntl.h>
