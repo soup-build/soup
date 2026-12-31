@@ -36,6 +36,10 @@ namespace Monitor::Tests {
 			Add(std::format("delete: {}", ToName(path, kind)));
 		}
 
+		void TouchPathRename(Path oldPath, Path newPath, bool) override final {
+			Add(std::format("rename: {} {}", oldPath.ToString(), newPath.ToString()));
+		}
+
 		void TouchPathDeleteOnClose(Path path, PathKind kind) override final {
 			Add(std::format("delete: {}", ToName(path, kind)));
 		}

@@ -165,6 +165,58 @@ export TestState RunSystemAccessTrackerTests() {
 		className, "TouchPathWrite_DirectoryDeletedThenFile_IsFile", [&testClass]() {
 			testClass->TouchPathWrite_DirectoryDeletedThenFile_IsFile();
 		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_WrittenFile_IsTransientAndOutput", [&testClass]() {
+			testClass->TouchPathRename_WrittenFile_IsTransientAndOutput();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_NotWrittenFile_IsDeletedAndOutput", [&testClass]() {
+			testClass->TouchPathRename_NotWrittenFile_IsDeletedAndOutput();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_Directory_OutputBelowIsMoved", [&testClass]() {
+			testClass->TouchPathRename_Directory_OutputBelowIsMoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_Directory_InputBelowIsMoved", [&testClass]() {
+			testClass->TouchPathRename_Directory_InputBelowIsMoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_Directory_SiblingWithSamePrefixIsKept", [&testClass]() {
+			testClass->TouchPathRename_Directory_SiblingWithSamePrefixIsKept();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_Directory_WithSeparatorIsMoved", [&testClass]() {
+			testClass->TouchPathRename_Directory_WithSeparatorIsMoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_ThenDeleteBelow_IsTransient", [&testClass]() {
+			testClass->TouchPathRename_ThenDeleteBelow_IsTransient();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_WorkDirectoryRemoved_LeavesNothing", [&testClass]() {
+			testClass->TouchPathRename_WorkDirectoryRemoved_LeavesNothing();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_Directory_DeletedBelowIsKept", [&testClass]() {
+			testClass->TouchPathRename_Directory_DeletedBelowIsKept();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_OverDeletedDirectory_IsOutput", [&testClass]() {
+			testClass->TouchPathRename_OverDeletedDirectory_IsOutput();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_Directory_DeleteOnCloseBelowIsMoved", [&testClass]() {
+			testClass->TouchPathRename_Directory_DeleteOnCloseBelowIsMoved();
+		});
+	state += Soup::Test::RunTest(
+		className, "TouchPathRename_Directory_EnumeratedDirectoryBelowIsMoved", [&testClass]() {
+			testClass->TouchPathRename_Directory_EnumeratedDirectoryBelowIsMoved();
+		});
+	state +=
+		Soup::Test::RunTest(className, "TouchPathRename_Blocked_IsNotRecorded", [&testClass]() {
+			testClass->TouchPathRename_Blocked_IsNotRecorded();
+		});
 
 	return state;
 }

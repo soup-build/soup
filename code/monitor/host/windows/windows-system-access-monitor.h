@@ -915,9 +915,7 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnMoveFileW(
@@ -925,9 +923,7 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnMoveFileExA(
@@ -936,9 +932,7 @@ namespace Monitor::Windows {
 			uint32_t /*flags*/,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnMoveFileExW(
@@ -947,9 +941,7 @@ namespace Monitor::Windows {
 			uint32_t /*flags*/,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnMoveFileTransactedA(
@@ -958,9 +950,7 @@ namespace Monitor::Windows {
 			uint32_t /*flags*/,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnMoveFileTransactedW(
@@ -969,9 +959,7 @@ namespace Monitor::Windows {
 			uint32_t /*flags*/,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnMoveFileWithProgressA(
@@ -980,9 +968,7 @@ namespace Monitor::Windows {
 			uint32_t /*flags*/,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnMoveFileWithProgressW(
@@ -991,9 +977,7 @@ namespace Monitor::Windows {
 			uint32_t /*flags*/,
 			bool result,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
 		}
 
 		void OnOpenEncryptedFileRawA(
@@ -1204,6 +1188,47 @@ namespace Monitor::Windows {
 				// A file with the name fails with the same error
 				bool exists = error == ERROR_ALREADY_EXISTS;
 				TouchFileRead(pathName, PathKind::Unknown, exists, wasBlocked);
+			}
+		}
+
+		// A move that worked is a rename, which takes what is below a directory along
+		template <typename T>
+		void TouchMoveFile(T existingFileName, T newFileName, bool result, bool wasBlocked) {
+			if (result) {
+				TouchFileRename(existingFileName, newFileName, wasBlocked);
+			} else {
+				// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
+				TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
+				TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			}
+		}
+
+		void TouchFileRename(
+			std::wstring_view oldFileName, std::wstring_view newFileName, bool wasBlocked) {
+			TouchFileRename(
+				StringConverter::ToUTF8(oldFileName),
+				StringConverter::ToUTF8(newFileName),
+				wasBlocked);
+		}
+
+		void TouchFileRename(
+			std::string_view oldFileName, std::string_view newFileName, bool wasBlocked) {
+			Log::Diag(
+				"WindowsSystemAccessMonitor::TouchFileRename - {} {} (wasBlocked={})",
+				oldFileName,
+				newFileName,
+				wasBlocked);
+
+			if (IsSpecialFile(oldFileName) || IsSpecialFile(newFileName)) {
+				// Only the name that is not a special file is reported
+				TouchFileRead(oldFileName, PathKind::Unknown, true, wasBlocked);
+				TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			} else {
+				auto oldKind = PathKind::Unknown;
+				auto oldPath = ToPath(oldFileName, oldKind);
+				auto newKind = PathKind::Unknown;
+				auto newPath = ToPath(newFileName, newKind);
+				_monitor->TouchPathRename(std::move(oldPath), std::move(newPath), wasBlocked);
 			}
 		}
 
