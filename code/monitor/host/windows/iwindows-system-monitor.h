@@ -20,6 +20,7 @@ namespace Monitor::Windows {
 			uint32_t sharedMode,
 			uint32_t creationDisposition,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateFileA(
@@ -29,6 +30,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateFileW(
@@ -38,6 +40,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnDefineDosDeviceW(
@@ -186,11 +189,13 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnPrivCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 
 		// WinBase
@@ -199,37 +204,44 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool failIfExists,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool failIfExists,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFile2(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
-			uint64_t result,
+			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileExA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileTransactedA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileTransactedW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnCreateDirectoryExA(
 			std::string_view templateDirectory,
@@ -260,6 +272,7 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateFileTransactedW(
@@ -267,6 +280,7 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) = 0;
 		virtual void OnCreateHardLinkA(

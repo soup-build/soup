@@ -10,5 +10,6 @@ Each file records one decision about how Soup works: what was decided, why, and 
 | 4 | [An observed path is settled as a file or a directory](./0004-an-observed-path-is-settled-as-a-file-or-a-directory.md) | In effect |
 | 5 | [Only enumerating a directory depends on its entries](./0005-only-enumerating-a-directory-depends-on-its-entries.md) | In effect |
 | 6 | [The kernel is asked what a file descriptor is](./0006-the-kernel-is-asked-what-a-file-descriptor-is.md) | In effect |
+| 7 | [No system calls of our own in a monitored program](./0007-no-system-calls-of-our-own-in-a-monitored-program.md) | Decided, partly implemented |
 
 A record has four parts: Context, Decision, Consequences and Revisit. Number them in order and do not reuse a number. A decision that is replaced stays, with a link to the one that replaced it.
