@@ -52,6 +52,9 @@ namespace Monitor::Tests {
 		std::vector<std::string> Events;
 		std::vector<std::string> Log;
 
+		// The events a VerifyEvent asked for
+		mutable std::set<std::string> Verified = {};
+
 		bool HasEvent(std::string_view value) const {
 			return std::find(Events.begin(), Events.end(), value) != Events.end();
 		}
@@ -91,6 +94,33 @@ namespace Monitor::Tests {
 		void VerifyEvent(std::string_view expected) const {
 			if (!HasEvent(expected))
 				Assert::Fail(std::format("Verify <{}> is reported\n{}", expected, Describe()));
+
+			Verified.insert(std::string(expected));
+		}
+
+		/// <summary>
+		/// Fail on an access that no VerifyEvent asked for. What a program does before
+		/// its main runs is different on every machine and is not looked at: the test
+		/// program reports when it is about to start a program and when it has started.
+		/// What kind of path an access touched is left to the tests that ask for it.
+		/// </summary>
+		void VerifyNoRemainingEvents() const {
+			auto remaining = std::vector<std::string>();
+			auto isStarting = true;
+			for (auto &event : Events) {
+				if (event.find("soup-monitor-test-starting") != std::string::npos)
+					isStarting = true;
+				else if (event.find("soup-monitor-test-started") != std::string::npos)
+					isStarting = false;
+				else if (!isStarting && !IsKind(event) && !Verified.contains(event))
+					remaining.push_back(event);
+			}
+
+			if (!remaining.empty()) {
+				auto message = std::stringstream();
+				AppendLines(message, "Verify nothing else is reported, unexpected", remaining);
+				Assert::Fail(std::format("{}{}", message.str(), Describe()));
+			}
 		}
 
 		void VerifyNoEventContaining(std::string_view value) const {
@@ -132,6 +162,10 @@ namespace Monitor::Tests {
 		}
 
 	private:
+		static bool IsKind(const std::string &event) {
+			return event.starts_with("file: ") || event.starts_with("directory: ");
+		}
+
 		static std::string Shorten(const std::string &value) {
 			const size_t Limit = 300;
 			if (value.size() <= Limit)

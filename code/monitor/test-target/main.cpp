@@ -15,6 +15,7 @@ using namespace Monitor::TestTarget;
 
 int main(int argc, char **argv) {
 	DisableErrorDialogs();
+	Started();
 
 	auto mode = std::string(argc > 1 ? argv[1] : "");
 	auto argument = argc > 2 ? argv[2] : "";

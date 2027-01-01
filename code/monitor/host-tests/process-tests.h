@@ -20,6 +20,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"exit", "0"});
 
 			result.VerifyExitCode(0);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A failing program is reported with its own exit code, not a generic failure.
@@ -28,6 +29,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"exit", "3"});
 
 			result.VerifyExitCode(3);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// stdout and stderr are captured separately and unchanged.
@@ -36,6 +38,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"print", "to-out", "to-error"});
 
 			result.VerifyExitCode(0);
+			result.VerifyNoRemainingEvents();
 			Assert::AreEqual(std::string("to-out"), result.StandardOutput, "Verify stdout");
 			Assert::AreEqual(std::string("to-error"), result.StandardError, "Verify stderr");
 		}
@@ -47,6 +50,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"flood", "512"});
 
 			result.VerifyExitCode(0);
+			result.VerifyNoRemainingEvents();
 			VerifyEqual(
 				(size_t)512 * 1024, result.StandardOutput.size(), "Verify all of stdout is read");
 			VerifyEqual(
@@ -63,6 +67,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A failed read is still reported: the build depends on the file being absent.
@@ -74,6 +79,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyEvent(std::format("read: {} missing", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A build can depend on a file it only asks about, such as a header probed
@@ -87,6 +93,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A missing file is reported too, the answer can change when it is created.
@@ -98,6 +105,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyEvent(std::format("read: {} missing", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The open fails inside the program. The monitor must let the program handle it
@@ -109,6 +117,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"read", file});
 
 			result.VerifyExitCode(1);
+			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
 
@@ -122,6 +131,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.Verify(m_context.Exists("write.txt"), "Verify file is written");
 			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A delete is reported.
@@ -135,6 +145,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.Verify(!m_context.Exists("delete.txt"), "Verify file is deleted");
 			result.VerifyEvent(std::format("delete: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Child processes are monitored too.
@@ -147,6 +158,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.Verify(m_context.Exists("child-write.txt"), "Verify file is written");
 			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The exit code comes from the main process, whatever its children return.
@@ -155,6 +167,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"spawn", "exit", "5"});
 
 			result.VerifyExitCode(5);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Each operation reports only its own accesses.
@@ -167,8 +180,10 @@ namespace Monitor::Tests {
 			auto secondResult = m_context.Run({"write", second});
 
 			firstResult.VerifyEvent(std::format("write: {}", first));
+			firstResult.VerifyNoRemainingEvents();
 			secondResult.VerifyEvent(std::format("write: {}", second));
 			secondResult.VerifyNoEventContaining("sequential-first.txt");
+			secondResult.VerifyNoRemainingEvents();
 		}
 
 		// A program that cannot start fails the operation with exit code 127 and the
@@ -183,6 +198,7 @@ namespace Monitor::Tests {
 			result.Verify(
 				result.StandardError.find(executable) != std::string::npos,
 				"Verify stderr names the executable");
+			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
 
@@ -198,6 +214,7 @@ namespace Monitor::Tests {
 			result.Verify(
 				result.StandardError.find(directory) != std::string::npos,
 				"Verify stderr names the directory");
+			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
 
@@ -208,6 +225,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"leave-behind", "1"});
 
 			result.VerifyExitCode(0);
+			result.VerifyNoRemainingEvents();
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
@@ -224,6 +242,7 @@ namespace Monitor::Tests {
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			result.VerifyLogContaining("1 process(es) of the operation had not exited");
 			result.VerifyLogContaining(std::format("({})", processIds[0]));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A process left behind by a child that has itself exited is found too.
@@ -236,6 +255,7 @@ namespace Monitor::Tests {
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
 			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
 
@@ -245,6 +265,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"leave-behind", "100"});
 
 			result.VerifyExitCode(0);
+			result.VerifyNoRemainingEvents();
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)100, processIds.size(), "Verify the processes were started");
 			TestContext::VerifyNotRunning(processIds);
@@ -258,6 +279,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyLogContaining("100 process(es) of the operation had not exited");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Children that already exited were not left behind and must not be warned
@@ -301,6 +323,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", next));
 			result.VerifyNoEventContaining("monitor-throws.txt");
+			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
 
