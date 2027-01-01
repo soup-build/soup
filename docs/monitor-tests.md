@@ -25,7 +25,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `code/monitor/host-tests/test-context.h` | Runs the test program under the monitor and returns the exit code, the output, the reported accesses and the log. |
 | `code/monitor/host-tests/recording-monitor.h` | An `ISystemAccessMonitor` that keeps every reported access as a line of text, for example `read: /path exists` or `write: /path`. |
 | `code/monitor/host-tests/process-tests.h` | Tests that only use `IMonitorProcessManager` and `ISystemAccessMonitor`, the interfaces every platform implements. |
-| `code/monitor/host-tests/platform.h` | The questions the tests ask the operating system: is a process running, is anything still attached to the monitor. It also has the accesses that a shared test expects on one system only. |
+| `code/monitor/host-tests/platform.h` | The questions the tests ask the operating system: is a process running, is anything still attached to the monitor. |
 | `code/monitor/host-tests/linux/linux-process-tests.h` | Tests that are specific to the ptrace monitor. |
 | `code/monitor/host-tests/windows/windows-process-tests.h` | Tests that are specific to the Detours monitor. |
 
