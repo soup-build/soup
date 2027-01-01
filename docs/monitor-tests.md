@@ -25,7 +25,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `code/monitor/host-tests/test-context.h` | Runs the test program under the monitor and returns the exit code, the output, the reported accesses and the log. |
 | `code/monitor/host-tests/recording-monitor.h` | An `ISystemAccessMonitor` that keeps every reported access as a line of text, for example `read: /path exists` or `write: /path`. |
 | `code/monitor/host-tests/process-tests.h` | Tests that only use `IMonitorProcessManager` and `ISystemAccessMonitor`, the interfaces every platform implements. |
-| `code/monitor/host-tests/platform.h` | The questions the tests ask the operating system: is a process running, is anything still attached to the monitor. |
+| `code/monitor/host-tests/platform.h` | The questions the tests ask the operating system: is a process running, is anything still attached to the monitor. It also has the accesses that a shared test expects on one system only. |
 | `code/monitor/host-tests/linux/linux-process-tests.h` | Tests that are specific to the ptrace monitor. |
 | `code/monitor/host-tests/windows/windows-process-tests.h` | Tests that are specific to the Detours monitor. |
 
@@ -57,6 +57,8 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `leave-behind-thread-exec` | Linux. Leaves a process behind that was started by exec from a secondary thread |
 | `children-exit-early` | Starts children that have ended by themselves when it ends |
 
+The test program asks whether `soup-monitor-test-started` exists before it does anything else, and whether `soup-monitor-test-starting` exists before `spawn` and `spawn-program` start a program. `VerifyNoRemainingEvents()` uses these to leave out what the system does to start a program.
+
 ## What is covered
 
 The comment on each test method says what it covers and why. That is the source of truth:
@@ -72,7 +74,7 @@ A process that is left behind ends by itself after a minute, so a failing test c
 ## Adding a test
 
 1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp`, or to the file of the system when it only exists there, and a line for it in `main.cpp`. Keep it to one behaviour.
-2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Put a comment on it that says what it covers and why. Run the program with `m_context.Run({...})` and check the result.
+2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Put a comment on it that says what it covers and why. Run the program with `m_context.Run({...})` and check the result. End each run with `VerifyNoRemainingEvents()`, which fails on an access that no `VerifyEvent` asked for. Do not add a `VerifyEvent` for an access that is wrong, that is a bug of the monitor.
 3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand. A test that runs the same check for several cases is a theory, so each case has a name and fails on its own: list the cases with `[[InlineData(...)]]`, or name a list of the test class with `[[MemberData(...)]]` and register it with `RunMonitorTheory`.
 4. Run the script of your platform. The pull request build runs the other one.
 
