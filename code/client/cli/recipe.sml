@@ -1,5 +1,5 @@
 Name: 'soup'
-Version: 0.48.2
+Version: 0.49.0
 Language: 'C++|0'
 Type: 'Executable'
 Source: [

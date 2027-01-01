@@ -24,6 +24,7 @@ namespace Monitor::Tests {
 
 			Assert::AreEqual(std::string(), result.StandardError, "Verify stderr");
 			result.VerifyExitCode(0);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// access() is how a tool checks a path without opening it.
@@ -39,8 +40,10 @@ namespace Monitor::Tests {
 
 			existingResult.VerifyExitCode(0);
 			existingResult.VerifyEvent(std::format("read: {} exists", existing));
+			existingResult.VerifyNoRemainingEvents();
 			missingResult.VerifyExitCode(1);
 			missingResult.VerifyEvent(std::format("read: {} missing", missing));
+			missingResult.VerifyNoRemainingEvents();
 		}
 
 		// readlink on a regular file fails with EINVAL, which still tells the
@@ -57,8 +60,10 @@ namespace Monitor::Tests {
 
 			existingResult.VerifyExitCode(1);
 			existingResult.VerifyEvent(std::format("read: {} exists", existing));
+			existingResult.VerifyNoRemainingEvents();
 			missingResult.VerifyExitCode(1);
 			missingResult.VerifyEvent(std::format("read: {} missing", missing));
+			missingResult.VerifyNoRemainingEvents();
 		}
 
 		// A link that can be read is recorded under its own name.
@@ -73,6 +78,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", link));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Asking about a directory does not depend on what is in it, the trailing
@@ -87,6 +93,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A file the operation wrote is an output, asking about it afterwards must
@@ -101,6 +108,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", file));
 			result.VerifyNoEventContaining(std::format("read: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A second name the operation gave a file is its output too.
@@ -117,6 +125,7 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("write: {}", link));
 			result.VerifyNoEventContaining(std::format("read: {}", link));
 			result.VerifyEvent(std::format("read: {} exists", source));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The same for a symbolic link the operation made.
@@ -131,6 +140,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", link));
 			result.VerifyNoEventContaining(std::format("read: {}", link));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A file that was there before the operation wrote it is an output, what the
@@ -146,6 +156,7 @@ namespace Monitor::Tests {
 			result.VerifyEvent(std::format("read: {} exists", file));
 			result.VerifyEvent(std::format("delete: {}", file));
 			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// What a call that succeeded asked about is an input. When it cannot be told
@@ -186,6 +197,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// stat reads the kind of path from its result, access has to look it up.
@@ -202,6 +214,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Fact]]
@@ -213,6 +226,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -226,6 +240,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyEvent(std::format("read: {} missing", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A path under a file cannot exist
@@ -238,6 +253,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyEvent(std::format("read: {} missing", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// An open for writing that fails writes nothing and a missing file is not an
@@ -250,6 +266,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyNoEventContaining(file);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// An open that fails on a path that is there tells the operation that it is
@@ -267,6 +284,7 @@ namespace Monitor::Tests {
 			result.Verify(
 				!result.HasEvent(std::format("read: {} missing", directory)),
 				"Verify the directory is not reported as missing");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A file cannot be opened as a directory
@@ -282,6 +300,7 @@ namespace Monitor::Tests {
 			result.Verify(
 				!result.HasEvent(std::format("read: {} missing", file)),
 				"Verify the file is not reported as missing");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A file that is there cannot be created
@@ -295,6 +314,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(1);
 			result.VerifyEvent(std::format("read: {} exists", file));
 			result.VerifyNoEventContaining("write: ");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A link that leads nowhere is missing, as it is when it is asked about
@@ -307,6 +327,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyEvent(std::format("read: {} missing", link));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A file without a name is opened by the path of its directory. The directory
@@ -321,6 +342,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
 			result.VerifyNoEventContaining("write: ");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The name a file without a name is given later is an output
@@ -334,6 +356,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Reading the entries of a directory is what makes them an input
@@ -346,6 +370,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("file: {}", file));
+			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// An open to read does not say what was opened
@@ -359,6 +385,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", file));
 			result.VerifyNoEventContaining(std::format("file: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The kernel says what it found at a path that is asked about
@@ -371,6 +398,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("file: {}", file));
+			result.VerifyEvent(std::format("read: {} exists", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Only a file is removed by unlink
@@ -383,6 +412,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("file: {}", file));
+			result.VerifyEvent(std::format("delete: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -397,6 +428,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", directory));
 			result.VerifyEvent(std::format("enumerate: {}/", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Opening a directory does not depend on what is in it
@@ -413,6 +445,7 @@ namespace Monitor::Tests {
 			result.Verify(
 				!result.HasEvent(std::format("enumerate: {}/", directory)),
 				"Verify the directory is not reported as enumerated");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// An enumeration is reported by the path the kernel has for the directory, which is
@@ -431,6 +464,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {}/ exists", link));
 			result.VerifyEvent(std::format("enumerate: {}/", target));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// An open that does not ask for a directory is enumerated the same
@@ -443,6 +477,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("enumerate: {}/", directory));
+			result.VerifyEvent(std::format("read: {} exists", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A file has no entries, the call fails and nothing is enumerated
@@ -459,6 +495,7 @@ namespace Monitor::Tests {
 				!result.HasEvent(std::format("enumerate: {}", file)) &&
 					!result.HasEvent(std::format("enumerate: {}/", file)),
 				"Verify the file is not reported as enumerated");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A directory the operation made and then enumerated is reported as both, what is
@@ -472,6 +509,8 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}/", directory));
 			result.VerifyEvent(std::format("enumerate: {}/", directory));
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Changing the content or the write time of a file by its path changes what
@@ -490,6 +529,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", file));
+			VerifyParentOpened(result, call);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -505,6 +546,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyNoEventContaining(file);
+			VerifyParentOpened(result, call);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The write time of a directory is set by its path as well. The call does not
@@ -518,6 +561,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("write: {}", directory));
+			VerifyParentOpened(result, "utimensat");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Without a path utimensat sets the times of an open file, as futimens does.
@@ -532,6 +577,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("read: {} exists", file));
 			result.VerifyNoEventContaining("write: ");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A rename is reported as one, so that what is below a directory can be moved
@@ -550,9 +596,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("rename: {} {}", directory, renamed));
-			result.VerifyNoEventContaining("delete: ");
-			result.VerifyNoEventContaining("write: ");
 			result.VerifyNoEventContaining("directory: ");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Fact]]
@@ -566,6 +611,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(std::format("rename: {} {}", file, renamed));
 			result.VerifyNoEventContaining("file: ");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Fact]]
@@ -576,7 +622,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"syscall", "rename", missing, renamed});
 
 			result.VerifyExitCode(1);
-			result.VerifyNoEventContaining("rename: ");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A file the operation wrote is still its output after the directory it is in
@@ -589,9 +635,10 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"syscall", "mkdir-rename-stat", directory, renamed});
 
 			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}/", directory));
 			result.VerifyEvent(std::format("write: {}/file.txt", directory));
 			result.VerifyEvent(std::format("rename: {} {}", directory, renamed));
-			result.VerifyNoEventContaining(std::format("read: {}/file.txt", renamed));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A pipe or a socket with a name is a file the operation made, with no open
@@ -609,6 +656,8 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.Verify(m_context.Exists(name), "Verify the file is created");
 			result.VerifyEvent(std::format("write: {}", file));
+			VerifyParentOpened(result, call);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -623,6 +672,8 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(1);
 			result.VerifyNoEventContaining(file);
+			VerifyParentOpened(result, call);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Only a unix socket with a path makes a file
@@ -638,6 +689,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.Verify(!m_context.Exists(name), "Verify no file is created");
 			result.VerifyNoEventContaining("write: ");
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The .NET runtime makes its diagnostic socket and debugger pipes this way and
@@ -658,6 +710,9 @@ namespace Monitor::Tests {
 				result.Events.begin(), result.Events.end(), std::format("write: {}", file));
 			auto remove = std::find(write, result.Events.end(), std::format("delete: {}", file));
 			result.Verify(remove != result.Events.end(), "Verify a write and then a delete");
+			result.VerifyEvent(std::format("write: {}", file));
+			result.VerifyEvent(std::format("delete: {}", file));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Fact]]
@@ -674,10 +729,13 @@ namespace Monitor::Tests {
 			linkResult.VerifyExitCode(0);
 			linkResult.VerifyEvent(std::format("write: {}", hardLink));
 			linkResult.VerifyEvent(std::format("read: {} exists", source));
+			linkResult.VerifyNoRemainingEvents();
 			symlinkResult.VerifyExitCode(0);
 			symlinkResult.VerifyEvent(std::format("write: {}", symbolicLink));
+			symlinkResult.VerifyNoRemainingEvents();
 			readResult.VerifyExitCode(0);
 			readResult.VerifyEvent(std::format("read: {} exists", symbolicLink));
+			readResult.VerifyNoRemainingEvents();
 		}
 
 		// After exec from a secondary thread the old main thread reports its exit
@@ -693,10 +751,18 @@ namespace Monitor::Tests {
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
 			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
 
 	private:
+		// The calls that take a directory and a name get the directory of the file,
+		// which the test program opens
+		void VerifyParentOpened(const RunResult &result, std::string_view call) {
+			if (call == "utimensat" || call == "futimesat" || call == "mknodat")
+				result.VerifyEvent(std::format("read: {} exists", m_context.GetFile("")));
+		}
+
 		const TestContext &m_context;
 	};
 
