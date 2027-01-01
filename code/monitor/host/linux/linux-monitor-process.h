@@ -985,6 +985,25 @@ namespace Monitor::Linux {
 
 							break;
 						}
+						case SIGSTOP:
+						case SIGTSTP:
+						case SIGTTIN:
+						case SIGTTOU: {
+							if (((unsigned int)status >> 16) == PTRACE_EVENT_STOP) {
+								// The signal has stopped the process. It is left stopped and
+								// reports again when it is continued, which PTRACE_CONT would
+								// do right here.
+								DebugTrace("Group stop");
+								FindProcess(activeProcesses, currentProcessId);
+								continueRequest = PTRACE_LISTEN;
+							} else {
+								// The signal is on its way to the tracee, it stops once it
+								// is delivered
+								continueSignal = signal;
+							}
+
+							break;
+						}
 						default: {
 							DebugTrace("Unknown Signal", signal);
 
