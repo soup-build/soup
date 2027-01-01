@@ -63,6 +63,7 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 			result.VerifyEvent(
 				std::format("read: {} exists", Path::Parse(file.generic_string()).ToString()));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A call that made a directory proves that it is one.
@@ -73,6 +74,7 @@ namespace Monitor::Tests {
 			auto directory = m_context.GetFile(std::format("make-{}", call));
 			auto result = RunCall(0, {call, directory, templateDirectory});
 			VerifyDirectory(result, std::format("write: {}/", directory), directory);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The call fails the same for a file and a directory that is already there. It wrote
@@ -96,6 +98,7 @@ namespace Monitor::Tests {
 			auto result = RunCall(1, {"CreateDirectoryW", path});
 			VerifyUnknown(result, std::format("read: {} missing", path), path);
 			result.VerifyNoEventContaining("write: " + path);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Only a file can be deleted by these calls.
@@ -108,7 +111,9 @@ namespace Monitor::Tests {
 			auto name = std::format("delete-{}", call);
 			m_context.WriteFile(name);
 			auto file = m_context.GetFile(name);
-			VerifyFile(RunCall(0, {call, file}), "delete: " + file, file);
+			auto result = RunCall(0, {call, file});
+			VerifyFile(result, "delete: " + file, file);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The calls that prove a file refuse a directory.
@@ -136,6 +141,7 @@ namespace Monitor::Tests {
 			auto result = RunCall(0, {call, source, target});
 			VerifyFile(result, std::format("read: {} exists", source), source);
 			VerifyFile(result, "write: " + target, target);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// With COPY_FILE_DIRECTORY the call copies a directory, and the monitor does not
@@ -148,12 +154,16 @@ namespace Monitor::Tests {
 			auto result = RunCall(0, {"CopyFileExW", source, target});
 			VerifyUnknown(result, std::format("read: {} exists", source), source);
 			VerifyUnknown(result, "write: " + target, target);
+			result.VerifyNoRemainingEvents();
 
 			auto directory = MakeDirectory("copy-ex-directory");
 			auto directoryTarget = m_context.GetFile("copy-ex-directory-target");
 			result = m_context.Run(
 				{"windows-call", "CopyFileExW-directory", directory, directoryTarget});
 			result.VerifyNoEventContaining("file: ");
+			VerifyUnknown(result, std::format("read: {} exists", directory), directory);
+			VerifyUnknown(result, "write: " + directoryTarget, directoryTarget);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The answer to the question says what the path is.
@@ -162,7 +172,9 @@ namespace Monitor::Tests {
 		void GetFileAttributes_File_IsReportedAsFile(const std::string &call) {
 			m_context.WriteFile("attributes.txt");
 			auto file = m_context.GetFile("attributes.txt");
-			VerifyFile(RunCall(0, {call, file}), std::format("read: {} exists", file), file);
+			auto result = RunCall(0, {call, file});
+			VerifyFile(result, std::format("read: {} exists", file), file);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -171,6 +183,7 @@ namespace Monitor::Tests {
 			auto directory = MakeDirectory("attributes");
 			auto result = RunCall(0, {call, directory});
 			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The same path is reported however the program spelled it.
@@ -181,6 +194,7 @@ namespace Monitor::Tests {
 			auto directory = MakeDirectory("attributes");
 			auto result = RunCall(0, {call, directory + "/"});
 			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -190,6 +204,7 @@ namespace Monitor::Tests {
 			auto link = MakeJunction(std::format("attributes-link-{}", call), "attributes");
 			auto result = RunCall(0, {call, link});
 			VerifyDirectory(result, std::format("read: {}/ exists", link), link);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -200,6 +215,7 @@ namespace Monitor::Tests {
 			auto link = MakeJunction(std::format("attributes-spelled-{}", call), "attributes");
 			auto result = RunCall(0, {call, link + "/"});
 			VerifyDirectory(result, std::format("read: {}/ exists", link), link);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -208,6 +224,7 @@ namespace Monitor::Tests {
 			auto missing = m_context.GetFile("attributes-missing");
 			auto result = RunCall(1, {call, missing});
 			VerifyUnknown(result, std::format("read: {} missing", missing), missing);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The object that was opened is asked, whatever the flags of the open.
@@ -215,7 +232,9 @@ namespace Monitor::Tests {
 		// [[MemberData(OpenCalls)]]
 		void CreateFile_NewFile_IsReportedAsFile(const std::string &call) {
 			auto file = m_context.GetFile(std::format("open-new-{}", call));
-			VerifyFile(RunCall(0, {call, file, "write,create"}), "write: " + file, file);
+			auto result = RunCall(0, {call, file, "write,create"});
+			VerifyFile(result, "write: " + file, file);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
@@ -236,19 +255,24 @@ namespace Monitor::Tests {
 			auto directory = MakeDirectory("open");
 			auto result = RunCall(0, {call, directory, "read,backup"});
 			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// A directory cannot be opened without the flag, which says nothing about the path.
 		// [[Theory]]
 		// [[MemberData(OpenCalls)]]
 		void CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown(const std::string &call) {
-			VerifyOpenFails(call, MakeDirectory("open-failed"));
+			auto result = VerifyOpenFails(call, MakeDirectory("open-failed"));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// [[Theory]]
 		// [[MemberData(OpenCalls)]]
 		void CreateFile_Missing_IsReportedAsUnknown(const std::string &call) {
-			VerifyOpenFails(call, m_context.GetFile("open-missing"));
+			auto path = m_context.GetFile("open-missing");
+			auto result = VerifyOpenFails(call, path);
+			result.VerifyEvent(std::format("read: {} missing", path));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// An open follows a link unless it asks for the link itself. A junction is a
@@ -261,6 +285,7 @@ namespace Monitor::Tests {
 			auto link = MakeJunction("open-link-" + options, "open-target");
 			auto result = RunCall(0, {"CreateFileW", link, options});
 			VerifyDirectory(result, std::format("read: {}/ exists", link), link);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The delete that happens on close is of what was opened.
@@ -269,10 +294,14 @@ namespace Monitor::Tests {
 			auto file = m_context.GetFile("transient.txt");
 			auto result = RunCall(0, {"CreateFileW", file, "write,create,delete-on-close"});
 			VerifyFile(result, "delete: " + file, file);
+			result.VerifyEvent("write: " + file);
+			result.VerifyNoRemainingEvents();
 
 			auto directory = MakeDirectory("transient");
 			result = RunCall(0, {"CreateFileW", directory, "read,delete,backup,delete-on-close"});
 			VerifyDirectory(result, std::format("delete: {}/", directory), directory);
+			result.VerifyEvent(std::format("read: {}/ exists", directory));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// An open that replaces a file succeeds and sets an error, which the program can
@@ -284,6 +313,8 @@ namespace Monitor::Tests {
 			auto result = RunCall(0, {"CreateFileW", file, "write,create"});
 			Assert::AreEqual(
 				std::to_string(ERROR_ALREADY_EXISTS), result.StandardOutput, "Verify last error");
+			VerifyFile(result, "write: " + file, file);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The calls succeed for a device in any directory, without a file being there.
@@ -293,10 +324,18 @@ namespace Monitor::Tests {
 			auto source = m_context.GetFile("device-source.txt");
 			auto device = m_context.GetFile("NUL");
 			auto read = std::format("read: {} exists", device);
-			VerifyUnknown(RunCall(0, {"CreateFileW", device, "read"}), read, device);
-			VerifyUnknown(RunCall(0, {"GetFileAttributesW", device}), read, device);
-			VerifyUnknown(
-				RunCall(0, {"CopyFileW", source, device}), "write: " + device, device);
+			auto result = RunCall(0, {"CreateFileW", device, "read"});
+			VerifyUnknown(result, read, device);
+			result.VerifyNoRemainingEvents();
+
+			result = RunCall(0, {"GetFileAttributesW", device});
+			VerifyUnknown(result, read, device);
+			result.VerifyNoRemainingEvents();
+
+			result = RunCall(0, {"CopyFileW", source, device});
+			VerifyFile(result, std::format("read: {} exists", source), source);
+			VerifyUnknown(result, "write: " + device, device);
+			result.VerifyNoRemainingEvents();
 		}
 
 		// These calls work on both kinds and do not say which one it was.
@@ -320,10 +359,12 @@ namespace Monitor::Tests {
 
 			auto write = RunOtherArchitecture(0, "write", file);
 			write.VerifyEvent("write: " + file);
+			write.VerifyNoRemainingEvents();
 
 			// The handle of a call that failed is the same in both
 			auto read = RunOtherArchitecture(1, "read", missing);
 			read.VerifyEvent("read: " + missing + " missing");
+			read.VerifyNoRemainingEvents();
 		}
 
 		// A program that the monitor cannot follow must not pass for one that used no files,
@@ -410,14 +451,19 @@ namespace Monitor::Tests {
 			auto result = RunCall(1, {call, path, templateDirectory});
 			VerifyUnknown(result, std::format("read: {} exists", path), path);
 			result.VerifyNoEventContaining("write: " + path);
+			result.VerifyNoRemainingEvents();
 		}
 
 		void VerifyFileCallsFail(const std::string &path) const {
-			RunCall(1, {"DeleteFileW", path}).VerifyNoEventContaining("file: " + path);
+			auto result = RunCall(1, {"DeleteFileW", path});
+			result.VerifyNoEventContaining("file: " + path);
+			result.VerifyNoRemainingEvents();
+
 			auto target = m_context.GetFile("not-a-file-copy");
-			auto result = RunCall(1, {"CopyFileW", path, target});
+			result = RunCall(1, {"CopyFileW", path, target});
 			result.VerifyNoEventContaining("file: ");
 			Assert::IsTrue(std::filesystem::exists(path), "Verify path is still there");
+			result.VerifyNoRemainingEvents();
 		}
 
 		void VerifyOpenFile(const std::string &call, const std::string &options) const {
@@ -425,22 +471,26 @@ namespace Monitor::Tests {
 			auto file = m_context.GetFile("open-existing.txt");
 			auto result = RunCall(0, {call, file, options});
 			VerifyFile(result, std::format("read: {} exists", file), file);
+			result.VerifyNoRemainingEvents();
 		}
 
-		void VerifyOpenFails(const std::string &call, const std::string &path) const {
+		RunResult VerifyOpenFails(const std::string &call, const std::string &path) const {
 			auto result = RunCall(1, {call, path, "read"});
 			result.VerifyNoEventContaining("file: " + path);
 			result.VerifyNoEventContaining(path + "/");
+			return result;
 		}
 
 		void VerifyCallsOnEitherKind(const std::string &path) const {
 			auto result = RunCall(0, {"SetFileAttributesW", path});
 			VerifyUnknown(result, "write: " + path, path);
+			result.VerifyNoRemainingEvents();
 
 			auto target = path + "-moved";
 			result = RunCall(0, {"MoveFileExW", path, target});
 			VerifyUnknown(result, std::format("read: {} exists", path), path);
 			VerifyUnknown(result, "write: " + target, target);
+			result.VerifyNoRemainingEvents();
 		}
 
 		RunResult RunOtherArchitecture(
@@ -491,12 +541,16 @@ namespace Monitor::Tests {
 
 		RunResult RunNotMonitored(const std::string &exitCode, bool partialMonitor) const {
 			auto replaced = ReplaceClient();
-			return m_context.Run(
+			auto result = m_context.Run(
 				GetNotMonitored(),
 				m_context.GetFile(""),
 				{std::format("/c \"exit {}\"", exitCode)},
 				false,
 				partialMonitor);
+
+			// This is not the test program, VerifyNoRemainingEvents would skip everything
+			result.Verify(result.Events.empty(), "Verify nothing is reported");
+			return result;
 		}
 
 		// The test directory is removed without the extended prefix, which cannot
