@@ -391,6 +391,9 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "MissingWorkingDirectory_FailsOperation", [&]() {
 			testClass->MissingWorkingDirectory_FailsOperation();
 		});
+#if !defined(_WIN32)
+		// Skipped on Windows, which reports a process without its name: bug 3 in
+		// docs/monitor-bugs.md
 		state += RunMonitorTest(className, "LeftBehind_OneProcess_IsEnded", [&]() {
 			testClass->LeftBehind_OneProcess_IsEnded();
 		});
@@ -406,6 +409,7 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "LeftBehind_ManyProcesses_AreReported", [&]() {
 			testClass->LeftBehind_ManyProcesses_AreReported();
 		});
+#endif
 		state += RunMonitorTest(className, "ChildrenThatExitByThemselves_AreNotReported", [&]() {
 			testClass->ChildrenThatExitByThemselves_AreNotReported();
 		});

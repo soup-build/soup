@@ -67,7 +67,7 @@ The comment on each test method says what it covers and why. That is the source 
 - `code/monitor/host-tests/linux/linux-process-tests.h`: cases that only exist on Linux.
 - `code/monitor/host-tests/windows/windows-process-tests.h`: cases that only exist on Windows.
 
-Tests the Windows monitor does not pass yet are compiled out with `#if !defined(_WIN32)` where they are registered, at the end of `process-tests.h`.
+Tests the Windows monitor does not pass yet are compiled out where they are registered, at the end of `process-tests.h` and `windows-process-tests.h`. The comment on each names its bug in [`monitor-bugs.md`](monitor-bugs.md).
 
 A process that is left behind ends by itself after a minute, so a failing test cannot keep a build machine busy.
 
