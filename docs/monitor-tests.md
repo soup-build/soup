@@ -42,7 +42,7 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `exists-write <file>` | Asks whether the file exists and then writes it |
 | `non-dumpable-exists <path>` | Linux. Makes its memory unreadable to the monitor and asks whether the path exists |
 | `symlink-exists <target> <name>` | Linux. Makes a symbolic link and asks whether it exists |
-| `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat`, `symlinkat`, `open`, `openat`, `openat2`, `openat-read-write`, `openat-write`, `openat-directory`, `openat-create-exclusive`, `openat-unnamed`, `openat-unnamed-link`, `getdents`, `getdents64`, `getdents64-any`, `mkdir-getdents64`, `truncate`, `utime`, `utimes`, `utimensat`, `utimensat-descriptor`, `futimesat`, `mknod`, `mknod-unlink`, `mknodat`, `bind`, `bind-unlink`, `bind-abstract` or `bind-internet` |
+| `syscall <call> <path> [path]` | Linux. Makes one system call directly: `stat`, `lstat`, `newfstatat`, `statx`, `faccessat`, `faccessat2`, `readlinkat`, `linkat`, `symlinkat`, `open`, `openat`, `openat2`, `openat-read-write`, `openat-write`, `openat-directory`, `openat-create-exclusive`, `openat-unnamed`, `openat-unnamed-link`, `getdents`, `getdents64`, `getdents64-any`, `mkdir-getdents64`, `truncate`, `utime`, `utimes`, `utimensat`, `utimensat-descriptor`, `futimesat`, `mknod`, `mknod-unlink`, `mknodat`, `bind`, `bind-unlink`, `bind-abstract`, `bind-internet`, `rename`, `renameat`, `renameat2` or `mkdir-rename-stat` |
 | `windows-call <call> <path> [path or options]` | Windows. Makes one Windows call directly, for example `CreateDirectoryW`, and prints the error code it left. The calls are listed in `WindowsCall` in `windows/windows-actions.h`. `CreateFile*` takes how to open the file instead of a second path: words such as `read`, `write`, `create` or `backup`, separated by commas |
 | `link-exists <file> <name>` | Linux. Gives the file a second name with `link` and asks whether that name exists |
 | `access <path>` | Linux. Calls `access`, exit code 1 when it fails |
@@ -61,6 +61,8 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `children-in-turn <count>` | Windows. Starts children one after the other |
 | `write-terminate <file>` | Windows. Writes the file and ends with `TerminateProcess`, so the monitor is not told |
 
+The test program asks whether `soup-monitor-test-started` exists before it does anything else, and whether `soup-monitor-test-starting` exists before `spawn` and `spawn-program` start a program. `VerifyNoRemainingEvents()` uses these to leave out what the system does to start a program.
+
 ## What is covered
 
 The comment on each test method says what it covers and why. That is the source of truth:
@@ -69,14 +71,14 @@ The comment on each test method says what it covers and why. That is the source 
 - `code/monitor/host-tests/linux/linux-process-tests.h`: cases that only exist on Linux.
 - `code/monitor/host-tests/windows/windows-process-tests.h`: cases that only exist on Windows.
 
-Tests the Windows monitor does not pass yet are compiled out with `#if !defined(_WIN32)` where they are registered, at the end of `process-tests.h`.
+Tests the Windows monitor does not pass yet are compiled out where they are registered, at the end of `process-tests.h` and `windows-process-tests.h`. The comment on each says what the monitor gets wrong.
 
 A process that is left behind ends by itself after a minute, so a failing test cannot keep a build machine busy.
 
 ## Adding a test
 
 1. If no mode of the test program does what the test needs, add a function to `code/monitor/test-target/actions.cpp`, or to the file of the system when it only exists there, and a line for it in `main.cpp`. Keep it to one behaviour.
-2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Put a comment on it that says what it covers and why. Run the program with `m_context.Run({...})` and check the result.
+2. Add a method to `ProcessTests` when the behaviour is the same on every platform, otherwise to the tests of the platform. Put a comment on it that says what it covers and why. Run the program with `m_context.Run({...})` and check the result. End each run with `VerifyNoRemainingEvents()`, which fails on an access that no `VerifyEvent` asked for. Do not add a `VerifyEvent` for an access that is wrong, that is a bug of the monitor.
 3. Add the method to the `Run...Tests` function at the end of the same file. Tests are registered by hand. A test that runs the same check for several cases is a theory, so each case has a name and fails on its own: list the cases with `[[InlineData(...)]]`, or name a list of the test class with `[[MemberData(...)]]` and register it with `RunMonitorTheory`.
 4. Run the script of your platform. The pull request build runs the other one.
 

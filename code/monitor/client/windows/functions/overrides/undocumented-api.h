@@ -34,9 +34,11 @@ namespace Monitor::Windows::Functions::Overrides::UndocumentedApi {
 				dwCopyFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -70,9 +72,11 @@ namespace Monitor::Windows::Functions::Overrides::UndocumentedApi {
 				dwCopyFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;

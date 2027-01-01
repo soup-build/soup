@@ -96,11 +96,13 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 				lpFileName, dwDesiredAccess, dwShareMode, dwCreationDisposition, pCreateExParams);
 		}
 
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
@@ -136,12 +138,14 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 				hTemplateFile);
 		}
 
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(dwFlagsAndAttributes);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
@@ -177,12 +181,14 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 				hTemplateFile);
 		}
 
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(dwFlagsAndAttributes);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 

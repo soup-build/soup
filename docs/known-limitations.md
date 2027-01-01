@@ -7,17 +7,6 @@ A build cannot use a tool that hands its work to a process that outlives it, suc
 
 A process that an operation leaves running is ended when the operation finishes and reported in a warning. This is planned to become an error, see [No build servers or daemons](./decisions/0002-no-build-servers-or-daemons.md). Run such a tool with its server turned off.
 
-## Windows
-
-### Processes at the same time
-On Windows the build follows at most 1024 processes of one operation at the same time. An operation that goes past that fails with:
-
-```
-The operation has more than 1024 processes running at the same time, the monitor cannot follow more
-```
-
-There is no setting to raise it. Run fewer processes at once.
-
 ## Linux
 
 ### Programs that hide their memory
@@ -33,3 +22,19 @@ The build cannot tell which files the program used, and it fails rather than rec
 
 ### Changes to the mode, owner or attributes of a file
 A change to the mode, the owner or the extended attributes of a file (`chmod`, `chown`, `setxattr` and their variants) is not tracked. A file is not an output of an operation that only does this to it, and the build does not compare any of the three.
+
+## Windows
+
+### Processes at the same time
+On Windows the build follows at most 1024 processes of one operation at the same time. An operation that goes past that fails with:
+
+```
+The operation has more than 1024 processes running at the same time, the monitor cannot follow more
+```
+
+There is no setting to raise it. Run fewer processes at once.
+
+### Copies that fail
+When a copy fails, Windows gives one error for both names and does not say which of them it is about. Unless the error is that the source file was not found, the build records the source as a file that is there. It does the same for the target when access to it was denied, it was in use or it already existed.
+
+If the recorded file is not there, an operation that carries on after the failed copy and succeeds runs again on every build. Check that the source and the folder of the target exist before the copy.

@@ -58,6 +58,7 @@ namespace Monitor::Windows {
 			uint32_t sharedMode,
 			uint32_t creationDisposition,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFile2(
@@ -66,6 +67,7 @@ namespace Monitor::Windows {
 				sharedMode,
 				creationDisposition,
 				result,
+				error,
 				attributes,
 				wasBlocked);
 			_monitor2->OnCreateFile2(
@@ -74,6 +76,7 @@ namespace Monitor::Windows {
 				sharedMode,
 				creationDisposition,
 				result,
+				error,
 				attributes,
 				wasBlocked);
 		}
@@ -85,6 +88,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileA(
@@ -94,6 +98,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				error,
 				attributes,
 				wasBlocked);
 			_monitor2->OnCreateFileA(
@@ -103,6 +108,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				error,
 				attributes,
 				wasBlocked);
 		}
@@ -114,6 +120,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileW(
@@ -123,6 +130,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				error,
 				attributes,
 				wasBlocked);
 			_monitor2->OnCreateFileW(
@@ -132,6 +140,7 @@ namespace Monitor::Windows {
 				creationDisposition,
 				flagsAndAttributes,
 				result,
+				error,
 				attributes,
 				wasBlocked);
 		}
@@ -674,18 +683,20 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnPrivCopyFileExA(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnPrivCopyFileExA(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnPrivCopyFileExA(existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnPrivCopyFileExA(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnPrivCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnPrivCopyFileExW(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnPrivCopyFileExW(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnPrivCopyFileExW(existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnPrivCopyFileExW(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		// WinBase
@@ -694,9 +705,12 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool failIfExists,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileA(existingFileName, newFileName, failIfExists, result, wasBlocked);
-			_monitor2->OnCopyFileA(existingFileName, newFileName, failIfExists, result, wasBlocked);
+			_monitor1->OnCopyFileA(
+				existingFileName, newFileName, failIfExists, result, error, wasBlocked);
+			_monitor2->OnCopyFileA(
+				existingFileName, newFileName, failIfExists, result, error, wasBlocked);
 		}
 
 		void OnCopyFileW(
@@ -704,54 +718,66 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool failIfExists,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileW(existingFileName, newFileName, failIfExists, result, wasBlocked);
-			_monitor2->OnCopyFileW(existingFileName, newFileName, failIfExists, result, wasBlocked);
+			_monitor1->OnCopyFileW(
+				existingFileName, newFileName, failIfExists, result, error, wasBlocked);
+			_monitor2->OnCopyFileW(
+				existingFileName, newFileName, failIfExists, result, error, wasBlocked);
 		}
 
 		void OnCopyFile2(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
-			uint64_t result,
+			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFile2(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnCopyFile2(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnCopyFile2(existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnCopyFile2(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnCopyFileExA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileExA(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnCopyFileExA(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnCopyFileExA(existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnCopyFileExA(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileExW(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnCopyFileExW(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnCopyFileExW(existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnCopyFileExW(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnCopyFileTransactedA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileTransactedA(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnCopyFileTransactedA(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnCopyFileTransactedA(
+				existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnCopyFileTransactedA(
+				existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnCopyFileTransactedW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileTransactedW(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnCopyFileTransactedW(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnCopyFileTransactedW(
+				existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnCopyFileTransactedW(
+				existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryExA(
@@ -803,12 +829,13 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileTransactedA(
-				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
+				fileName, desiredAccess, shareMode, result, error, attributes, wasBlocked);
 			_monitor2->OnCreateFileTransactedA(
-				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
+				fileName, desiredAccess, shareMode, result, error, attributes, wasBlocked);
 		}
 
 		void OnCreateFileTransactedW(
@@ -816,12 +843,13 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t shareMode,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCreateFileTransactedW(
-				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
+				fileName, desiredAccess, shareMode, result, error, attributes, wasBlocked);
 			_monitor2->OnCreateFileTransactedW(
-				fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
+				fileName, desiredAccess, shareMode, result, error, attributes, wasBlocked);
 		}
 
 		void OnCreateHardLinkA(

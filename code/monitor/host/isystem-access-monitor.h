@@ -17,6 +17,7 @@ namespace Monitor {
 		virtual void TouchDirectoryEnumerate(Path directoryPath, bool wasBlocked) = 0;
 		virtual void TouchPathWrite(Path path, PathKind kind, bool wasBlocked) = 0;
 		virtual void TouchPathDelete(Path path, PathKind kind, bool wasBlocked) = 0;
+		virtual void TouchPathRename(Path oldPath, Path newPath, bool wasBlocked) = 0;
 		virtual void TouchPathDeleteOnClose(Path path, PathKind kind) = 0;
 		virtual void SearchPath(std::string_view path, std::string_view filename) = 0;
 	};

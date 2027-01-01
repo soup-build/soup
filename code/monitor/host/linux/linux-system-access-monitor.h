@@ -118,11 +118,8 @@ namespace Monitor::Linux {
 
 		void OnRename(
 			std::string_view oldpath, std::string_view newpath, int32_t result) override final {
-			bool wasBlocked = false;
-			if (result != -1) {
-				TouchPathDelete(oldpath, PathKind::Unknown, wasBlocked);
-				TouchPathWrite(newpath, PathKind::Unknown, wasBlocked);
-			}
+			if (result != -1)
+				TouchPathRename(oldpath, newpath);
 		}
 
 		void OnRenameAt(
@@ -131,11 +128,8 @@ namespace Monitor::Linux {
 			int32_t newfd,
 			std::string_view newpath,
 			int32_t result) override final {
-			bool wasBlocked = false;
-			if (result != -1) {
-				TouchPathDelete(oldpath, PathKind::Unknown, wasBlocked);
-				TouchPathWrite(newpath, PathKind::Unknown, wasBlocked);
-			}
+			if (result != -1)
+				TouchPathRename(oldpath, newpath);
 		}
 
 		void OnRenameAt2(
@@ -144,11 +138,8 @@ namespace Monitor::Linux {
 			int32_t newfd,
 			std::string_view newpath,
 			int32_t result) override final {
-			bool wasBlocked = false;
-			if (result != -1) {
-				TouchPathDelete(oldpath, PathKind::Unknown, wasBlocked);
-				TouchPathWrite(newpath, PathKind::Unknown, wasBlocked);
-			}
+			if (result != -1)
+				TouchPathRename(oldpath, newpath);
 		}
 
 		void OnRmdir(std::string_view pathname, int32_t result) override final {
@@ -416,6 +407,72 @@ namespace Monitor::Linux {
 			_opened.erase(key);
 			_queried.erase(key);
 			_monitor->TouchPathDelete(std::move(path), kind, wasBlocked);
+		}
+
+		/// <summary>
+		/// What is remembered for the old name and below it is now at the new name
+		/// </summary>
+		void TouchPathRename(std::string_view oldName, std::string_view newName) {
+			bool wasBlocked = false;
+			if (IsSpecialFile(newName)) {
+				TouchPathDelete(oldName, PathKind::Unknown, wasBlocked);
+			} else {
+				auto oldKind = PathKind::Unknown;
+				auto oldPath = ToPath(oldName, oldKind);
+				auto oldKey = GetKey(oldPath);
+				_written.erase(oldKey);
+				_opened.erase(oldKey);
+				_queried.erase(oldKey);
+
+				auto newKind = PathKind::Unknown;
+				auto newPath = ToPath(newName, newKind);
+				auto newKey = GetKey(newPath);
+				ForgetQuery(newKey);
+				_written.insert(newKey);
+
+				MoveBelow(_written, oldKey, newKey);
+				MoveBelow(_opened, oldKey, newKey);
+				MoveBelow(_queried, oldKey, newKey);
+				_monitor->TouchPathRename(std::move(oldPath), std::move(newPath), wasBlocked);
+			}
+		}
+
+		/// <summary>
+		/// Move the names below a renamed directory to the same place below its new name
+		/// </summary>
+		static void MoveBelow(
+			std::unordered_set<std::string> &names,
+			std::string_view oldKey,
+			std::string_view newKey) {
+			auto oldDirectory = std::format("{}/", oldKey);
+			auto moved = std::vector<std::string>();
+			for (auto &name : names) {
+				if (name.starts_with(oldDirectory))
+					moved.push_back(name);
+			}
+
+			for (auto &name : moved) {
+				names.erase(name);
+				names.insert(std::format("{}/{}", newKey, name.substr(oldDirectory.size())));
+			}
+		}
+
+		static void MoveBelow(
+			std::unordered_map<std::string, PathKind> &kinds,
+			std::string_view oldKey,
+			std::string_view newKey) {
+			auto oldDirectory = std::format("{}/", oldKey);
+			auto moved = std::vector<std::pair<std::string, PathKind>>();
+			for (auto &value : kinds) {
+				if (value.first.starts_with(oldDirectory))
+					moved.push_back(value);
+			}
+
+			for (auto &[name, kind] : moved) {
+				kinds.erase(name);
+				kinds.insert_or_assign(
+					std::format("{}/{}", newKey, name.substr(oldDirectory.size())), kind);
+			}
 		}
 
 		/// <summary>

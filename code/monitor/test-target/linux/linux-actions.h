@@ -151,7 +151,26 @@ namespace Monitor::TestTarget {
 			result = BindUnixSocket(path, true);
 		else if (call == "bind-internet")
 			result = BindInternetSocket();
-		else
+		else if (call == "rename")
+			result = syscall(SYS_rename, path, secondPath);
+		else if (call == "renameat")
+			result = syscall(SYS_renameat, AT_FDCWD, path, AT_FDCWD, secondPath);
+		else if (call == "renameat2")
+			result = syscall(SYS_renameat2, AT_FDCWD, path, AT_FDCWD, secondPath, 0);
+		else if (call == "mkdir-rename-stat") {
+			// Make a directory with a file in it, rename it and ask about the file
+			auto file = std::string(path) + "/file.txt";
+			auto renamedFile = std::string(secondPath) + "/file.txt";
+			result = syscall(SYS_mkdir, path, 0700);
+			if (result != -1)
+				result = syscall(SYS_creat, file.c_str(), 0600);
+
+			if (result != -1)
+				result = syscall(SYS_rename, path, secondPath);
+
+			if (result != -1)
+				result = syscall(SYS_stat, renamedFile.c_str(), &status);
+		} else
 			isKnown = false;
 
 		if (result != -1 && call.ends_with("-unlink"))
@@ -276,6 +295,7 @@ namespace Monitor::TestTarget {
 			DetachFromOutput();
 			close(ready[0]);
 			fcntl(ready[1], F_SETFD, FD_CLOEXEC);
+			Starting();
 			pthread_t thread;
 			pthread_create(&thread, nullptr, ExecFromThread, (void *)self.c_str());
 			sleep(WaitForeverSeconds);

@@ -110,6 +110,7 @@ namespace Monitor::Windows {
 					auto sharedMode = ReadUInt32Value(message, offset);
 					auto creationDisposition = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFile2(
@@ -118,6 +119,7 @@ namespace Monitor::Windows {
 						sharedMode,
 						creationDisposition,
 						result,
+						error,
 						attributes,
 						wasBlocked);
 					break;
@@ -129,6 +131,7 @@ namespace Monitor::Windows {
 					auto creationDisposition = ReadUInt32Value(message, offset);
 					auto flagsAndAttributes = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileA(
@@ -138,6 +141,7 @@ namespace Monitor::Windows {
 						creationDisposition,
 						flagsAndAttributes,
 						result,
+						error,
 						attributes,
 						wasBlocked);
 					break;
@@ -149,6 +153,7 @@ namespace Monitor::Windows {
 					auto creationDisposition = ReadUInt32Value(message, offset);
 					auto flagsAndAttributes = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileW(
@@ -158,6 +163,7 @@ namespace Monitor::Windows {
 						creationDisposition,
 						flagsAndAttributes,
 						result,
+						error,
 						attributes,
 						wasBlocked);
 					break;
@@ -727,16 +733,20 @@ namespace Monitor::Windows {
 					auto existingFileName = ReadStringValue(message, offset);
 					auto newFileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnPrivCopyFileExA(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnPrivCopyFileExA(
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::PrivCopyFileExW: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnPrivCopyFileExW(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnPrivCopyFileExW(
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 
@@ -746,9 +756,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadStringValue(message, offset);
 					auto failIfExists = ReadBoolValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileA(
-						existingFileName, newFileName, failIfExists, result, wasBlocked);
+						existingFileName, newFileName, failIfExists, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileW: {
@@ -756,51 +767,60 @@ namespace Monitor::Windows {
 					auto newFileName = ReadWStringValue(message, offset);
 					auto failIfExists = ReadBoolValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileW(
-						existingFileName, newFileName, failIfExists, result, wasBlocked);
+						existingFileName, newFileName, failIfExists, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFile2: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
-					auto result = ReadUInt64Value(message, offset);
+					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCopyFile2(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnCopyFile2(
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileExA: {
 					auto existingFileName = ReadStringValue(message, offset);
 					auto newFileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCopyFileExA(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnCopyFileExA(
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileExW: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCopyFileExW(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnCopyFileExW(
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileTransactedA: {
 					auto existingFileName = ReadStringValue(message, offset);
 					auto newFileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileTransactedA(
-						existingFileName, newFileName, result, wasBlocked);
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileTransactedW: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileTransactedW(
-						existingFileName, newFileName, result, wasBlocked);
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateDirectoryExA: {
@@ -848,10 +868,11 @@ namespace Monitor::Windows {
 					auto desiredAccess = ReadUInt32Value(message, offset);
 					auto shareMode = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileTransactedA(
-						fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
+						fileName, desiredAccess, shareMode, result, error, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateFileTransactedW: {
@@ -859,10 +880,11 @@ namespace Monitor::Windows {
 					auto desiredAccess = ReadUInt32Value(message, offset);
 					auto shareMode = ReadUInt32Value(message, offset);
 					auto result = ReadUInt64Value(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto attributes = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCreateFileTransactedW(
-						fileName, desiredAccess, shareMode, result, attributes, wasBlocked);
+						fileName, desiredAccess, shareMode, result, error, attributes, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateHardLinkA: {
