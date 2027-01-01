@@ -492,20 +492,38 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::Unknown,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnPrivCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::Unknown,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		// WinBase
@@ -516,10 +534,19 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool /*failIfExists*/,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::File, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::File,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileW(
@@ -527,20 +554,38 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool /*failIfExists*/,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::File, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::File,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFile2(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::Unknown,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		// The flags can make this copy a directory, so success does not prove a file. The
@@ -549,40 +594,76 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::Unknown,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::Unknown,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileTransactedA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::Unknown,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileTransactedW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				PathKind::Unknown,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCreateDirectoryExA(
@@ -1184,16 +1265,18 @@ namespace Monitor::Windows {
 			T newFileName,
 			PathKind kind,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) {
 			if (result || wasBlocked) {
 				auto copiedKind = result ? kind : PathKind::Unknown;
 				TouchFileRead(existingFileName, copiedKind, result, wasBlocked);
 				TouchFileWrite(newFileName, copiedKind, wasBlocked);
 			} else {
-				TouchFound(existingFileName, failure.ExistingAttributes);
-				if (IsCopyRefused(failure.Error))
-					TouchFound(newFileName, failure.NewAttributes);
+				TouchFound(existingFileName, existingAttributes);
+				if (IsCopyRefused(error))
+					TouchFound(newFileName, newAttributes);
 				else
 					TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
 			}

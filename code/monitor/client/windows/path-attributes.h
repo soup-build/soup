@@ -53,28 +53,12 @@ namespace Monitor::Windows {
 											  : GetOpenedAttributes(handle);
 	}
 
-	/// What the host needs to know about a copy that failed
-	struct CopyFailure {
-		DWORD Error = ERROR_SUCCESS;
-		DWORD ExistingAttributes = INVALID_FILE_ATTRIBUTES;
-		DWORD NewAttributes = INVALID_FILE_ATTRIBUTES;
-
-		template <typename TChar>
-		CopyFailure(const TChar *existingFileName, const TChar *newFileName, DWORD error)
-			: Error(error) {
-			if (error != ERROR_SUCCESS) {
-				// Either of the names can be the one that is missing
-				ExistingAttributes = GetFailedAttributes(existingFileName, ERROR_SUCCESS);
-				NewAttributes = GetFailedAttributes(newFileName, ERROR_SUCCESS);
-			}
-		}
-
-		void Append(MessageSender &message) const {
-			message.AppendValue(Error);
-			message.AppendValue(ExistingAttributes);
-			message.AppendValue(NewAttributes);
-		}
-	};
+	/// The attributes of what is at one of the names of a copy that failed. The error can
+	/// be about the other name, so it does not say that this one is missing.
+	template <typename TChar> DWORD GetCopyAttributes(const TChar *path, DWORD error) {
+		return error == ERROR_SUCCESS ? INVALID_FILE_ATTRIBUTES
+									  : GetFailedAttributes(path, ERROR_SUCCESS);
+	}
 
 	/// The attributes that GetFileAttributesEx gave the program. The standard level is
 	/// the only one that can succeed.

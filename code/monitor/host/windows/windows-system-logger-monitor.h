@@ -561,7 +561,9 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "PrivCopyFileExA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -571,7 +573,9 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "PrivCopyFileExW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName.data()) << " " << wasBlocked << std::endl;
@@ -583,7 +587,9 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool /*failIfExists*/,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -594,7 +600,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool /*failIfExists*/,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName) << " " << wasBlocked << std::endl;
@@ -604,7 +612,9 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFile2: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName) << " " << wasBlocked << std::endl;
@@ -614,7 +624,9 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileExA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -624,7 +636,9 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileExW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName) << " " << wasBlocked << std::endl;
@@ -634,7 +648,9 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileTransactedA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -644,7 +660,9 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
-			const CopyFailure & /*failure*/,
+			uint32_t /*error*/,
+			uint32_t /*existingAttributes*/,
+			uint32_t /*newAttributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileTransactedW: " << StringConverter::ToUTF8(existingFileName)
 					 << " -> " << StringConverter::ToUTF8(newFileName) << " " << wasBlocked

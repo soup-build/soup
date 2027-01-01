@@ -674,24 +674,52 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			_monitor1->OnPrivCopyFileExA(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 			_monitor2->OnPrivCopyFileExA(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnPrivCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			_monitor1->OnPrivCopyFileExW(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 			_monitor2->OnPrivCopyFileExW(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		// WinBase
@@ -700,12 +728,28 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool failIfExists,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCopyFileA(
-				existingFileName, newFileName, failIfExists, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				failIfExists,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 			_monitor2->OnCopyFileA(
-				existingFileName, newFileName, failIfExists, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				failIfExists,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileW(
@@ -713,66 +757,158 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool failIfExists,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCopyFileW(
-				existingFileName, newFileName, failIfExists, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				failIfExists,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 			_monitor2->OnCopyFileW(
-				existingFileName, newFileName, failIfExists, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				failIfExists,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFile2(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFile2(existingFileName, newFileName, result, failure, wasBlocked);
-			_monitor2->OnCopyFile2(existingFileName, newFileName, result, failure, wasBlocked);
+			_monitor1->OnCopyFile2(
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
+			_monitor2->OnCopyFile2(
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileExA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileExA(existingFileName, newFileName, result, failure, wasBlocked);
-			_monitor2->OnCopyFileExA(existingFileName, newFileName, result, failure, wasBlocked);
+			_monitor1->OnCopyFileExA(
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
+			_monitor2->OnCopyFileExA(
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
-			_monitor1->OnCopyFileExW(existingFileName, newFileName, result, failure, wasBlocked);
-			_monitor2->OnCopyFileExW(existingFileName, newFileName, result, failure, wasBlocked);
+			_monitor1->OnCopyFileExW(
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
+			_monitor2->OnCopyFileExW(
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileTransactedA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCopyFileTransactedA(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 			_monitor2->OnCopyFileTransactedA(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCopyFileTransactedW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
-			const CopyFailure &failure,
+			uint32_t error,
+			uint32_t existingAttributes,
+			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			_monitor1->OnCopyFileTransactedW(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 			_monitor2->OnCopyFileTransactedW(
-				existingFileName, newFileName, result, failure, wasBlocked);
+				existingFileName,
+				newFileName,
+				result,
+				error,
+				existingAttributes,
+				newAttributes,
+				wasBlocked);
 		}
 
 		void OnCreateDirectoryExA(

@@ -36,11 +36,14 @@ namespace Monitor::Windows::Functions::Overrides::UndocumentedApi {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto failure = CopyFailure(lpExistingFileName, lpNewFileName, error);
+		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
+		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
-		failure.Append(message);
+		message.AppendValue(error);
+		message.AppendValue(existingAttributes);
+		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -75,11 +78,14 @@ namespace Monitor::Windows::Functions::Overrides::UndocumentedApi {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto failure = CopyFailure(lpExistingFileName, lpNewFileName, error);
+		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
+		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
-		failure.Append(message);
+		message.AppendValue(error);
+		message.AppendValue(existingAttributes);
+		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
