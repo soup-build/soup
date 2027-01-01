@@ -763,6 +763,11 @@ namespace Soup::Core::Build {
 			const std::vector<Path> &allowedReadAccess,
 			const std::vector<Path> &allowedWriteAccess,
 			std::optional<std::function<ValueTable(std::string_view)>> processStdOut) {
+			// Results are keyed by the operation ids of this graph. Drop results for
+			// operations the graph no longer has, but keep the results of operations
+			// in the graph that do not run so a failed build can be resumed.
+			auto removedObsoleteResults =
+				RemoveObsoleteOperationResults(operationGraph, operationResults);
 			try {
 				// Evaluate the outdated operations
 				bool ranEvaluate = _evaluateEngine.Evaluate(
@@ -773,7 +778,7 @@ namespace Soup::Core::Build {
 					allowedWriteAccess,
 					processStdOut);
 
-				if (ranEvaluate) {
+				if (ranEvaluate || removedObsoleteResults) {
 					// Save the generate operation results for future
 					// incremental builds
 					Log::Info("Save operation results");
@@ -790,6 +795,25 @@ namespace Soup::Core::Build {
 				_fileSystemState.InvalidateFileWriteTimes({_fileSystemState.ToFileId(resultsFile)});
 				throw;
 			}
+		}
+
+		/// <summary>
+		/// Remove the results for operations that are not in the graph
+		/// </summary>
+		bool RemoveObsoleteOperationResults(
+			const OperationGraph &operationGraph, OperationResults &operationResults) {
+			auto removed = false;
+			auto &results = operationResults.GetResults();
+			for (auto result = results.begin(); result != results.end();) {
+				if (!operationGraph.GetOperations().contains(result->first)) {
+					result = results.erase(result);
+					removed = true;
+				} else {
+					++result;
+				}
+			}
+
+			return removed;
 		}
 
 		/// <summary>

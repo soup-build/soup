@@ -71,6 +71,22 @@ export TestState RunBuildRunnerTests() {
 		className, "Execute_FilesUnchanged_GenerateInputUpToDate", [&testClass]() {
 			testClass->Execute_FilesUnchanged_GenerateInputUpToDate();
 		});
+	state += Soup::Test::RunTest(
+		className, "Execute_SuccessfulBuild_RemovesOldOperations", [&testClass]() {
+			testClass->Execute_SuccessfulBuild_RemovesOldOperations();
+		});
+	state +=
+		Soup::Test::RunTest(className, "Execute_FailedBuild_KeepsUnrunOperations", [&testClass]() {
+			testClass->Execute_FailedBuild_KeepsUnrunOperations();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_GraphRegenerated_ReplacedOperationKeepsOnlyNewResult", [&testClass]() {
+			testClass->Execute_GraphRegenerated_ReplacedOperationKeepsOnlyNewResult();
+		});
+	state += Soup::Test::RunTest(
+		className, "Execute_FirstBuild_NoPreviousResults_SavesResults", [&testClass]() {
+			testClass->Execute_FirstBuild_NoPreviousResults_SavesResults();
+		});
 
 	return state;
 }

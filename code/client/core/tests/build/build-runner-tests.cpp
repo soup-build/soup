@@ -227,6 +227,138 @@ namespace Soup::Core::Build::UnitTests {
 		}
 
 		// [[Fact]]
+		void Execute_SuccessfulBuild_RemovesOldOperations() {
+			auto previousResult = OperationResult(
+				true,
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				{},
+				{},
+				{},
+				std::nullopt);
+
+			// The results were saved with an operation the current graph no longer has
+			auto scenario = BuildRunnerTestHarness::RunResultsScenario(
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[](OperationGraph &, OperationResults &) { return false; },
+				OperationResults({{1, previousResult}, {2, previousResult}}));
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+					"Evaluate: Operations [ 1 ] Successful Results [ 1 ]",
+				}),
+				scenario.EvaluateRequests,
+				"Verify old operations are dropped before the package is evaluated.");
+			Assert::IsTrue(
+				Contains(scenario.FileSystemRequests, _saveResultsRequest),
+				"Verify the cleaned results are saved when nothing ran.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+			Assert::AreEqual(
+				OperationResults({{1, previousResult}}),
+				scenario.SavedResults.value(),
+				"Verify only the current operation is kept.");
+		}
+
+		// [[Fact]]
+		void Execute_FailedBuild_KeepsUnrunOperations() {
+			auto previousResult = OperationResult(
+				true,
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				{},
+				{},
+				{},
+				std::nullopt);
+
+			// The build fails before operation 1 runs, operation 2 is no longer in the graph
+			auto scenario = BuildRunnerTestHarness::RunResultsScenario(
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[](OperationGraph &, OperationResults &) -> bool { throw BuildFailedException(); },
+				OperationResults({{1, previousResult}, {2, previousResult}}));
+
+			Assert::IsTrue(scenario.BuildFailed, "Verify build failed.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+			Assert::AreEqual(
+				OperationResults({{1, previousResult}}),
+				scenario.SavedResults.value(),
+				"Verify the un-run operation is kept and the old operation is removed.");
+		}
+
+		// [[Fact]]
+		void Execute_GraphRegenerated_ReplacedOperationKeepsOnlyNewResult() {
+			auto newResult = OperationResult(
+				true,
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 14h),
+				{},
+				{},
+				{},
+				std::nullopt);
+
+			// Generate writes the same operation with different arguments and another id
+			auto resultsBeforeEvaluate = std::optional<OperationResults>();
+			auto scenario = BuildRunnerTestHarness::RunResultsScenario(
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 13h),
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &fileSystem, FileSystemState &fileSystemState) {
+					auto graphFile = fileSystem.GetMockFile(
+						Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bgr"));
+					graphFile->Content = BuildRunnerTestHarness::SerializeGraph(
+						7, fileSystemState, false, "ReplacedArguments");
+					graphFile->LastWriteTime =
+						BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 14h);
+					return true;
+				},
+				[&](OperationGraph &, OperationResults &results) {
+					resultsBeforeEvaluate = results;
+					results.AddOrUpdateOperationResult(7, newResult);
+					return true;
+				});
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsTrue(resultsBeforeEvaluate.has_value(), "Verify the package was evaluated.");
+			Assert::AreEqual(
+				std::map<OperationId, OperationResult>(),
+				resultsBeforeEvaluate.value().GetResults(),
+				"Verify the replaced operation result is not kept.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+			Assert::AreEqual(
+				OperationResults({{7, newResult}}),
+				scenario.SavedResults.value(),
+				"Verify only the new operation result is saved.");
+		}
+
+		// [[Fact]]
+		void Execute_FirstBuild_NoPreviousResults_SavesResults() {
+			auto newResult = OperationResult(
+				true,
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 14h),
+				{},
+				{},
+				{},
+				std::nullopt);
+
+			auto scenario = BuildRunnerTestHarness::RunResultsScenario(
+				std::nullopt,
+				BuildRunnerTestHarness::ToFileTime(sys_days{January / 9 / 2024} + 12h),
+				[](MockFileSystem &, FileSystemState &) { return false; },
+				[&](OperationGraph &, OperationResults &results) {
+					results.AddOrUpdateOperationResult(1, newResult);
+					return true;
+				});
+
+			Assert::IsFalse(scenario.BuildFailed, "Verify build passed.");
+			Assert::IsTrue(scenario.SavedResults.has_value(), "Verify results are saved.");
+			Assert::AreEqual(
+				OperationResults({{1, newResult}}),
+				scenario.SavedResults.value(),
+				"Verify the first build saves its results.");
+		}
+
+		// [[Fact]]
 		void Execute_Phase2PreviousResults_OlderThanGraph_Discarded() {
 			// The phase 2 graph was written after the phase 2 results were saved
 			auto scenario = BuildRunnerTestHarness::RunPhase2ResultsScenario(

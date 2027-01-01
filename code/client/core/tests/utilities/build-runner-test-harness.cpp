@@ -56,8 +56,12 @@ namespace Soup::Core::Build::UnitTests {
 		}
 
 		static std::stringstream SerializeGraph(
-			OperationId operationId, FileSystemState &fileSystemState, bool hasPreprocessor) {
-			auto generateResult = GenerateResult(CreateGraph(operationId), hasPreprocessor);
+			OperationId operationId,
+			FileSystemState &fileSystemState,
+			bool hasPreprocessor,
+			const std::string &argument = "Arguments") {
+			auto generateResult =
+				GenerateResult(CreateGraph(operationId, argument), hasPreprocessor);
 			auto files = std::set<FileId>();
 			auto content = std::stringstream();
 			GenerateResultWriter::Serialize(generateResult, files, fileSystemState, content);
@@ -71,17 +75,18 @@ namespace Soup::Core::Build::UnitTests {
 		/// <param name="graphTime">Write time of the saved operation graph</param>
 		/// <param name="generate">The generate step, it may replace the graph</param>
 		/// <param name="evaluate">The evaluate step of the package operations</param>
+		/// <param name="previousResults">The results saved with the graph, defaults to one for
+		/// operation 1</param>
 		static ResultsScenario RunResultsScenario(
 			std::optional<std::chrono::time_point<std::chrono::file_clock>> resultsTime,
 			std::chrono::time_point<std::chrono::file_clock> graphTime,
 			std::function<bool(MockFileSystem &, FileSystemState &)> generate,
-			std::function<bool(OperationGraph &, OperationResults &)> evaluate) {
+			std::function<bool(OperationGraph &, OperationResults &)> evaluate,
+			std::optional<OperationResults> previousResults = std::nullopt) {
 			auto graphFile =
 				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/generate-phase1.bgr");
 			auto resultsFile =
 				Path("C:/WorkingDirectory/my-package/out/HASH1/.soup/evaluate-phase1.bor");
-			auto previousResult = OperationResult(
-				true, ToFileTime(sys_days{January / 9 / 2024} + 12h), {}, {}, {}, std::nullopt);
 
 			auto steps = std::vector<std::function<bool(
 				MockFileSystem &, FileSystemState &, OperationGraph &, OperationResults &)>>();
@@ -104,11 +109,22 @@ namespace Soup::Core::Build::UnitTests {
 						std::make_shared<MockFile>(
 							SerializeGraph(1, fileSystemState, false), graphTime));
 					if (resultsTime.has_value()) {
+						auto savedResults =
+							previousResults.has_value()
+								? std::move(previousResults.value())
+								: OperationResults(
+									  {{1,
+										OperationResult(
+											true,
+											ToFileTime(sys_days{January / 9 / 2024} + 12h),
+											{},
+											{},
+											{},
+											std::nullopt)}});
 						fileSystem.CreateMockFile(
 							resultsFile,
 							std::make_shared<MockFile>(
-								SerializeResults(
-									OperationResults({{1, previousResult}}), fileSystemState),
+								SerializeResults(savedResults, fileSystemState),
 								resultsTime.value()));
 					}
 				},
@@ -306,7 +322,8 @@ namespace Soup::Core::Build::UnitTests {
 		}
 
 	private:
-		static OperationGraph CreateGraph(OperationId operationId) {
+		static OperationGraph CreateGraph(
+			OperationId operationId, const std::string &argument = "Arguments") {
 			return OperationGraph(
 				{
 					operationId,
@@ -318,7 +335,7 @@ namespace Soup::Core::Build::UnitTests {
 						CommandInfo(
 							Path("C:/WorkingDirectory/my-package/"),
 							Path("./Command.exe"),
-							{"Arguments"}),
+							{argument}),
 						{},
 						{},
 						{},
