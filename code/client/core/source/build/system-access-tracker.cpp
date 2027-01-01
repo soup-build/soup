@@ -173,6 +173,43 @@ namespace Soup::Core {
 			}
 		}
 
+		virtual void TouchPathRename(Path oldPath, Path newPath, bool wasBlocked) override final {
+			if (wasBlocked) {
+				// TODO: Warning
+				Log::Info("FileRenameBlocked: {} {}", oldPath.ToString(), newPath.ToString());
+			} else {
+				auto oldName = ToName(oldPath, Monitor::PathKind::Unknown);
+
+#ifdef TRACE_SYSTEM_ACCESS
+				Log::Diag("TouchPathRename {} {}", oldName, newPath.ToString());
+#endif
+
+				// The path itself is deleted under the old name and written under the new one
+				Remove(oldName);
+				auto newName = ToName(newPath, Monitor::PathKind::Unknown);
+				_deleted.erase(newName);
+				_output.insert(newName);
+
+				// What is there moves with a directory. What the operation deleted from it
+				// was deleted under the old name, and stays there.
+				auto oldDirectory = oldName + "/";
+				auto newDirectory = newName + "/";
+				MoveBelow(_input, oldDirectory, newDirectory);
+				MoveBelow(_inputMissing, oldDirectory, newDirectory);
+				MoveBelow(_enumeratedDirectory, oldDirectory, newDirectory);
+				MoveBelow(_output, oldDirectory, newDirectory);
+				MoveBelow(_deleteOnClose, oldDirectory, newDirectory);
+				MoveBelow(_kind, oldDirectory, newDirectory);
+
+				// Deleted to be replaced by what was moved in, which makes it an output
+				auto output = _output.lower_bound(newDirectory);
+				while (output != _output.end() && output->starts_with(newDirectory)) {
+					_deleted.erase(*output);
+					output++;
+				}
+			}
+		}
+
 		virtual void TouchPathDeleteOnClose(Path path, Monitor::PathKind kind) override final {
 			auto value = ToName(path, kind);
 
@@ -226,6 +263,42 @@ namespace Soup::Core {
 			}
 
 			return result;
+		}
+
+		/// <summary>
+		/// Move the names below a renamed directory to the same place below its new name
+		/// </summary>
+		static void MoveBelow(
+			std::set<std::string> &names,
+			const std::string &oldDirectory,
+			const std::string &newDirectory) {
+			auto moved = std::set<std::string>();
+			auto current = names.lower_bound(oldDirectory);
+			while (current != names.end() && current->starts_with(oldDirectory)) {
+				moved.insert(newDirectory + current->substr(oldDirectory.size()));
+				current = names.erase(current);
+			}
+
+			names.merge(moved);
+		}
+
+		/// <summary>
+		/// Move the kinds below a renamed directory, which replace what the new name had
+		/// </summary>
+		static void MoveBelow(
+			std::map<std::string, Monitor::PathKind> &kinds,
+			const std::string &oldDirectory,
+			const std::string &newDirectory) {
+			auto moved = std::map<std::string, Monitor::PathKind>();
+			auto current = kinds.lower_bound(oldDirectory);
+			while (current != kinds.end() && current->first.starts_with(oldDirectory)) {
+				moved.emplace(
+					newDirectory + current->first.substr(oldDirectory.size()), current->second);
+				current = kinds.erase(current);
+			}
+
+			moved.merge(kinds);
+			kinds = std::move(moved);
 		}
 
 		/// <summary>

@@ -1185,5 +1185,264 @@ namespace Soup::Core::UnitTests {
 				uut.GetOutput(),
 				"Verify output matches expected.");
 		}
+
+		// A file is deleted under its old name and written under its new one
+		// [[Fact]]
+		void TouchPathRename_WrittenFile_IsTransientAndOutput() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/File.tmp"), Monitor::PathKind::File, false);
+			uut.TouchPathRename(Path("C:/Root/File.tmp"), Path("C:/Root/File.out"), false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/File.out", Monitor::PathKind::Unknown}},
+				{},
+				{{"C:/Root/File.tmp", Monitor::PathKind::Unknown}});
+		}
+
+		// A renamed file that was there before the operation ran is gone under that name
+		// [[Fact]]
+		void TouchPathRename_NotWrittenFile_IsDeletedAndOutput() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/File.in"), Monitor::PathKind::File, true, false);
+			uut.TouchPathRename(Path("C:/Root/File.in"), Path("C:/Root/File.out"), false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/File.out", Monitor::PathKind::Unknown}},
+				{{"C:/Root/File.in", Monitor::PathKind::Unknown}},
+				{});
+		}
+
+		// What the operation wrote below a directory is there under its new name, and
+		// is still known as a file or a directory
+		// [[Fact]]
+		void TouchPathRename_Directory_OutputBelowIsMoved() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Work.partial/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(
+				Path("C:/Root/Work.partial/File.txt"), Monitor::PathKind::File, false);
+			uut.TouchPathWrite(
+				Path("C:/Root/Work.partial/Sub/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(
+				Path("C:/Root/Work.partial/Sub/Other.txt"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathRename(Path("C:/Root/Work.partial"), Path("C:/Root/Work"), false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/Work", Monitor::PathKind::Unknown},
+				 {"C:/Root/Work/File.txt", Monitor::PathKind::File},
+				 {"C:/Root/Work/Sub/", Monitor::PathKind::Directory},
+				 {"C:/Root/Work/Sub/Other.txt", Monitor::PathKind::Unknown}},
+				{},
+				{{"C:/Root/Work.partial", Monitor::PathKind::Unknown}});
+		}
+
+		// What the operation read below a directory is there under its new name
+		// [[Fact]]
+		void TouchPathRename_Directory_InputBelowIsMoved() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathRead(Path("C:/Root/Old/File.in"), Monitor::PathKind::File, true, false);
+			uut.TouchPathRename(Path("C:/Root/Old"), Path("C:/Root/New"), false);
+
+			VerifyAccess(
+				uut,
+				{{"C:/Root/New/File.in", Monitor::PathKind::File}},
+				{{"C:/Root/New", Monitor::PathKind::Unknown}},
+				{{"C:/Root/Old", Monitor::PathKind::Unknown}},
+				{});
+		}
+
+		// Only what is below the directory moves, not a name that starts the same
+		// [[Fact]]
+		void TouchPathRename_Directory_SiblingWithSamePrefixIsKept() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(
+				Path("C:/Root/Work.partial/File.txt"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathWrite(
+				Path("C:/Root/Work.partial2/File.txt"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathWrite(Path("C:/Root/Work.partial.txt"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathRename(Path("C:/Root/Work.partial"), Path("C:/Root/Work"), false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/Work", Monitor::PathKind::Unknown},
+				 {"C:/Root/Work.partial.txt", Monitor::PathKind::Unknown},
+				 {"C:/Root/Work.partial2/File.txt", Monitor::PathKind::Unknown},
+				 {"C:/Root/Work/File.txt", Monitor::PathKind::Unknown}},
+				{{"C:/Root/Work.partial", Monitor::PathKind::Unknown}},
+				{});
+		}
+
+		// A trailing separator says the path is a directory, the names are the same
+		// [[Fact]]
+		void TouchPathRename_Directory_WithSeparatorIsMoved() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Old/File.txt"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathRename(Path("C:/Root/Old/"), Path("C:/Root/New/"), false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/New/", Monitor::PathKind::Directory},
+				 {"C:/Root/New/File.txt", Monitor::PathKind::Unknown}},
+				{{"C:/Root/Old", Monitor::PathKind::Unknown}},
+				{});
+		}
+
+		// A file that was written before the rename and deleted after it was written by
+		// the operation
+		// [[Fact]]
+		void TouchPathRename_ThenDeleteBelow_IsTransient() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Old/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(Path("C:/Root/Old/File.txt"), Monitor::PathKind::File, false);
+			uut.TouchPathRename(Path("C:/Root/Old"), Path("C:/Root/New"), false);
+			uut.TouchPathDelete(Path("C:/Root/New/File.txt"), Monitor::PathKind::File, false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/New", Monitor::PathKind::Unknown}},
+				{},
+				{{"C:/Root/New/File.txt", Monitor::PathKind::Unknown},
+				 {"C:/Root/Old", Monitor::PathKind::Unknown}});
+		}
+
+		// A work directory that is filled, renamed, emptied and removed leaves nothing to
+		// check on the next build
+		// [[Fact]]
+		void TouchPathRename_WorkDirectoryRemoved_LeavesNothing() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Work.partial/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(
+				Path("C:/Root/Work.partial/File.txt"), Monitor::PathKind::File, false);
+			uut.TouchPathRename(Path("C:/Root/Work.partial"), Path("C:/Root/Work"), false);
+			uut.TouchPathDelete(Path("C:/Root/Work/File.txt"), Monitor::PathKind::File, false);
+			uut.TouchPathDelete(Path("C:/Root/Work/"), Monitor::PathKind::Directory, false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{},
+				{},
+				{{"C:/Root/Work", Monitor::PathKind::Unknown},
+				 {"C:/Root/Work.partial", Monitor::PathKind::Unknown},
+				 {"C:/Root/Work/File.txt", Monitor::PathKind::Unknown}});
+		}
+
+		// What was deleted from the directory before the rename was deleted under the
+		// old name
+		// [[Fact]]
+		void TouchPathRename_Directory_DeletedBelowIsKept() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathDelete(Path("C:/Root/Old/File.in"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathWrite(Path("C:/Root/Old/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDelete(Path("C:/Root/Old/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathRename(Path("C:/Root/Old"), Path("C:/Root/New"), false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/New", Monitor::PathKind::Unknown}},
+				{{"C:/Root/Old", Monitor::PathKind::Unknown},
+				 {"C:/Root/Old/File.in", Monitor::PathKind::Unknown}},
+				{{"C:/Root/Old/File.tmp", Monitor::PathKind::Unknown}});
+		}
+
+		// A directory that is deleted and replaced by a renamed one is written again,
+		// as a file that is deleted and written again is
+		// [[Fact]]
+		void TouchPathRename_OverDeletedDirectory_IsOutput() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathDelete(Path("C:/Root/New/File.txt"), Monitor::PathKind::File, false);
+			uut.TouchPathDelete(Path("C:/Root/New/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(Path("C:/Root/Old/"), Monitor::PathKind::Directory, false);
+			uut.TouchPathWrite(Path("C:/Root/Old/File.txt"), Monitor::PathKind::File, false);
+			uut.TouchPathRename(Path("C:/Root/Old"), Path("C:/Root/New"), false);
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/New", Monitor::PathKind::Unknown},
+				 {"C:/Root/New/File.txt", Monitor::PathKind::File}},
+				{},
+				{{"C:/Root/Old", Monitor::PathKind::Unknown}});
+		}
+
+		// A file that deletes itself when it is closed does so under the new name
+		// [[Fact]]
+		void TouchPathRename_Directory_DeleteOnCloseBelowIsMoved() {
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Old/File.tmp"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathDeleteOnClose(Path("C:/Root/Old/File.tmp"), Monitor::PathKind::Unknown);
+			uut.TouchPathRename(Path("C:/Root/Old"), Path("C:/Root/New"), false);
+			uut.VerifyResult();
+
+			VerifyAccess(
+				uut,
+				{},
+				{{"C:/Root/New", Monitor::PathKind::Unknown}},
+				{{"C:/Root/Old", Monitor::PathKind::Unknown}},
+				{{"C:/Root/New/File.tmp", Monitor::PathKind::Unknown}});
+		}
+
+		// A directory whose entries were read is still one under the new name
+		// [[Fact]]
+		void TouchPathRename_Directory_EnumeratedDirectoryBelowIsMoved() {
+			auto uut = SystemAccessTracker();
+			uut.TouchDirectoryEnumerate(Path("C:/Root/Old/Sub/"), false);
+			uut.TouchPathRename(Path("C:/Root/Old"), Path("C:/Root/New"), false);
+
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/New/Sub/", Monitor::PathKind::Directory}}),
+				uut.GetInput(),
+				"Verify input matches expected.");
+			Assert::AreEqual(
+				std::map<std::string, Monitor::PathKind>(
+					{{"C:/Root/New/Sub/", Monitor::PathKind::Directory}}),
+				uut.GetEnumeratedDirectory(),
+				"Verify enumerated directory matches expected.");
+		}
+
+		// A blocked rename moved nothing
+		// [[Fact]]
+		void TouchPathRename_Blocked_IsNotRecorded() {
+			// Register the test listener
+			auto testListener = std::make_shared<TestTraceListener>();
+			auto scopedTraceListener = ScopedTraceListenerRegister(testListener);
+
+			auto uut = SystemAccessTracker();
+			uut.TouchPathWrite(Path("C:/Root/Old/File.txt"), Monitor::PathKind::Unknown, false);
+			uut.TouchPathRename(Path("C:/Root/Old"), Path("C:/Root/New"), true);
+
+			VerifyAccess(uut, {}, {{"C:/Root/Old/File.txt", Monitor::PathKind::Unknown}}, {}, {});
+
+			// Verify expected logs
+			Assert::AreEqual(
+				std::vector<std::string>({
+					"INFO: FileRenameBlocked: C:/Root/Old C:/Root/New",
+				}),
+				testListener->GetMessages(),
+				"Verify log messages match expected.");
+		}
+
+	private:
+		static void VerifyAccess(
+			SystemAccessTracker &uut,
+			const std::map<std::string, Monitor::PathKind> &input,
+			const std::map<std::string, Monitor::PathKind> &output,
+			const std::map<std::string, Monitor::PathKind> &deleted,
+			const std::map<std::string, Monitor::PathKind> &transient) {
+			Assert::AreEqual(input, uut.GetInput(), "Verify input matches expected.");
+			Assert::AreEqual(output, uut.GetOutput(), "Verify output matches expected.");
+			Assert::AreEqual(deleted, uut.GetDeleted(), "Verify deleted matches expected.");
+			Assert::AreEqual(transient, uut.GetTransient(), "Verify transient matches expected.");
+		}
 	};
 }

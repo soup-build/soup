@@ -580,6 +580,67 @@ namespace Monitor::Tests {
 			result.VerifyNoRemainingEvents();
 		}
 
+		// A rename is reported as one, so that what is below a directory can be moved
+		// with it. The call does not say what the path is.
+		// [[Theory]]
+		// [[InlineData("rename")]]
+		// [[InlineData("renameat")]]
+		// [[InlineData("renameat2")]]
+		void Rename_Directory_IsReportedAsRename(std::string call) {
+			auto name = std::format("rename-directory-{}", call);
+			std::filesystem::create_directory(m_context.GetRoot() / name);
+			auto directory = m_context.GetFile(name);
+			auto renamed = m_context.GetFile(name + "-renamed");
+
+			auto result = m_context.Run({"syscall", call, directory, renamed});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("rename: {} {}", directory, renamed));
+			result.VerifyNoEventContaining("directory: ");
+			result.VerifyNoRemainingEvents();
+		}
+
+		// [[Fact]]
+		void Rename_File_IsReportedAsRename() {
+			m_context.WriteFile("rename-file.txt");
+			auto file = m_context.GetFile("rename-file.txt");
+			auto renamed = m_context.GetFile("rename-file-renamed.txt");
+
+			auto result = m_context.Run({"syscall", "rename", file, renamed});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("rename: {} {}", file, renamed));
+			result.VerifyNoEventContaining("file: ");
+			result.VerifyNoRemainingEvents();
+		}
+
+		// [[Fact]]
+		void Rename_Missing_IsNotReported() {
+			auto missing = m_context.GetFile("rename-missing");
+			auto renamed = m_context.GetFile("rename-missing-renamed");
+
+			auto result = m_context.Run({"syscall", "rename", missing, renamed});
+
+			result.VerifyExitCode(1);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// A file the operation wrote is still its output after the directory it is in
+		// was renamed, so asking about it under the new name does not make it an input.
+		// [[Fact]]
+		void Rename_OwnDirectory_FileBelowIsNotAnInput() {
+			auto directory = m_context.GetFile("rename-own-directory");
+			auto renamed = m_context.GetFile("rename-own-directory-renamed");
+
+			auto result = m_context.Run({"syscall", "mkdir-rename-stat", directory, renamed});
+
+			result.VerifyExitCode(0);
+			result.VerifyEvent(std::format("write: {}/", directory));
+			result.VerifyEvent(std::format("write: {}/file.txt", directory));
+			result.VerifyEvent(std::format("rename: {} {}", directory, renamed));
+			result.VerifyNoRemainingEvents();
+		}
+
 		// A pipe or a socket with a name is a file the operation made, with no open
 		// to show for it.
 		// [[Theory]]
@@ -916,6 +977,27 @@ namespace Monitor::Tests {
 			className, "Create_ThenDelete_IsWrittenThenDeleted(\"bind-unlink\")", [&]() {
 				testClass->Create_ThenDelete_IsWrittenThenDeleted("bind-unlink");
 			});
+		state +=
+			RunMonitorTest(className, "Rename_Directory_IsReportedAsRename(\"rename\")", [&]() {
+				testClass->Rename_Directory_IsReportedAsRename("rename");
+			});
+		state +=
+			RunMonitorTest(className, "Rename_Directory_IsReportedAsRename(\"renameat\")", [&]() {
+				testClass->Rename_Directory_IsReportedAsRename("renameat");
+			});
+		state +=
+			RunMonitorTest(className, "Rename_Directory_IsReportedAsRename(\"renameat2\")", [&]() {
+				testClass->Rename_Directory_IsReportedAsRename("renameat2");
+			});
+		state += RunMonitorTest(className, "Rename_File_IsReportedAsRename", [&]() {
+			testClass->Rename_File_IsReportedAsRename();
+		});
+		state += RunMonitorTest(className, "Rename_Missing_IsNotReported", [&]() {
+			testClass->Rename_Missing_IsNotReported();
+		});
+		state += RunMonitorTest(className, "Rename_OwnDirectory_FileBelowIsNotAnInput", [&]() {
+			testClass->Rename_OwnDirectory_FileBelowIsNotAnInput();
+		});
 		state += RunMonitorTest(className, "SystemCall_LinkCalls_AreReported", [&]() {
 			testClass->SystemCall_LinkCalls_AreReported();
 		});

@@ -496,8 +496,9 @@ namespace Monitor::Tests {
 
 			auto target = path + "-moved";
 			result = RunCall(0, {"MoveFileExW", path, target});
-			VerifyUnknown(result, std::format("read: {} exists", path), path);
-			VerifyUnknown(result, "write: " + target, target);
+			auto rename = std::format("rename: {} {}", path, target);
+			VerifyUnknown(result, rename, path);
+			VerifyUnknown(result, rename, target);
 			result.VerifyNoRemainingEvents();
 		}
 
