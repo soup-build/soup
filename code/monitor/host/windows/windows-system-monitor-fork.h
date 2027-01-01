@@ -1043,7 +1043,7 @@ namespace Monitor::Windows {
 
 		void OnGetFileAttributesTransactedA(
 			std::string_view fileName,
-			uint32_t result,
+			bool result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnGetFileAttributesTransactedA(fileName, result, attributes, wasBlocked);
@@ -1052,7 +1052,7 @@ namespace Monitor::Windows {
 
 		void OnGetFileAttributesTransactedW(
 			std::wstring_view fileName,
-			uint32_t result,
+			bool result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			_monitor1->OnGetFileAttributesTransactedW(fileName, result, attributes, wasBlocked);
