@@ -14,6 +14,17 @@ namespace Monitor::Tests {
 		ProcessTests(const TestContext &context) : m_context(context) {
 		}
 
+		// Without this event VerifyNoRemainingEvents skips everything, and passes.
+		// [[Fact]]
+		void Started_IsReported() {
+			auto result = m_context.Run({"exit", "0"});
+
+			result.VerifyExitCode(0);
+			result.Verify(
+				result.HasEventContaining("soup-monitor-test-started"),
+				"Verify the start of the program is reported");
+		}
+
 		// The exit code of the program is the exit code of the operation.
 		// [[Fact]]
 		void ExitCode_Zero() {
@@ -335,6 +346,8 @@ namespace Monitor::Tests {
 		auto className = "ProcessTests";
 		auto testClass = std::make_shared<ProcessTests>(context);
 		TestState state = {0, 0};
+		state += RunMonitorTest(
+			className, "Started_IsReported", [&]() { testClass->Started_IsReported(); });
 		state += RunMonitorTest(className, "ExitCode_Zero", [&]() { testClass->ExitCode_Zero(); });
 		state +=
 			RunMonitorTest(className, "ExitCode_NonZero", [&]() { testClass->ExitCode_NonZero(); });
