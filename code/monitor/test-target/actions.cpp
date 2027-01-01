@@ -122,6 +122,19 @@ namespace Monitor::TestTarget {
 		return std::filesystem::exists(path, error) ? 0 : 1;
 	}
 
+	/// <summary>
+	/// Tell the test that what the monitor saw up to here was this program being
+	/// started, by asking about a name the test knows
+	/// </summary>
+	export void Started() {
+		Exists("soup-monitor-test-started");
+	}
+
+	// Tell the test that what the monitor sees from here is a program being started
+	void Starting() {
+		Exists("soup-monitor-test-starting");
+	}
+
 	export int WriteFile(const char *path) {
 		auto file = std::ofstream(path);
 		file << "content" << std::endl;
@@ -162,6 +175,7 @@ namespace Monitor::TestTarget {
 	/// </summary>
 	export int RunProgram(
 		const std::string &program, const char *mode, const char *argument) {
+		Starting();
 #if defined(__linux__)
 		auto child = fork();
 		if (child < 0)

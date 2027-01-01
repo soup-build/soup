@@ -276,6 +276,7 @@ namespace Monitor::TestTarget {
 			DetachFromOutput();
 			close(ready[0]);
 			fcntl(ready[1], F_SETFD, FD_CLOEXEC);
+			Starting();
 			pthread_t thread;
 			pthread_create(&thread, nullptr, ExecFromThread, (void *)self.c_str());
 			sleep(WaitForeverSeconds);

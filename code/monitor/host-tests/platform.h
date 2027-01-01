@@ -92,6 +92,39 @@ namespace Monitor::Tests {
 		}
 
 		/// <summary>
+		/// What is reported for a read of a path that is too long to open. Linux has no
+		/// file with such a path, so its monitor leaves it out. The Windows monitor
+		/// reports it like any other open that failed.
+		/// </summary>
+		static std::vector<std::string> GetPathTooLongEvents(
+			[[maybe_unused]] const std::string &path) {
+			auto result = std::vector<std::string>();
+#if defined(_WIN32)
+			result.push_back(std::format("read: {} missing", path));
+#endif
+			return result;
+		}
+
+		/// <summary>
+		/// What is reported when the test program leaves a process behind. On Windows the
+		/// parent starts it with calls of its own, which look for the program and for the
+		/// working directory. On Linux it only forks.
+		/// </summary>
+		static std::vector<std::string> GetLeaveBehindEvents(
+			[[maybe_unused]] const std::string &program) {
+			auto result = std::vector<std::string>();
+#if defined(_WIN32)
+			char directory[MAX_PATH];
+			auto length = GetSystemDirectoryA(directory, MAX_PATH);
+			Assert::IsTrue(length > 0 && length < MAX_PATH, "Verify system directory is found");
+			auto workingDirectory = std::filesystem::path(directory).generic_string();
+			result.push_back(std::format("read: {} exists", program));
+			result.push_back(std::format("read: {}/ exists", workingDirectory));
+#endif
+			return result;
+		}
+
+		/// <summary>
 		/// Fail when the monitor still holds on to a process of an operation that is
 		/// over.
 		/// </summary>
