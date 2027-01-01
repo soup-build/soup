@@ -98,6 +98,11 @@ namespace Monitor::Tests {
 			Verified.insert(std::string(expected));
 		}
 
+		void VerifyEvents(const std::vector<std::string> &expected) const {
+			for (auto &event : expected)
+				VerifyEvent(event);
+		}
+
 		/// <summary>
 		/// Fail on an access that no VerifyEvent asked for. What a program does before
 		/// its main runs is different on every machine and is not looked at: the test

@@ -128,6 +128,7 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"read", file});
 
 			result.VerifyExitCode(1);
+			result.VerifyEvents(Platform::GetPathTooLongEvents(file));
 			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
@@ -236,11 +237,12 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"leave-behind", "1"});
 
 			result.VerifyExitCode(0);
-			result.VerifyNoRemainingEvents();
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
 			Platform::VerifyNothingAttached();
+			result.VerifyEvents(Platform::GetLeaveBehindEvents(m_context.GetTarget()));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// Killing a process may cut its work short, so the warning names it.
@@ -253,6 +255,7 @@ namespace Monitor::Tests {
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			result.VerifyLogContaining("1 process(es) of the operation had not exited");
 			result.VerifyLogContaining(std::format("({})", processIds[0]));
+			result.VerifyEvents(Platform::GetLeaveBehindEvents(m_context.GetTarget()));
 			result.VerifyNoRemainingEvents();
 		}
 
@@ -266,6 +269,7 @@ namespace Monitor::Tests {
 			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
 			TestContext::VerifyNotRunning(processIds);
 			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			result.VerifyEvents(Platform::GetLeaveBehindEvents(m_context.GetTarget()));
 			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
@@ -276,11 +280,12 @@ namespace Monitor::Tests {
 			auto result = m_context.Run({"leave-behind", "100"});
 
 			result.VerifyExitCode(0);
-			result.VerifyNoRemainingEvents();
 			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
 			VerifyEqual((size_t)100, processIds.size(), "Verify the processes were started");
 			TestContext::VerifyNotRunning(processIds);
 			Platform::VerifyNothingAttached();
+			result.VerifyEvents(Platform::GetLeaveBehindEvents(m_context.GetTarget()));
+			result.VerifyNoRemainingEvents();
 		}
 
 		// The warning counts every process, none missed and none counted twice.
@@ -290,6 +295,7 @@ namespace Monitor::Tests {
 
 			result.VerifyExitCode(0);
 			result.VerifyLogContaining("100 process(es) of the operation had not exited");
+			result.VerifyEvents(Platform::GetLeaveBehindEvents(m_context.GetTarget()));
 			result.VerifyNoRemainingEvents();
 		}
 
