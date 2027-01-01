@@ -211,6 +211,22 @@ namespace Monitor::Tests {
 			result.VerifyNoRemainingEvents();
 		}
 
+		// Without the flag to copy nothing is written on the other volume. A test cannot count
+		// on a second volume, so this gives the monitor the error that Windows was seen to give.
+		// [[Fact]]
+		void MoveFile_OtherVolume_TargetIsNotReported() {
+			auto log = std::make_shared<TestTraceListener>();
+			auto scopedLog = ScopedTraceListenerRegister(log);
+			auto recording = std::make_shared<RecordingMonitor>();
+			auto monitor = Monitor::Windows::WindowsSystemAccessMonitor(recording);
+
+			monitor.OnMoveFileExW(L"C:/a", L"D:/b", 0, false, ERROR_NOT_SAME_DEVICE, false);
+
+			auto events = recording->GetEvents();
+			Assert::AreEqual<size_t>(1, events.size(), "Verify one event");
+			Assert::AreEqual(std::string("read: C:/a exists"), events[0], "Verify source is read");
+		}
+
 		// Each of the calls reports a move that worked.
 		// [[Theory]]
 		// [[MemberData(MoveCalls)]]
@@ -815,6 +831,9 @@ namespace Monitor::Tests {
 			"MoveFile_IsReportedAsRename",
 			WindowsProcessTests::MoveCalls,
 			[&](const std::string &call) { testClass->MoveFile_IsReportedAsRename(call); });
+		state += RunMonitorTest(className, "MoveFile_OtherVolume_TargetIsNotReported", [&]() {
+			testClass->MoveFile_OtherVolume_TargetIsNotReported();
+		});
 		state += RunMonitorTheory(
 			className,
 			"CopyFile_MissingSource_IsReportedAsMissing",

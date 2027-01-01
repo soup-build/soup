@@ -4,7 +4,7 @@
 
 namespace Monitor::Windows {
 	/// The monitor wrapper that maps Windows Detour events to the shared events
-	class WindowsSystemAccessMonitor : public IWindowsSystemMonitor {
+	export class WindowsSystemAccessMonitor : public IWindowsSystemMonitor {
 	private:
 		std::shared_ptr<ISystemAccessMonitor> _monitor;
 
@@ -1207,10 +1207,11 @@ namespace Monitor::Windows {
 			TouchFileRead(existingFileName, PathKind::Unknown, exists, false);
 
 			// One that did not start wrote nothing, with any other error a part may have been
-			// written. A move to another volume is a copy.
+			// written. A move to another volume is a copy, and does not start when the program
+			// did not allow that. Then nothing is known about the target.
 			if (IsTransferRefused(error))
 				TouchFileRead(newFileName, PathKind::Unknown, true, false);
-			else if (!IsNotFound(error))
+			else if (!IsNotFound(error) && error != ERROR_NOT_SAME_DEVICE)
 				TouchFileWrite(newFileName, PathKind::Unknown, false);
 		}
 
