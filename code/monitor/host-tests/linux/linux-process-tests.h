@@ -755,6 +755,19 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
+		// The monitor starts the program of the operation, the operation did not
+		// read it. Looks at every event: the start of the program is what
+		// VerifyNoRemainingEvents leaves out.
+		// Linux only: it is the exec under ptrace that could be taken for an access.
+		// [[Fact]]
+		void Start_OwnProgram_IsNotReportedAsRead() {
+			auto result = m_context.Run({"exit", "0"});
+
+			result.VerifyExitCode(0);
+			result.VerifyNoEventContaining(m_context.GetTarget());
+			result.VerifyNoRemainingEvents();
+		}
+
 	private:
 		// The calls that take a directory and a name get the directory of the file,
 		// which the test program opens
@@ -1003,6 +1016,9 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
+		});
+		state += RunMonitorTest(className, "Start_OwnProgram_IsNotReportedAsRead", [&]() {
+			testClass->Start_OwnProgram_IsNotReportedAsRead();
 		});
 		return state;
 	}
