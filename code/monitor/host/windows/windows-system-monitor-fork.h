@@ -1131,18 +1131,20 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnMoveFileA(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnMoveFileA(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnMoveFileA(existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnMoveFileA(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnMoveFileW(existingFileName, newFileName, result, wasBlocked);
-			_monitor2->OnMoveFileW(existingFileName, newFileName, result, wasBlocked);
+			_monitor1->OnMoveFileW(existingFileName, newFileName, result, error, wasBlocked);
+			_monitor2->OnMoveFileW(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileExA(
@@ -1150,9 +1152,12 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnMoveFileExA(existingFileName, newFileName, flags, result, wasBlocked);
-			_monitor2->OnMoveFileExA(existingFileName, newFileName, flags, result, wasBlocked);
+			_monitor1->OnMoveFileExA(
+				existingFileName, newFileName, flags, result, error, wasBlocked);
+			_monitor2->OnMoveFileExA(
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 		}
 
 		void OnMoveFileExW(
@@ -1160,9 +1165,12 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			_monitor1->OnMoveFileExW(existingFileName, newFileName, flags, result, wasBlocked);
-			_monitor2->OnMoveFileExW(existingFileName, newFileName, flags, result, wasBlocked);
+			_monitor1->OnMoveFileExW(
+				existingFileName, newFileName, flags, result, error, wasBlocked);
+			_monitor2->OnMoveFileExW(
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 		}
 
 		void OnMoveFileTransactedA(
@@ -1170,11 +1178,12 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
 			_monitor1->OnMoveFileTransactedA(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 			_monitor2->OnMoveFileTransactedA(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 		}
 
 		void OnMoveFileTransactedW(
@@ -1182,11 +1191,12 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
 			_monitor1->OnMoveFileTransactedW(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 			_monitor2->OnMoveFileTransactedW(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 		}
 
 		void OnMoveFileWithProgressA(
@@ -1194,11 +1204,12 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
 			_monitor1->OnMoveFileWithProgressA(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 			_monitor2->OnMoveFileWithProgressA(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 		}
 
 		void OnMoveFileWithProgressW(
@@ -1206,11 +1217,12 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
 			_monitor1->OnMoveFileWithProgressW(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 			_monitor2->OnMoveFileWithProgressW(
-				existingFileName, newFileName, flags, result, wasBlocked);
+				existingFileName, newFileName, flags, result, error, wasBlocked);
 		}
 
 		void OnOpenEncryptedFileRawA(

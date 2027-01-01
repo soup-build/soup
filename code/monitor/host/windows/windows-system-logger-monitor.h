@@ -977,6 +977,7 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -986,6 +987,7 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName.data()) << " " << wasBlocked << std::endl;
@@ -996,6 +998,7 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t /*flags*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileExA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -1006,6 +1009,7 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t /*flags*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileExW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName) << " " << wasBlocked << std::endl;
@@ -1016,6 +1020,7 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t /*flags*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileTransactedA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -1026,6 +1031,7 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t /*flags*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileTransactedW: " << StringConverter::ToUTF8(existingFileName)
 					 << " -> " << StringConverter::ToUTF8(newFileName) << " " << wasBlocked
@@ -1037,6 +1043,7 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t /*flags*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileWithProgressA: " << existingFileName << " -> " << newFileName
 					 << " " << wasBlocked << std::endl;
@@ -1047,6 +1054,7 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t /*flags*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "MoveFileWithProgressW: " << StringConverter::ToUTF8(existingFileName)
 					 << " -> " << StringConverter::ToUTF8(newFileName.data()) << " " << wasBlocked

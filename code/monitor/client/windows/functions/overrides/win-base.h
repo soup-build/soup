@@ -1263,9 +1263,12 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 			result = Cache::WinBase::MoveFileA(lpExistingFileName, lpNewFileName);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1287,9 +1290,12 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 			result = Cache::WinBase::MoveFileW(lpExistingFileName, lpNewFileName);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1311,10 +1317,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 			result = Cache::WinBase::MoveFileExA(lpExistingFileName, lpNewFileName, dwFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(dwFlags);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1336,10 +1345,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 			result = Cache::WinBase::MoveFileExW(lpExistingFileName, lpNewFileName, dwFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(dwFlags);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1373,10 +1385,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				hTransaction);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(dwFlags);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1410,10 +1425,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				hTransaction);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(dwFlags);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1441,10 +1459,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpExistingFileName, lpNewFileName, lpProgressRoutine, lpData, dwFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(dwFlags);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -1472,10 +1493,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpExistingFileName, lpNewFileName, lpProgressRoutine, lpData, dwFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(dwFlags);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
