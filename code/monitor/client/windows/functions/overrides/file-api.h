@@ -96,14 +96,14 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 				lpFileName, dwDesiredAccess, dwShareMode, dwCreationDisposition, pCreateExParams);
 		}
 
-		// Before the message is sent, which can change the last error
-		auto attributes = GetFoundAttributes(lpFileName, result);
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(result);
-		message.AppendValue(attributes);
+		message.AppendValue(error);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -138,15 +138,15 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 				hTemplateFile);
 		}
 
-		// Before the message is sent, which can change the last error
-		auto attributes = GetFoundAttributes(lpFileName, result);
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(dwFlagsAndAttributes);
 		message.AppendValue(result);
-		message.AppendValue(attributes);
+		message.AppendValue(error);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -181,15 +181,15 @@ namespace Monitor::Windows::Functions::Overrides::FileApi {
 				hTemplateFile);
 		}
 
-		// Before the message is sent, which can change the last error
-		auto attributes = GetFoundAttributes(lpFileName, result);
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(dwCreationDisposition);
 		message.AppendValue(dwFlagsAndAttributes);
 		message.AppendValue(result);
-		message.AppendValue(attributes);
+		message.AppendValue(error);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;

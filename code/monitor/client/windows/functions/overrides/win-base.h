@@ -1,7 +1,6 @@
 #pragma once
 #include "../cache/win-base.h"
 #include "file-system-access-sandbox.h"
-#include "windows/path-attributes.h"
 
 namespace Monitor::Windows::Functions::Overrides::WinBase {
 	BOOL WINAPI CopyFileA(LPCSTR lpExistingFileName, LPCSTR lpNewFileName, BOOL bFailIfExists) {
@@ -21,15 +20,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
-		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(bFailIfExists);
 		message.AppendValue(result);
 		message.AppendValue(error);
-		message.AppendValue(existingAttributes);
-		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -52,15 +47,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
-		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(bFailIfExists);
 		message.AppendValue(result);
 		message.AppendValue(error);
-		message.AppendValue(existingAttributes);
-		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -87,14 +78,10 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		}
 
 		DWORD error = SUCCEEDED(result) ? ERROR_SUCCESS : HRESULT_CODE(result);
-		auto existingAttributes = GetCopyAttributes(pwszExistingFileName, error);
-		auto newAttributes = GetCopyAttributes(pwszNewFileName, error);
 		message.AppendValue(pwszExistingFileName);
 		message.AppendValue(pwszNewFileName);
 		message.AppendValue(SUCCEEDED(result));
 		message.AppendValue(error);
-		message.AppendValue(existingAttributes);
-		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -129,14 +116,10 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
-		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
 		message.AppendValue(error);
-		message.AppendValue(existingAttributes);
-		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -171,14 +154,10 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
-		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
 		message.AppendValue(error);
-		message.AppendValue(existingAttributes);
-		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -215,14 +194,10 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
-		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
 		message.AppendValue(error);
-		message.AppendValue(existingAttributes);
-		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -259,14 +234,10 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 		}
 
 		DWORD error = result ? ERROR_SUCCESS : GetLastError();
-		auto existingAttributes = GetCopyAttributes(lpExistingFileName, error);
-		auto newAttributes = GetCopyAttributes(lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
 		message.AppendValue(error);
-		message.AppendValue(existingAttributes);
-		message.AppendValue(newAttributes);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -420,13 +391,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpExtendedParameter);
 		}
 
-		// Before the message is sent, which can change the last error
-		auto attributes = GetFoundAttributes(lpFileName, result);
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(result);
-		message.AppendValue(attributes);
+		message.AppendValue(error);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -466,13 +437,13 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpExtendedParameter);
 		}
 
-		// Before the message is sent, which can change the last error
-		auto attributes = GetFoundAttributes(lpFileName, result);
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(result);
-		message.AppendValue(attributes);
+		message.AppendValue(error);
+		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
 		return result;

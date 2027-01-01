@@ -48,9 +48,10 @@ namespace Monitor::Windows {
 			uint32_t /*sharedMode*/,
 			uint32_t /*creationDisposition*/,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
+			TouchOpen(fileName, desiredAccess, result, error, attributes, wasBlocked);
 		}
 
 		void OnCreateFileA(
@@ -60,6 +61,7 @@ namespace Monitor::Windows {
 			uint32_t /*creationDisposition*/,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			// If the file will be deleted it is a transient file
@@ -68,7 +70,7 @@ namespace Monitor::Windows {
 				TouchFileDeleteOnClose(fileName, ToPathKind(attributes));
 			}
 
-			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
+			TouchOpen(fileName, desiredAccess, result, error, attributes, wasBlocked);
 		}
 
 		void OnCreateFileW(
@@ -78,6 +80,7 @@ namespace Monitor::Windows {
 			uint32_t /*creationDisposition*/,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
 			// If the file will be deleted it is a transient file
@@ -86,7 +89,7 @@ namespace Monitor::Windows {
 				TouchFileDeleteOnClose(fileName, ToPathKind(attributes));
 			}
 
-			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
+			TouchOpen(fileName, desiredAccess, result, error, attributes, wasBlocked);
 		}
 
 		void OnDefineDosDeviceW(
@@ -493,18 +496,9 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::Unknown,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+				existingFileName, newFileName, PathKind::Unknown, result, error, wasBlocked);
 		}
 
 		void OnPrivCopyFileExW(
@@ -512,18 +506,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::Unknown,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+				existingFileName, newFileName, PathKind::Unknown, result, error, wasBlocked);
 		}
 
 		// WinBase
@@ -535,18 +520,8 @@ namespace Monitor::Windows {
 			bool /*failIfExists*/,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
-			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::File,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+			TouchCopyFile(existingFileName, newFileName, PathKind::File, result, error, wasBlocked);
 		}
 
 		void OnCopyFileW(
@@ -555,18 +530,8 @@ namespace Monitor::Windows {
 			bool /*failIfExists*/,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
-			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::File,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+			TouchCopyFile(existingFileName, newFileName, PathKind::File, result, error, wasBlocked);
 		}
 
 		void OnCopyFile2(
@@ -574,18 +539,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::Unknown,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+				existingFileName, newFileName, PathKind::Unknown, result, error, wasBlocked);
 		}
 
 		// The flags can make this copy a directory, so success does not prove a file. The
@@ -595,18 +551,9 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::Unknown,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+				existingFileName, newFileName, PathKind::Unknown, result, error, wasBlocked);
 		}
 
 		void OnCopyFileExW(
@@ -614,18 +561,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::Unknown,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+				existingFileName, newFileName, PathKind::Unknown, result, error, wasBlocked);
 		}
 
 		void OnCopyFileTransactedA(
@@ -633,18 +571,9 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::Unknown,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+				existingFileName, newFileName, PathKind::Unknown, result, error, wasBlocked);
 		}
 
 		void OnCopyFileTransactedW(
@@ -652,18 +581,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) override final {
 			TouchCopyFile(
-				existingFileName,
-				newFileName,
-				PathKind::Unknown,
-				result,
-				error,
-				existingAttributes,
-				newAttributes,
-				wasBlocked);
+				existingFileName, newFileName, PathKind::Unknown, result, error, wasBlocked);
 		}
 
 		void OnCreateDirectoryExA(
@@ -707,9 +627,10 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t /*shareMode*/,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
+			TouchOpen(fileName, desiredAccess, result, error, attributes, wasBlocked);
 		}
 
 		void OnCreateFileTransactedW(
@@ -717,9 +638,10 @@ namespace Monitor::Windows {
 			uint32_t desiredAccess,
 			uint32_t /*shareMode*/,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
+			TouchOpen(fileName, desiredAccess, result, error, attributes, wasBlocked);
 		}
 
 		void OnCreateHardLinkA(
@@ -1239,12 +1161,21 @@ namespace Monitor::Windows {
 			return handle != (uint64_t)INVALID_HANDLE_VALUE;
 		}
 
-		// An open that failed wrote nothing, but it did find out what is at the path
+		// Nothing is at the path, or can be. Any other error is about something that is there.
+		static bool IsNotFound(uint32_t error) {
+			return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ||
+				   error == ERROR_INVALID_NAME || error == ERROR_BAD_PATHNAME ||
+				   error == ERROR_FILENAME_EXCED_RANGE || error == ERROR_INVALID_DRIVE ||
+				   error == ERROR_BAD_NETPATH || error == ERROR_BAD_NET_NAME;
+		}
+
+		// An open that failed wrote nothing, but it did find out whether the path is there
 		template <typename T>
 		void TouchOpen(
 			T fileName,
 			uint32_t desiredAccess,
 			uint64_t result,
+			uint32_t error,
 			uint32_t attributes,
 			bool wasBlocked) {
 			auto kind = ToPathKind(attributes);
@@ -1252,8 +1183,7 @@ namespace Monitor::Windows {
 			if (isWrite && (IsOpened(result) || wasBlocked)) {
 				TouchFileWrite(fileName, kind, wasBlocked);
 			} else {
-				// Pipes and devices have no attributes
-				bool exists = IsOpened(result) || attributes != INVALID_FILE_ATTRIBUTES;
+				bool exists = IsOpened(result) || !IsNotFound(error);
 				TouchFileRead(fileName, kind, exists, wasBlocked);
 			}
 		}
@@ -1266,33 +1196,30 @@ namespace Monitor::Windows {
 			PathKind kind,
 			bool result,
 			uint32_t error,
-			uint32_t existingAttributes,
-			uint32_t newAttributes,
 			bool wasBlocked) {
 			if (result || wasBlocked) {
 				auto copiedKind = result ? kind : PathKind::Unknown;
 				TouchFileRead(existingFileName, copiedKind, result, wasBlocked);
 				TouchFileWrite(newFileName, copiedKind, wasBlocked);
 			} else {
-				TouchFound(existingFileName, existingAttributes);
+				// There is one error for both names. When it can be about either of them they are
+				// reported as there, which at worst runs the operation again. A missing read is
+				// not an input, so that would lose one.
+				bool exists = error != ERROR_FILE_NOT_FOUND;
+				TouchFileRead(existingFileName, PathKind::Unknown, exists, wasBlocked);
+
+				// A copy that did not start wrote nothing, with any other error a part may have
+				// been written
 				if (IsCopyRefused(error))
-					TouchFound(newFileName, newAttributes);
-				else
+					TouchFileRead(newFileName, PathKind::Unknown, true, wasBlocked);
+				else if (!IsNotFound(error))
 					TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
 			}
 		}
 
-		// The copy did not start. With any other error a part may have been written.
 		static bool IsCopyRefused(uint32_t error) {
-			return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ||
-				   error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION ||
+			return error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION ||
 				   error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS;
-		}
-
-		// What is at a path that a call failed on
-		template <typename T> void TouchFound(T fileName, uint32_t attributes) {
-			bool exists = attributes != INVALID_FILE_ATTRIBUTES;
-			TouchFileRead(fileName, ToPathKind(attributes), exists, false);
 		}
 
 		// Making a directory with its parents asks for each parent, most are already there. A

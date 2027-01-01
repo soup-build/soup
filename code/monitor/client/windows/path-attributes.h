@@ -25,41 +25,6 @@ namespace Monitor::Windows {
 		return attributes;
 	}
 
-	/// The attributes of what is at the path of a call that failed, or
-	/// INVALID_FILE_ATTRIBUTES when nothing is. Most errors do not say whether the path is
-	/// there, so it is asked. Keeps the last error, which the program can read.
-	template <typename TChar> DWORD GetFailedAttributes(const TChar *path, DWORD callError) {
-		DWORD attributes = INVALID_FILE_ATTRIBUTES;
-
-		// Asking about a pipe would connect to it
-		bool isPipe = callError == ERROR_PIPE_BUSY ||
-					  (path != nullptr && path[0] == '\\' && path[1] == '\\' && path[2] == '.');
-		bool isMissing = callError == ERROR_FILE_NOT_FOUND || callError == ERROR_PATH_NOT_FOUND;
-		if (path != nullptr && !isPipe && !isMissing) {
-			auto error = GetLastError();
-			if constexpr (std::is_same_v<TChar, wchar_t>)
-				attributes = Functions::Cache::FileApi::GetFileAttributesW(path);
-			else
-				attributes = Functions::Cache::FileApi::GetFileAttributesA(path);
-			SetLastError(error);
-		}
-
-		return attributes;
-	}
-
-	/// The attributes of what an open found, also when it could not open it
-	template <typename TChar> DWORD GetFoundAttributes(const TChar *path, HANDLE handle) {
-		return handle == INVALID_HANDLE_VALUE ? GetFailedAttributes(path, GetLastError())
-											  : GetOpenedAttributes(handle);
-	}
-
-	/// The attributes of what is at one of the names of a copy that failed. The error can
-	/// be about the other name, so it does not say that this one is missing.
-	template <typename TChar> DWORD GetCopyAttributes(const TChar *path, DWORD error) {
-		return error == ERROR_SUCCESS ? INVALID_FILE_ATTRIBUTES
-									  : GetFailedAttributes(path, ERROR_SUCCESS);
-	}
-
 	/// The attributes that GetFileAttributesEx gave the program. The standard level is
 	/// the only one that can succeed.
 	DWORD GetReturnedAttributes(BOOL result, const void *fileInformation) {

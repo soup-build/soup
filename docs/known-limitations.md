@@ -22,3 +22,10 @@ The build cannot tell which files the program used, and it fails rather than rec
 
 ### Changes to the mode, owner or attributes of a file
 A change to the mode, the owner or the extended attributes of a file (`chmod`, `chown`, `setxattr` and their variants) is not tracked. A file is not an output of an operation that only does this to it, and the build does not compare any of the three.
+
+## Windows
+
+### Copies that fail
+When a copy fails, Windows gives one error for both names and does not say which of them it is about. Unless the error is that the source file was not found, the build records the source as a file that is there. It does the same for the target when access to it was denied, it was in use or it already existed.
+
+If the recorded file is not there, an operation that carries on after the failed copy and succeeds runs again on every build. Check that the source and the folder of the target exist before the copy.
