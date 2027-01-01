@@ -1,6 +1,14 @@
 ﻿#pragma once
 
 namespace Monitor::Windows {
+	/// What the client found out about a copy that failed. The attributes are
+	/// INVALID_FILE_ATTRIBUTES when nothing is there.
+	struct CopyFailure {
+		uint32_t Error;
+		uint32_t ExistingAttributes;
+		uint32_t NewAttributes;
+	};
+
 	class IWindowsSystemMonitor {
 	public:
 		virtual void OnInitialize() = 0;
@@ -186,11 +194,13 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnPrivCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 
 		// WinBase
@@ -199,37 +209,44 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool failIfExists,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool failIfExists,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFile2(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
-			uint64_t result,
+			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileExA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileTransactedA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnCopyFileTransactedW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) = 0;
 		virtual void OnCreateDirectoryExA(
 			std::string_view templateDirectory,

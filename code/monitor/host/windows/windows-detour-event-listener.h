@@ -727,16 +727,20 @@ namespace Monitor::Windows {
 					auto existingFileName = ReadStringValue(message, offset);
 					auto newFileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnPrivCopyFileExA(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnPrivCopyFileExA(
+						existingFileName, newFileName, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::PrivCopyFileExW: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnPrivCopyFileExW(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnPrivCopyFileExW(
+						existingFileName, newFileName, result, failure, wasBlocked);
 					break;
 				}
 
@@ -746,9 +750,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadStringValue(message, offset);
 					auto failIfExists = ReadBoolValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileA(
-						existingFileName, newFileName, failIfExists, result, wasBlocked);
+						existingFileName, newFileName, failIfExists, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileW: {
@@ -756,51 +761,60 @@ namespace Monitor::Windows {
 					auto newFileName = ReadWStringValue(message, offset);
 					auto failIfExists = ReadBoolValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileW(
-						existingFileName, newFileName, failIfExists, result, wasBlocked);
+						existingFileName, newFileName, failIfExists, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFile2: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
-					auto result = ReadUInt64Value(message, offset);
+					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCopyFile2(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnCopyFile2(
+						existingFileName, newFileName, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileExA: {
 					auto existingFileName = ReadStringValue(message, offset);
 					auto newFileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCopyFileExA(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnCopyFileExA(
+						existingFileName, newFileName, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileExW: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnCopyFileExW(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnCopyFileExW(
+						existingFileName, newFileName, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileTransactedA: {
 					auto existingFileName = ReadStringValue(message, offset);
 					auto newFileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileTransactedA(
-						existingFileName, newFileName, result, wasBlocked);
+						existingFileName, newFileName, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::CopyFileTransactedW: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto failure = ReadCopyFailure(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnCopyFileTransactedW(
-						existingFileName, newFileName, result, wasBlocked);
+						existingFileName, newFileName, result, failure, wasBlocked);
 					break;
 				}
 				case DetourEventType::CreateDirectoryExA: {
@@ -1383,6 +1397,13 @@ namespace Monitor::Windows {
 					throw std::runtime_error("Unknown detour event type");
 				}
 			}
+		}
+
+		CopyFailure ReadCopyFailure(MessageContent &message, uint32_t &offset) {
+			auto error = ReadUInt32Value(message, offset);
+			auto existingAttributes = ReadUInt32Value(message, offset);
+			auto newAttributes = ReadUInt32Value(message, offset);
+			return CopyFailure{error, existingAttributes, newAttributes};
 		}
 
 		bool ReadBoolValue(MessageContent &message, uint32_t &offset) {

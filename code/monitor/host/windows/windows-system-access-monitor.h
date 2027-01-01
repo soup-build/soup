@@ -50,14 +50,7 @@ namespace Monitor::Windows {
 			uint64_t result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			auto kind = ToPathKind(attributes);
-			bool isWrite = (desiredAccess & GENERIC_WRITE) != 0;
-			if (isWrite) {
-				TouchFileWrite(fileName, kind, wasBlocked);
-			} else {
-				bool exists = result != (uint64_t)INVALID_HANDLE_VALUE;
-				TouchFileRead(fileName, kind, exists, wasBlocked);
-			}
+			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
 		}
 
 		void OnCreateFileA(
@@ -69,21 +62,13 @@ namespace Monitor::Windows {
 			uint64_t result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			auto kind = ToPathKind(attributes);
-			bool isWrite = (desiredAccess & GENERIC_WRITE) != 0;
-			bool isDeleteOnClose = (flagsAndAttributes & FILE_FLAG_DELETE_ON_CLOSE) != 0;
-
 			// If the file will be deleted it is a transient file
-			if (isDeleteOnClose && !wasBlocked) {
-				TouchFileDeleteOnClose(fileName, kind);
+			bool isDeleteOnClose = (flagsAndAttributes & FILE_FLAG_DELETE_ON_CLOSE) != 0;
+			if (isDeleteOnClose && IsOpened(result) && !wasBlocked) {
+				TouchFileDeleteOnClose(fileName, ToPathKind(attributes));
 			}
 
-			if (isWrite) {
-				TouchFileWrite(fileName, kind, wasBlocked);
-			} else {
-				bool exists = result != (uint64_t)INVALID_HANDLE_VALUE;
-				TouchFileRead(fileName, kind, exists, wasBlocked);
-			}
+			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
 		}
 
 		void OnCreateFileW(
@@ -95,21 +80,13 @@ namespace Monitor::Windows {
 			uint64_t result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			auto kind = ToPathKind(attributes);
-			bool isWrite = (desiredAccess & GENERIC_WRITE) != 0;
-			bool isDeleteOnClose = (flagsAndAttributes & FILE_FLAG_DELETE_ON_CLOSE) != 0;
-
 			// If the file will be deleted it is a transient file
-			if (isDeleteOnClose && !wasBlocked) {
-				TouchFileDeleteOnClose(fileName, kind);
+			bool isDeleteOnClose = (flagsAndAttributes & FILE_FLAG_DELETE_ON_CLOSE) != 0;
+			if (isDeleteOnClose && IsOpened(result) && !wasBlocked) {
+				TouchFileDeleteOnClose(fileName, ToPathKind(attributes));
 			}
 
-			if (isWrite) {
-				TouchFileWrite(fileName, kind, wasBlocked);
-			} else {
-				bool exists = result != (uint64_t)INVALID_HANDLE_VALUE;
-				TouchFileRead(fileName, kind, exists, wasBlocked);
-			}
+			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
 		}
 
 		void OnDefineDosDeviceW(
@@ -515,20 +492,20 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
 		}
 
 		void OnPrivCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
 		}
 
 		// WinBase
@@ -539,11 +516,10 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool /*failIfExists*/,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			auto kind = result ? PathKind::File : PathKind::Unknown;
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, kind, result, wasBlocked);
-			TouchFileWrite(newFileName, kind, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::File, result, failure, wasBlocked);
 		}
 
 		void OnCopyFileW(
@@ -551,21 +527,20 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool /*failIfExists*/,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			auto kind = result ? PathKind::File : PathKind::Unknown;
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, kind, result, wasBlocked);
-			TouchFileWrite(newFileName, kind, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::File, result, failure, wasBlocked);
 		}
 
 		void OnCopyFile2(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
-			uint64_t result,
+			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			bool exists = result != (uint64_t)INVALID_HANDLE_VALUE;
-			TouchFileRead(existingFileName, PathKind::Unknown, exists, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
 		}
 
 		// The flags can make this copy a directory, so success does not prove a file. The
@@ -574,40 +549,40 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
 		}
 
 		void OnCopyFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
 		}
 
 		void OnCopyFileTransactedA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
 		}
 
 		void OnCopyFileTransactedW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			const CopyFailure &failure,
 			bool wasBlocked) override final {
-			// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-			TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
-			TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			TouchCopyFile(
+				existingFileName, newFileName, PathKind::Unknown, result, failure, wasBlocked);
 		}
 
 		void OnCreateDirectoryExA(
@@ -653,14 +628,7 @@ namespace Monitor::Windows {
 			uint64_t result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			auto kind = ToPathKind(attributes);
-			bool isWrite = (desiredAccess & GENERIC_WRITE) != 0;
-			if (isWrite) {
-				TouchFileWrite(fileName, kind, wasBlocked);
-			} else {
-				bool exists = result != (uint64_t)INVALID_HANDLE_VALUE;
-				TouchFileRead(fileName, kind, exists, wasBlocked);
-			}
+			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
 		}
 
 		void OnCreateFileTransactedW(
@@ -670,14 +638,7 @@ namespace Monitor::Windows {
 			uint64_t result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			auto kind = ToPathKind(attributes);
-			bool isWrite = (desiredAccess & GENERIC_WRITE) != 0;
-			if (isWrite) {
-				TouchFileWrite(fileName, kind, wasBlocked);
-			} else {
-				bool exists = result != (uint64_t)INVALID_HANDLE_VALUE;
-				TouchFileRead(fileName, kind, exists, wasBlocked);
-			}
+			TouchOpen(fileName, desiredAccess, result, attributes, wasBlocked);
 		}
 
 		void OnCreateHardLinkA(
@@ -1191,6 +1152,64 @@ namespace Monitor::Windows {
 				auto path = ToPath(fileName, kind);
 				_monitor->TouchPathWrite(std::move(path), kind, wasBlocked);
 			}
+		}
+
+		static bool IsOpened(uint64_t handle) {
+			return handle != (uint64_t)INVALID_HANDLE_VALUE;
+		}
+
+		// An open that failed wrote nothing, but it did find out what is at the path
+		template <typename T>
+		void TouchOpen(
+			T fileName,
+			uint32_t desiredAccess,
+			uint64_t result,
+			uint32_t attributes,
+			bool wasBlocked) {
+			auto kind = ToPathKind(attributes);
+			bool isWrite = (desiredAccess & GENERIC_WRITE) != 0;
+			if (isWrite && (IsOpened(result) || wasBlocked)) {
+				TouchFileWrite(fileName, kind, wasBlocked);
+			} else {
+				// Pipes and devices have no attributes
+				bool exists = IsOpened(result) || attributes != INVALID_FILE_ATTRIBUTES;
+				TouchFileRead(fileName, kind, exists, wasBlocked);
+			}
+		}
+
+		// The kind is that of both names when the copy worked
+		template <typename T>
+		void TouchCopyFile(
+			T existingFileName,
+			T newFileName,
+			PathKind kind,
+			bool result,
+			const CopyFailure &failure,
+			bool wasBlocked) {
+			if (result || wasBlocked) {
+				auto copiedKind = result ? kind : PathKind::Unknown;
+				TouchFileRead(existingFileName, copiedKind, result, wasBlocked);
+				TouchFileWrite(newFileName, copiedKind, wasBlocked);
+			} else {
+				TouchFound(existingFileName, failure.ExistingAttributes);
+				if (IsCopyRefused(failure.Error))
+					TouchFound(newFileName, failure.NewAttributes);
+				else
+					TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			}
+		}
+
+		// The copy did not start. With any other error a part may have been written.
+		static bool IsCopyRefused(uint32_t error) {
+			return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ||
+				   error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION ||
+				   error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS;
+		}
+
+		// What is at a path that a call failed on
+		template <typename T> void TouchFound(T fileName, uint32_t attributes) {
+			bool exists = attributes != INVALID_FILE_ATTRIBUTES;
+			TouchFileRead(fileName, ToPathKind(attributes), exists, false);
 		}
 
 		// Making a directory with its parents asks for each parent, most are already there. A

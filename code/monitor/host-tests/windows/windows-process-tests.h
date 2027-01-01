@@ -27,6 +27,14 @@ namespace Monitor::Tests {
 			 "CreateFileTransactedA",
 			 "CreateFileTransactedW"});
 
+		static constexpr auto CopyCalls = std::to_array<const char *>({"CopyFileA",
+																	   "CopyFileW",
+																	   "CopyFile2",
+																	   "CopyFileExA",
+																	   "CopyFileExW",
+																	   "CopyFileTransactedA",
+																	   "CopyFileTransactedW"});
+
 		static constexpr auto GetFileAttributesCalls = std::to_array<const char *>(
 			{"GetFileAttributesA",
 			 "GetFileAttributesW",
@@ -152,6 +160,44 @@ namespace Monitor::Tests {
 			result.VerifyNoRemainingEvents();
 		}
 
+		// A copy that failed wrote nothing, but it did look for both names.
+		// [[Theory]]
+		// [[MemberData(CopyCalls)]]
+		void CopyFile_MissingSource_IsReportedAsMissing(const std::string &call) {
+			auto source = m_context.GetFile("copy-missing");
+			auto target = m_context.GetFile("copy-missing-target");
+			auto result = RunCall(1, {call, source, target});
+			VerifyUnknown(result, std::format("read: {} missing", source), source);
+			VerifyUnknown(result, std::format("read: {} missing", target), target);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// The target cannot be replaced, so the copy does not start.
+		// [[Theory]]
+		// [[MemberData(CopyCalls)]]
+		void CopyFile_TargetIsDirectory_IsReportedAsRead(const std::string &call) {
+			m_context.WriteFile("copy-refused");
+			auto source = m_context.GetFile("copy-refused");
+			auto target = MakeDirectory("copy-refused-target");
+			auto result = RunCall(1, {call, source, target});
+			VerifyFile(result, std::format("read: {} exists", source), source);
+			VerifyDirectory(result, std::format("read: {}/ exists", target), target);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// [[Theory]]
+		// [[MemberData(CopyCalls)]]
+		void CopyFile_IsReportedAsReadAndWrite(const std::string &call) {
+			auto name = std::format("copy-any-{}", call);
+			m_context.WriteFile(name);
+			auto source = m_context.GetFile(name);
+			auto target = m_context.GetFile(name + "-target");
+			auto result = RunCall(0, {call, source, target});
+			result.VerifyEvent(std::format("read: {} exists", source));
+			result.VerifyEvent("write: " + target);
+			result.VerifyNoRemainingEvents();
+		}
+
 		// With COPY_FILE_DIRECTORY the call copies a directory, and the monitor does not
 		// see the flags.
 		// [[Fact]]
@@ -266,11 +312,44 @@ namespace Monitor::Tests {
 			result.VerifyNoRemainingEvents();
 		}
 
-		// A directory cannot be opened without the flag, which says nothing about the path.
+		// A directory cannot be opened without the flag, and it is there all the same. The
+		// question about it must not change the error, which the program can read.
 		// [[Theory]]
 		// [[MemberData(OpenCalls)]]
-		void CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown(const std::string &call) {
-			auto result = VerifyOpenFails(call, MakeDirectory("open-failed"));
+		void CreateFile_DirectoryWithoutBackup_IsReportedAsDirectory(const std::string &call) {
+			auto directory = MakeDirectory("open-failed");
+			auto result = RunCall(1, {call, directory, "read"});
+			Assert::AreEqual(
+				std::to_string(ERROR_ACCESS_DENIED), result.StandardOutput, "Verify last error");
+			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// An open that failed wrote nothing, but it did find out what is at the path.
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_WriteDirectory_IsReportedAsRead(const std::string &call) {
+			auto directory = MakeDirectory("open-write-failed");
+			auto result = RunCall(1, {call, directory, "write,create"});
+			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// [[Theory]]
+		// [[MemberData(OpenCalls)]]
+		void CreateFile_WriteMissing_IsReportedAsMissing(const std::string &call) {
+			auto path = m_context.GetFile("open-write-missing");
+			auto result = RunCall(1, {call, path, "write"});
+			VerifyUnknown(result, std::format("read: {} missing", path), path);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// Nothing was opened, so nothing is deleted when it is closed.
+		// [[Fact]]
+		void CreateFile_DeleteOnCloseFails_IsNotReportedAsDelete() {
+			auto directory = MakeDirectory("open-delete-failed");
+			auto result = RunCall(1, {"CreateFileW", directory, "read,delete,delete-on-close"});
+			VerifyDirectory(result, std::format("read: {}/ exists", directory), directory);
 			result.VerifyNoRemainingEvents();
 		}
 
@@ -278,8 +357,8 @@ namespace Monitor::Tests {
 		// [[MemberData(OpenCalls)]]
 		void CreateFile_Missing_IsReportedAsUnknown(const std::string &call) {
 			auto path = m_context.GetFile("open-missing");
-			auto result = VerifyOpenFails(call, path);
-			result.VerifyEvent(std::format("read: {} missing", path));
+			auto result = RunCall(1, {call, path, "read"});
+			VerifyUnknown(result, std::format("read: {} missing", path), path);
 			result.VerifyNoRemainingEvents();
 		}
 
@@ -470,6 +549,8 @@ namespace Monitor::Tests {
 			auto target = m_context.GetFile("not-a-file-copy");
 			result = RunCall(1, {"CopyFileW", path, target});
 			result.VerifyNoEventContaining("file: ");
+			VerifyDirectory(result, std::format("read: {}/ exists", path), path);
+			VerifyUnknown(result, std::format("read: {} missing", target), target);
 			Assert::IsTrue(std::filesystem::exists(path), "Verify path is still there");
 			result.VerifyNoRemainingEvents();
 		}
@@ -480,13 +561,6 @@ namespace Monitor::Tests {
 			auto result = RunCall(0, {call, file, options});
 			VerifyFile(result, std::format("read: {} exists", file), file);
 			result.VerifyNoRemainingEvents();
-		}
-
-		RunResult VerifyOpenFails(const std::string &call, const std::string &path) const {
-			auto result = RunCall(1, {call, path, "read"});
-			result.VerifyNoEventContaining("file: " + path);
-			result.VerifyNoEventContaining(path + "/");
-			return result;
 		}
 
 		void VerifyCallsOnEitherKind(const std::string &path) const {
@@ -609,22 +683,37 @@ namespace Monitor::Tests {
 		state += RunMonitorTest(className, "DeleteFile_IsReportedAsFile(\"DeleteFileTransactedW\")", [&]() {
 			testClass->DeleteFile_IsReportedAsFile("DeleteFileTransactedW");
 		});
-#if 0
-		// Skipped until a copy that failed is no longer reported as a missing source and a
-		// write
 		state += RunMonitorTest(className, "FileCalls_Directory_FailAndAreNotReportedAsFile", [&]() {
 			testClass->FileCalls_Directory_FailAndAreNotReportedAsFile();
 		});
 		state += RunMonitorTest(className, "FileCalls_Junction_FailAndAreNotReportedAsFile", [&]() {
 			testClass->FileCalls_Junction_FailAndAreNotReportedAsFile();
 		});
-#endif
 		state += RunMonitorTest(className, "CopyFile_IsReportedAsFiles(\"CopyFileA\")", [&]() {
 			testClass->CopyFile_IsReportedAsFiles("CopyFileA");
 		});
 		state += RunMonitorTest(className, "CopyFile_IsReportedAsFiles(\"CopyFileW\")", [&]() {
 			testClass->CopyFile_IsReportedAsFiles("CopyFileW");
 		});
+		state += RunMonitorTheory(
+			className,
+			"CopyFile_MissingSource_IsReportedAsMissing",
+			WindowsProcessTests::CopyCalls,
+			[&](const std::string &call) {
+				testClass->CopyFile_MissingSource_IsReportedAsMissing(call);
+			});
+		state += RunMonitorTheory(
+			className,
+			"CopyFile_TargetIsDirectory_IsReportedAsRead",
+			WindowsProcessTests::CopyCalls,
+			[&](const std::string &call) {
+				testClass->CopyFile_TargetIsDirectory_IsReportedAsRead(call);
+			});
+		state += RunMonitorTheory(
+			className,
+			"CopyFile_IsReportedAsReadAndWrite",
+			WindowsProcessTests::CopyCalls,
+			[&](const std::string &call) { testClass->CopyFile_IsReportedAsReadAndWrite(call); });
 		state += RunMonitorTest(className, "CopyFileEx_IsReportedAsUnknown", [&]() {
 			testClass->CopyFileEx_IsReportedAsUnknown();
 		});
@@ -668,13 +757,31 @@ namespace Monitor::Tests {
 			className, "CreateFile_Directory_IsReportedAsDirectory", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
 				testClass->CreateFile_Directory_IsReportedAsDirectory(call);
 			});
-#if 0
-		// Skipped until a directory that cannot be opened is no longer reported as missing
 		state += RunMonitorTheory(
-			className, "CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
-				testClass->CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown(call);
+			className,
+			"CreateFile_DirectoryWithoutBackup_IsReportedAsDirectory",
+			WindowsProcessTests::OpenCalls,
+			[&](const std::string &call) {
+				testClass->CreateFile_DirectoryWithoutBackup_IsReportedAsDirectory(call);
 			});
-#endif
+		state += RunMonitorTheory(
+			className,
+			"CreateFile_WriteDirectory_IsReportedAsRead",
+			WindowsProcessTests::OpenCalls,
+			[&](const std::string &call) {
+				testClass->CreateFile_WriteDirectory_IsReportedAsRead(call);
+			});
+		state += RunMonitorTheory(
+			className,
+			"CreateFile_WriteMissing_IsReportedAsMissing",
+			WindowsProcessTests::OpenCalls,
+			[&](const std::string &call) {
+				testClass->CreateFile_WriteMissing_IsReportedAsMissing(call);
+			});
+		state +=
+			RunMonitorTest(className, "CreateFile_DeleteOnCloseFails_IsNotReportedAsDelete", [&]() {
+				testClass->CreateFile_DeleteOnCloseFails_IsNotReportedAsDelete();
+			});
 		state += RunMonitorTheory(
 			className, "CreateFile_Missing_IsReportedAsUnknown", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
 				testClass->CreateFile_Missing_IsReportedAsUnknown(call);

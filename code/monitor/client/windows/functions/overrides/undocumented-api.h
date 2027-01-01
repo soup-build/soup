@@ -1,5 +1,6 @@
 #pragma once
 #include "../cache/undocumented-api.h"
+#include "windows/path-attributes.h"
 
 namespace Monitor::Windows::Functions::Overrides::UndocumentedApi {
 	int WINAPI EntryPoint(void) {
@@ -34,9 +35,12 @@ namespace Monitor::Windows::Functions::Overrides::UndocumentedApi {
 				dwCopyFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+		auto failure = CopyFailure(lpExistingFileName, lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		failure.Append(message);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -70,9 +74,12 @@ namespace Monitor::Windows::Functions::Overrides::UndocumentedApi {
 				dwCopyFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
+		auto failure = CopyFailure(lpExistingFileName, lpNewFileName, error);
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		failure.Append(message);
 		message.AppendValue(blockAccess);
 
 		return result;
