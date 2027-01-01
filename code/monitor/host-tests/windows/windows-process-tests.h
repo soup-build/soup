@@ -35,8 +35,8 @@ namespace Monitor::Tests {
 			 "GetFileAttributesTransactedA",
 			 "GetFileAttributesTransactedW"});
 
-		// Skips the transacted calls, which report a missing file as one that is there: bug
-		// 2 in docs/monitor-bugs.md. Use GetFileAttributesCalls again when it is fixed.
+		// Skips the transacted calls, the monitor reports a missing file as one that is
+		// there. Use GetFileAttributesCalls again when that is fixed.
 		static constexpr auto GetMissingFileAttributesCalls = std::to_array<const char *>(
 			{"GetFileAttributesA",
 			 "GetFileAttributesW",
@@ -610,8 +610,8 @@ namespace Monitor::Tests {
 			testClass->DeleteFile_IsReportedAsFile("DeleteFileTransactedW");
 		});
 #if 0
-		// Skipped, a copy that failed is reported as a missing source and a write: bug 1
-		// in docs/monitor-bugs.md
+		// Skipped until a copy that failed is no longer reported as a missing source and a
+		// write
 		state += RunMonitorTest(className, "FileCalls_Directory_FailAndAreNotReportedAsFile", [&]() {
 			testClass->FileCalls_Directory_FailAndAreNotReportedAsFile();
 		});
@@ -669,8 +669,7 @@ namespace Monitor::Tests {
 				testClass->CreateFile_Directory_IsReportedAsDirectory(call);
 			});
 #if 0
-		// Skipped, a directory that cannot be opened is reported as missing: bug 1 in
-		// docs/monitor-bugs.md
+		// Skipped until a directory that cannot be opened is no longer reported as missing
 		state += RunMonitorTheory(
 			className, "CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown", WindowsProcessTests::OpenCalls, [&](const std::string &call) {
 				testClass->CreateFile_DirectoryWithoutBackup_IsReportedAsUnknown(call);

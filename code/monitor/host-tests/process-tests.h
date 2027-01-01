@@ -392,8 +392,8 @@ namespace Monitor::Tests {
 			testClass->MissingWorkingDirectory_FailsOperation();
 		});
 #if !defined(_WIN32)
-		// Skipped on Windows, which reports a process without its name: bug 3 in
-		// docs/monitor-bugs.md
+		// Skipped until the Windows monitor reports the name of a process that is started
+		// with only a command line
 		state += RunMonitorTest(className, "LeftBehind_OneProcess_IsEnded", [&]() {
 			testClass->LeftBehind_OneProcess_IsEnded();
 		});
