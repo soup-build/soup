@@ -343,10 +343,11 @@ namespace Monitor::TestTarget {
 	}
 
 	/// <summary>
-	/// Connect to the monitor in the process with this id and send the first part of a
-	/// message, never the rest. Then end with the exit code.
+	/// Connect to the monitor in the process with this id and send it a message that is
+	/// only a number. Then end with the exit code.
 	/// </summary>
-	export int SendPart(const std::string &monitorProcessId, int exitCode) {
+	int SendToMonitor(
+		const std::string &monitorProcessId, uint32_t type, uint32_t value, int exitCode) {
 		// The name ends with a number that only the monitor knows
 		auto prefix = std::format("monitor.{}.", monitorProcessId);
 		auto name = std::string();
@@ -368,12 +369,53 @@ namespace Monitor::TestTarget {
 		if (pipe == INVALID_HANDLE_VALUE)
 			return Fail("opening the pipe failed");
 
-		// The type, MessageType::Part, the size of the content and the content
-		uint32_t message[] = {4, sizeof(uint32_t), 0};
+		// The type, the size of the content and the content
+		uint32_t message[] = {type, sizeof(value), value};
 		DWORD countWritten = 0;
 		auto isWritten = ::WriteFile(pipe, message, sizeof(message), &countWritten, nullptr);
 		CloseHandle(pipe);
 		return isWritten ? exitCode : Fail("writing to the pipe failed");
+	}
+
+	/// <summary>
+	/// Send the first part of a message and never the rest, MessageType::Part
+	/// </summary>
+	export int SendPart(const std::string &monitorProcessId, int exitCode) {
+		return SendToMonitor(monitorProcessId, 4, 0, exitCode);
+	}
+
+	/// <summary>
+	/// Say that a message could not be sent, MessageType::Shutdown
+	/// </summary>
+	export int SendFailure(const std::string &monitorProcessId, int exitCode) {
+		return SendToMonitor(monitorProcessId, 1, 1, exitCode);
+	}
+
+	/// <summary>
+	/// Start a child with a dll that does nothing in the place of the one of the monitor, so
+	/// it runs and never connects. Then end with the exit code.
+	/// </summary>
+	export int ChildNotMonitored(int exitCode) {
+		auto client = GetModuleHandleA("monitor-client.64.dll");
+		if (client == nullptr)
+			client = GetModuleHandleA("monitor-client.32.dll");
+		char clientPath[MAX_PATH];
+		char systemDirectory[MAX_PATH];
+		if (client == nullptr || GetModuleFileNameA(client, clientPath, MAX_PATH) == 0 ||
+			GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
+			return Fail("the dll of the monitor was not found");
+
+		// A dll that is in use can be renamed
+		auto original = std::string(clientPath) + ".original";
+		auto replacement = std::string(systemDirectory) + "\\version.dll";
+		if (!MoveFileA(clientPath, original.c_str()))
+			return Fail("renaming the dll of the monitor failed");
+		auto isReplaced = CopyFileA(replacement.c_str(), clientPath, TRUE);
+		auto result = isReplaced ? RunSelf("exit", "0") : Fail("replacing the dll failed");
+		::DeleteFileA(clientPath);
+		if (!MoveFileA(original.c_str(), clientPath))
+			result = Fail("restoring the dll of the monitor failed");
+		return result == 0 ? exitCode : result;
 	}
 
 	/// <summary>

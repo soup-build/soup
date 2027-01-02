@@ -691,26 +691,48 @@ namespace Monitor::Tests {
 		// The start of a message says that there was an access, not which one.
 		// [[Fact]]
 		void MessageCutOff_FailsOperation() {
-			auto outcome = std::string();
-			try {
-				auto result = m_context.Run({"send-part", GetMonitorProcessId(), "0"});
-				outcome = "The run ended without an error\n" + result.Describe();
-			} catch (const std::runtime_error &error) {
-				outcome = error.what();
-			}
-
-			Assert::AreEqual(
-				std::string(
-					"A process of the operation ended while it reported what it did, the "
-					"files it used are unknown"),
-				outcome,
-				"Verify error");
+			VerifyFails(
+				{"send-part", GetMonitorProcessId(), "0"},
+				"A process of the operation ended while it reported what it did, the files it "
+				"used are unknown");
 		}
 
 		// A program that failed has its own error, which must not be hidden.
 		// [[Fact]]
 		void MessageCutOff_ProgramFails_KeepsExitCode() {
 			auto result = m_context.Run({"send-part", GetMonitorProcessId(), "3"});
+
+			result.VerifyExitCode(3);
+		}
+
+		// A process says at its end that something it did could not be sent.
+		// [[Fact]]
+		void MessageNotSent_FailsOperation() {
+			VerifyFails(
+				{"send-failure", GetMonitorProcessId(), "0"},
+				"A process of the operation could not report what it did, the files it used are "
+				"unknown");
+		}
+
+		// [[Fact]]
+		void MessageNotSent_ProgramFails_KeepsExitCode() {
+			auto result = m_context.Run({"send-failure", GetMonitorProcessId(), "3"});
+
+			result.VerifyExitCode(3);
+		}
+
+		// The main program is monitored and a process it starts is not.
+		// [[Fact]]
+		void ChildNotMonitored_FailsOperation() {
+			VerifyFails(
+				{"child-not-monitored", "0"},
+				"A process that the operation started could not be monitored, the files it used "
+				"are unknown");
+		}
+
+		// [[Fact]]
+		void ChildNotMonitored_ProgramFails_KeepsExitCode() {
+			auto result = m_context.Run({"child-not-monitored", "3"});
 
 			result.VerifyExitCode(3);
 		}
@@ -752,6 +774,18 @@ namespace Monitor::Tests {
 				false,
 				false,
 				&manager);
+		}
+
+		void VerifyFails(std::vector<std::string> arguments, const std::string &expected) const {
+			auto outcome = std::string();
+			try {
+				auto result = m_context.Run(std::move(arguments));
+				outcome = "The run ended without an error\n" + result.Describe();
+			} catch (const std::runtime_error &error) {
+				outcome = error.what();
+			}
+
+			Assert::AreEqual(expected, outcome, "Verify error");
 		}
 
 		static std::string GetMonitorProcessId() {
@@ -1159,6 +1193,18 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "MessageCutOff_ProgramFails_KeepsExitCode", [&]() {
 			testClass->MessageCutOff_ProgramFails_KeepsExitCode();
+		});
+		state += RunMonitorTest(className, "MessageNotSent_FailsOperation", [&]() {
+			testClass->MessageNotSent_FailsOperation();
+		});
+		state += RunMonitorTest(className, "MessageNotSent_ProgramFails_KeepsExitCode", [&]() {
+			testClass->MessageNotSent_ProgramFails_KeepsExitCode();
+		});
+		state += RunMonitorTest(className, "ChildNotMonitored_FailsOperation", [&]() {
+			testClass->ChildNotMonitored_FailsOperation();
+		});
+		state += RunMonitorTest(className, "ChildNotMonitored_ProgramFails_KeepsExitCode", [&]() {
+			testClass->ChildNotMonitored_ProgramFails_KeepsExitCode();
 		});
 		state += RunMonitorTest(className, "Connections_AreClosed", [&]() {
 			testClass->Connections_AreClosed();

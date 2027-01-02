@@ -64,6 +64,10 @@ int main(int argc, char **argv) {
 		return WriteOutput(std::atoi(argument));
 	if (mode == "send-part")
 		return SendPart(argument, std::atoi(secondArgument));
+	if (mode == "send-failure")
+		return SendFailure(argument, std::atoi(secondArgument));
+	if (mode == "child-not-monitored")
+		return ChildNotMonitored(std::atoi(argument));
 	if (mode == "children-together")
 		return ChildrenTogether(std::atoi(argument), secondArgument);
 	if (mode == "child-together")

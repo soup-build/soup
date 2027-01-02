@@ -63,6 +63,8 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `output-while-busy <path>` | Windows. Asks for the path until a child has written more than the pipe of the output holds. Exit code 2 when the child cannot finish |
 | `write-output <size>` | Windows. Writes this many bytes to the output |
 | `send-part <process id> <exit code>` | Windows. Sends the monitor in that process the first part of a message and never the rest |
+| `send-failure <process id> <exit code>` | Windows. Tells the monitor in that process that a message could not be sent |
+| `child-not-monitored <exit code>` | Windows. Starts a child that runs without the dll of the monitor |
 
 The test program asks whether `soup-monitor-test-started` exists before it does anything else, and whether `soup-monitor-test-starting` exists before `spawn` and `spawn-program` start a program. `VerifyNoRemainingEvents()` uses these to leave out what the system does to start a program.
 

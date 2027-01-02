@@ -61,11 +61,15 @@ namespace Monitor::Windows {
 		// Written by the worker thread, read once it has ended
 		bool m_isCleanupFailed;
 		bool m_isMessageLost;
+		std::vector<DWORD> m_connectedProcessIds;
 		std::atomic<bool> m_workerFailed;
 		std::exception_ptr m_workerException = nullptr;
 
 		// Holds the process and everything it starts
 		Opal::System::SmartHandle m_jobHandle;
+
+		// Processes that were still running when the main process had ended
+		std::vector<DWORD> m_endedProcessIds;
 
 		// The exit code of a process the monitor ended, one no tool returns by itself
 		static constexpr UINT KilledExitCode = 0x534F5550;
@@ -371,8 +375,13 @@ namespace Monitor::Windows {
 			}
 
 			// Restart the process
-			auto hr = ResumeThread(m_threadHandle.Get());
-			(hr);
+			if (ResumeThread(m_threadHandle.Get()) == static_cast<DWORD>(-1)) {
+				// It would stay suspended, and the wait for it would never end
+				auto error = GetLastError();
+				TerminateJobObject(m_jobHandle.Get(), KilledExitCode);
+				StopWorkerThread(true);
+				throw std::runtime_error(std::format("ResumeThread failed: {}", error));
+			}
 		}
 
 		/// <summary>
@@ -388,35 +397,14 @@ namespace Monitor::Windows {
 				return;
 			}
 
-			auto waitResult = WaitForSingleObject(m_processHandle.Get(), INFINITE);
-
-			DebugTrace("WaitForExit Signal");
-			switch (waitResult) {
-				case WAIT_OBJECT_0:
-					// All good
-					break;
-				case WAIT_ABANDONED:
-					throw std::runtime_error("Execute WaitForSingleObject Abandoned");
-					break;
-				case WAIT_TIMEOUT:
-					throw std::runtime_error("Execute WaitForSingleObject Timeout");
-					break;
-				case WAIT_FAILED:
-					throw std::runtime_error(
-						std::format("Execute WaitForSingleObject Failed: {}", GetLastError()));
-					break;
-				default:
-					throw std::runtime_error("Execute WaitForSingleObject Failed Unknown");
+			// The worker thread has to end before an error is passed on
+			auto waitException = std::exception_ptr();
+			try {
+				WaitForMainProcess();
+			} catch (...) {
+				waitException = std::current_exception();
+				TerminateJobObject(m_jobHandle.Get(), KilledExitCode);
 			}
-
-			// Get the exit code
-			DWORD exitCode;
-			if (!GetExitCodeProcess(m_processHandle.Get(), &exitCode)) {
-				auto error = GetLastError();
-				throw std::runtime_error(
-					std::format("Execute GetExitCodeProcess Failed: {}", error));
-			}
-			m_exitCode = exitCode;
 
 			// Anything still running would write files no one records
 			auto isAllEnded = EndRemainingProcesses();
@@ -431,6 +419,10 @@ namespace Monitor::Windows {
 
 			if (m_workerFailed) {
 				std::rethrow_exception(m_workerException);
+			}
+
+			if (waitException != nullptr) {
+				std::rethrow_exception(waitException);
 			}
 
 			if (!isAllEnded) {
@@ -456,6 +448,18 @@ namespace Monitor::Windows {
 			if (m_exitCode == 0 && m_isMessageLost) {
 				throw std::runtime_error(
 					"A process of the operation ended while it reported what it did, the files it "
+					"used are unknown");
+			}
+
+			if (m_exitCode == 0 && m_eventListener.HasClientError()) {
+				throw std::runtime_error(
+					"A process of the operation could not report what it did, the files it used "
+					"are unknown");
+			}
+
+			if (m_exitCode == 0 && !IsEveryProcessSeen()) {
+				throw std::runtime_error(
+					"A process that the operation started could not be monitored, the files it "
 					"used are unknown");
 			}
 
@@ -537,6 +541,62 @@ namespace Monitor::Windows {
 			}
 		}
 
+		/// <summary>
+		/// Wait for the main process and get its exit code
+		/// </summary>
+		void WaitForMainProcess() {
+			auto waitResult = WaitForSingleObject(m_processHandle.Get(), INFINITE);
+
+			DebugTrace("WaitForExit Signal");
+			switch (waitResult) {
+				case WAIT_OBJECT_0:
+					// All good
+					break;
+				case WAIT_ABANDONED:
+					throw std::runtime_error("Execute WaitForSingleObject Abandoned");
+					break;
+				case WAIT_TIMEOUT:
+					throw std::runtime_error("Execute WaitForSingleObject Timeout");
+					break;
+				case WAIT_FAILED:
+					throw std::runtime_error(
+						std::format("Execute WaitForSingleObject Failed: {}", GetLastError()));
+					break;
+				default:
+					throw std::runtime_error("Execute WaitForSingleObject Failed Unknown");
+			}
+
+			// Get the exit code
+			DWORD exitCode;
+			if (!GetExitCodeProcess(m_processHandle.Get(), &exitCode)) {
+				auto error = GetLastError();
+				throw std::runtime_error(
+					std::format("Execute GetExitCodeProcess Failed: {}", error));
+			}
+			m_exitCode = exitCode;
+		}
+
+		/// <summary>
+		/// Every process that was started with the client in it has connected. One that was
+		/// ended before it could had not run any of its own code yet. Ids are used again, so
+		/// each connection counts for one process.
+		/// </summary>
+		bool IsEveryProcessSeen() const {
+			auto connected =
+				std::multiset<DWORD>(m_connectedProcessIds.begin(), m_connectedProcessIds.end());
+			auto result = true;
+			for (auto processId : m_eventListener.GetStartedProcessIds()) {
+				auto findConnected = connected.find(processId);
+				if (findConnected != connected.end())
+					connected.erase(findConnected);
+				else if (std::find(m_endedProcessIds.begin(), m_endedProcessIds.end(), processId) ==
+						 m_endedProcessIds.end())
+					result = false;
+			}
+
+			return result;
+		}
+
 		struct RemainingProcess {
 			DWORD Id;
 			std::string Name;
@@ -562,6 +622,7 @@ namespace Monitor::Windows {
 						// the job's list for a moment afterwards
 						auto processHandle = Opal::System::SmartHandle(handle);
 						if (WaitForSingleObject(handle, 0) == WAIT_TIMEOUT) {
+							m_endedProcessIds.push_back(processId);
 							remaining.push_back(
 								RemainingProcess{
 									processId,
@@ -583,7 +644,15 @@ namespace Monitor::Windows {
 						if (!TerminateJobObject(m_jobHandle.Get(), KilledExitCode))
 							terminateError = GetLastError();
 
-						if (GetJobProcessIds().empty()) {
+						auto leftIds = GetJobProcessIds();
+						for (auto processId : leftIds) {
+							// The first list can have one that had already exited by itself
+							if (std::find(processIds.begin(), processIds.end(), processId) ==
+								processIds.end())
+								m_endedProcessIds.push_back(processId);
+						}
+
+						if (leftIds.empty()) {
 							isDone = true;
 						} else if (GetTickCount64() - start > GiveUpMilliseconds) {
 							isEnded = false;
@@ -831,10 +900,11 @@ namespace Monitor::Windows {
 				m_workerException = std::current_exception();
 				m_workerFailed = true;
 
-				// Nothing listens to the process from here on. End it, so the wait for it
-				// returns and passes the error on, and it cannot do work that goes
+				// Nothing listens to the processes from here on. End them, so the wait for the
+				// main one returns and passes the error on, and they cannot do work that goes
 				// unrecorded.
-				TerminateProcess(m_processHandle.Get(), 1);
+				if (!TerminateJobObject(m_jobHandle.Get(), KilledExitCode))
+					TerminateProcess(m_processHandle.Get(), KilledExitCode);
 			}
 
 			// Cleanup
@@ -894,7 +964,13 @@ namespace Monitor::Windows {
 			// Open in Read-Only mode with overlapped operations enabled
 			// Turn on message type pipe in read mode with blocking waits
 			DWORD openMode = PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED;
-			DWORD pipeMode = PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT;
+			DWORD pipeMode =
+				PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
+
+			// Fail when another program already has a pipe with this name
+			if (m_pipes.size() == 1)
+				openMode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
+
 			DWORD maxInstances = PIPE_UNLIMITED_INSTANCES;
 			DWORD outBufferSize = 0;
 			DWORD inBufferSize = 0;
@@ -955,6 +1031,13 @@ namespace Monitor::Windows {
 		}
 
 		void AddClient(ServerPipeInstance &pipe) {
+			ULONG processId = 0;
+			if (!GetNamedPipeClientProcessId(pipe.PipeHandle.Get(), &processId)) {
+				throw std::runtime_error(
+					std::format("GetNamedPipeClientProcessId failed: {}", GetLastError()));
+			}
+
+			m_connectedProcessIds.push_back(processId);
 			pipe.IsConnected = true;
 			m_hasAnyClients = true;
 			m_activeClientCount++;

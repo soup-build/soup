@@ -18,6 +18,7 @@ namespace Monitor::Windows::Functions::Overrides::ProcessThreadsApi {
 		message.AppendValue(static_cast<uint32_t>(DetourEventType::CreateProcessA));
 
 		BOOL result = 0;
+		DWORD processId = 0;
 		bool wasDetoured = false;
 
 		// TODO: Get name from args if not passed in
@@ -64,6 +65,8 @@ namespace Monitor::Windows::Functions::Overrides::ProcessThreadsApi {
 				Cache::ProcessThreadsApi::CreateProcessA);
 
 			if (result) {
+				processId = lpInternalProcessInformation->dwProcessId;
+
 				// Perform the detour setup
 				CreateProcessInternals(lpInternalProcessInformation->hProcess);
 
@@ -83,6 +86,7 @@ namespace Monitor::Windows::Functions::Overrides::ProcessThreadsApi {
 		message.AppendValue(wasDetoured);
 		message.AppendValue(lpApplicationName);
 		message.AppendValue(result);
+		message.AppendValue(processId);
 
 		return result;
 	}
@@ -102,6 +106,7 @@ namespace Monitor::Windows::Functions::Overrides::ProcessThreadsApi {
 		message.AppendValue(static_cast<uint32_t>(DetourEventType::CreateProcessW));
 
 		BOOL result = 0;
+		DWORD processId = 0;
 		bool wasDetoured = false;
 
 		// TODO: Get name from args if not passed in
@@ -148,6 +153,8 @@ namespace Monitor::Windows::Functions::Overrides::ProcessThreadsApi {
 				Cache::ProcessThreadsApi::CreateProcessW);
 
 			if (result) {
+				processId = lpInternalProcessInformation->dwProcessId;
+
 				// Perform the detour setup
 				CreateProcessInternals(lpInternalProcessInformation->hProcess);
 
@@ -167,6 +174,7 @@ namespace Monitor::Windows::Functions::Overrides::ProcessThreadsApi {
 		message.AppendValue(wasDetoured);
 		message.AppendValue(lpApplicationName);
 		message.AppendValue(result);
+		message.AppendValue(processId);
 
 		return result;
 	}
