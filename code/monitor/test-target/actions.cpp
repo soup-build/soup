@@ -14,6 +14,7 @@ module;
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #if defined(__linux__)
 #include <fcntl.h>

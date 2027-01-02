@@ -25,6 +25,15 @@ A change to the mode, the owner or the extended attributes of a file (`chmod`, `
 
 ## Windows
 
+### Processes at the same time
+On Windows the build follows at most 1024 processes of one operation at the same time. An operation that goes past that fails with:
+
+```
+The operation has more than 1024 processes running at the same time, the monitor cannot follow more
+```
+
+There is no setting to raise it. Run fewer processes at once.
+
 ### Copies that fail
 When a copy fails, Windows gives one error for both names and does not say which of them it is about. Unless the error is that the source file was not found, the build records the source as a file that is there. It does the same for the target when access to it was denied, it was in use or it already existed. When a path was not found, or a move to another volume was not allowed to copy, the target is not recorded. With any other error a part of the target may have been written, so it is recorded as written. All of this also goes for a move that fails.
 

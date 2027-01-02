@@ -280,14 +280,19 @@ namespace Monitor::Tests {
 			const std::string &workingDirectory,
 			std::vector<std::string> arguments,
 			bool throwOnWrite,
-			bool partialMonitor = false) const {
+			bool partialMonitor = false,
+			IMonitorProcessManager *manager = nullptr) const {
+			// A test can bring a manager with other limits than the one builds use
+			if (manager == nullptr)
+				manager = m_manager.get();
+
 			auto log = std::make_shared<TestTraceListener>();
 			auto scopedLog = ScopedTraceListenerRegister(log);
 
 			auto monitor = std::make_shared<RecordingMonitor>();
 			monitor->ThrowOnWrite = throwOnWrite;
 
-			auto process = m_manager->CreateMonitorProcess(
+			auto process = manager->CreateMonitorProcess(
 				Path::Parse(executable),
 				std::move(arguments),
 				Path::Parse(workingDirectory),

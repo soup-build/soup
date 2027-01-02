@@ -11,18 +11,17 @@
 namespace Monitor::Windows {
 	/// <summary>
 	/// The Pipe Server Instance that keeps track of the required state for each individual
-	/// connection to a client.
+	/// connection to a client. It must not move or go away while HasPendingIO is set.
 	/// </summary>
 	struct ServerPipeInstance {
-		OVERLAPPED Overlap;
-		Opal::System::SmartHandle EventHandle;
+		OVERLAPPED Overlap = {};
 		Opal::System::SmartHandle PipeHandle;
 		Message Message;
 
 		// The content received so far of a message that is sent in several parts
 		std::vector<uint8_t> PartialContent;
-		bool IsConnected;
-		bool HasPendingIO;
+		bool IsConnected = false;
+		bool HasPendingIO = false;
 	};
 
 	/// <summary>
@@ -46,12 +45,22 @@ namespace Monitor::Windows {
 
 		// Runtime
 		std::thread m_workerThread;
-		std::array<ServerPipeInstance, 4> m_pipes;
-		std::array<HANDLE, 4> m_rawEventHandles;
-		bool m_hasAnyClients;
-		int m_activeClientCount;
+		std::string m_pipeName;
+		Opal::System::SmartHandle m_completionPort;
 
-		std::atomic<bool> m_processRunning;
+		// The pipe instances that are kept ready for the next processes to connect
+		static constexpr size_t FreePipeCount = 4;
+		std::vector<std::unique_ptr<ServerPipeInstance>> m_pipes;
+		size_t m_maxConnections;
+		size_t m_activeClientCount;
+		bool m_hasAnyClients;
+
+		// The worker thread is not to wait for the open connections to close
+		std::atomic<bool> m_isAbandoned;
+
+		// Written by the worker thread, read once it has ended
+		bool m_isCleanupFailed;
+		bool m_isMessageLost;
 		std::atomic<bool> m_workerFailed;
 		std::exception_ptr m_workerException = nullptr;
 
@@ -89,7 +98,8 @@ namespace Monitor::Windows {
 			bool enableAccessChecks,
 			bool partialMonitor,
 			std::vector<Path> allowedReadAccess,
-			std::vector<Path> allowedWriteAccess)
+			std::vector<Path> allowedWriteAccess,
+			size_t maxConnections)
 			: m_executable(executable),
 			  m_arguments(std::move(arguments)),
 			  m_workingDirectory(workingDirectory),
@@ -106,9 +116,16 @@ namespace Monitor::Windows {
 			  m_partialMonitor(partialMonitor),
 			  m_allowedReadAccess(std::move(allowedReadAccess)),
 			  m_allowedWriteAccess(std::move(allowedWriteAccess)),
-			  m_pipes(),
-			  m_rawEventHandles(),
 			  m_workerThread(),
+			  m_pipeName(),
+			  m_completionPort(),
+			  m_pipes(),
+			  m_maxConnections(maxConnections),
+			  m_activeClientCount(0),
+			  m_hasAnyClients(false),
+			  m_isAbandoned(false),
+			  m_isCleanupFailed(false),
+			  m_isMessageLost(false),
 			  m_workerFailed(false),
 			  m_jobHandle(),
 			  m_threadHandle(),
@@ -341,13 +358,17 @@ namespace Monitor::Windows {
 					std::format("DetourCopyPayloadToProcess failed: {}", GetLastError()));
 			}
 
-			// Initialize the pipes so they are ready for the process and the worker thread
-			InitializePipes(payload.nTraceProcessId, payload.nTraceChildId);
+			try {
+				// Initialize the pipes so they are ready for the process and the worker thread
+				InitializePipes(payload.nTraceProcessId, payload.nTraceChildId);
 
-			// Create the worker thread that will act as the pipe server
-			m_processRunning = true;
-			m_workerFailed = false;
-			m_workerThread = std::thread(&WindowsMonitorProcess::WorkerThread, std::ref(*this));
+				// Create the worker thread that will act as the pipe server
+				m_workerThread = std::thread(&WindowsMonitorProcess::WorkerThread, std::ref(*this));
+			} catch (...) {
+				// There is no worker thread to do this
+				CleanupConnections();
+				throw;
+			}
 
 			// Restart the process
 			auto hr = ResumeThread(m_threadHandle.Get());
@@ -370,7 +391,6 @@ namespace Monitor::Windows {
 			auto waitResult = WaitForSingleObject(m_processHandle.Get(), INFINITE);
 
 			DebugTrace("WaitForExit Signal");
-			m_processRunning = false;
 			switch (waitResult) {
 				case WAIT_OBJECT_0:
 					// All good
@@ -405,10 +425,9 @@ namespace Monitor::Windows {
 			m_stdOutWriteHandle.Close();
 			m_stdErrWriteHandle.Close();
 
+			// Wait for the worker thread to exit, it reads the output too
+			auto stopError = StopWorkerThread(isAllEnded);
 			ReadAllAvailableStandardOutput();
-
-			// Wait for the worker thread to exit
-			m_workerThread.join();
 
 			if (m_workerFailed) {
 				std::rethrow_exception(m_workerException);
@@ -419,6 +438,11 @@ namespace Monitor::Windows {
 					"Processes of the operation could not be ended, the build cannot continue");
 			}
 
+			if (stopError != ERROR_SUCCESS) {
+				throw std::runtime_error(
+					std::format("PostQueuedCompletionStatus failed: {}", stopError));
+			}
+
 			// Nothing was seen of a program that succeeded, recording that would keep it from
 			// running again. One that failed has its own error and is not recorded.
 			if (m_exitCode == 0 && !m_hasAnyClients && !m_partialMonitor) {
@@ -426,6 +450,20 @@ namespace Monitor::Windows {
 					std::format(
 						"The program could not be monitored, the files it used are unknown: {}",
 						m_executable.ToString()));
+			}
+
+			// Recording what is known would leave out an input or an output
+			if (m_exitCode == 0 && m_isMessageLost) {
+				throw std::runtime_error(
+					"A process of the operation ended while it reported what it did, the files it "
+					"used are unknown");
+			}
+
+			// The monitor is in a state that should not exist, do not trust what it recorded.
+			// Last, so it does not hide an error of the program or one from above.
+			if (m_exitCode == 0 && m_isCleanupFailed) {
+				throw std::runtime_error(
+					"The connections of the monitor could not be closed, the build cannot continue");
 			}
 
 			m_isFinished = true;
@@ -707,6 +745,29 @@ namespace Monitor::Windows {
 		}
 
 		/// <summary>
+		/// Let the worker thread finish what the processes sent and wait for it to end.
+		/// Returns the error when it could not be told to.
+		/// </summary>
+		DWORD StopWorkerThread(bool isAllEnded) {
+			// A process that could not be ended may stay connected, do not wait for it
+			if (!isAllEnded)
+				m_isAbandoned = true;
+
+			// This is queued behind every client that connected. Without it the worker
+			// thread sees that it is abandoned the next time it stops waiting.
+			DWORD error = ERROR_SUCCESS;
+			if (!PostQueuedCompletionStatus(m_completionPort.Get(), 0, 0, nullptr)) {
+				error = GetLastError();
+				m_isAbandoned = true;
+			}
+
+			m_workerThread.join();
+			m_completionPort.Close();
+
+			return error;
+		}
+
+		/// <summary>
 		/// The main entry point for the worker thread that will monitor incoming messages from all
 		/// client connections.
 		/// </summary>
@@ -714,56 +775,57 @@ namespace Monitor::Windows {
 			try {
 				DebugTrace("WorkerThread Start");
 
-				// Read until we get a client and then all clients disconnect
-				m_hasAnyClients = false;
-				m_activeClientCount = 0;
-				while ((!m_hasAnyClients || m_activeClientCount > 0) && m_processRunning) {
-					// Wait for any of the pipe instances to signal
-					// This indicates that either a client connected to wrote to
-					// and open connection.
-					// Check every once in awhile if the process has terminated unexpectedly
-					bool waitForAll = false;
+				// Read until the processes have ended and everything they sent is handled
+				const DWORD DrainMilliseconds = 10000;
+				ULONGLONG stopTime = 0;
+				auto outputTime = GetTickCount64();
+				auto isStopping = false;
+				while ((!isStopping || m_activeClientCount > 0) && !m_isAbandoned) {
+					// Wait for a client to connect, write to an open connection or disconnect
 					DWORD timeoutMilliseconds = 1000;
-					DebugTrace("WorkerThread WaitForMultipleObjects");
-					auto waitResult = WaitForMultipleObjects(
-						static_cast<DWORD>(m_rawEventHandles.size()),
-						m_rawEventHandles.data(),
-						waitForAll,
+					DWORD bytesTransferred = 0;
+					ULONG_PTR key = 0;
+					OVERLAPPED *overlapped = nullptr;
+					DebugTrace("WorkerThread GetQueuedCompletionStatus");
+					auto isSuccess = GetQueuedCompletionStatus(
+						m_completionPort.Get(),
+						&bytesTransferred,
+						&key,
+						&overlapped,
 						timeoutMilliseconds);
-					switch (waitResult) {
-						case WAIT_TIMEOUT:
-							if (!m_processRunning) {
-								if (m_hasAnyClients)
-									m_eventListener.LogError(
-										"Main process exited while children still running");
-								else
-									m_eventListener.LogError("Main process never connected");
-								continue;
-							} else {
-								// Check for any standard output
-								// TODO: Look into using events or peeking
-								ReadAllAvailableStandardOutput();
-
-								// The process hasn't done anything for awhile.
-								// Continue waiting...
-								continue;
-							}
-
-						case WAIT_FAILED:
+					DWORD error = isSuccess ? ERROR_SUCCESS : GetLastError();
+					if (overlapped != nullptr) {
+						auto &pipe = *reinterpret_cast<ServerPipeInstance *>(key);
+						HandlePipeEvent(pipe, error, bytesTransferred);
+						AddFreePipes();
+					} else if (isSuccess) {
+						DebugTrace("WorkerThread Stopping");
+						isStopping = true;
+						stopTime = GetTickCount64();
+					} else if (error == WAIT_TIMEOUT) {
+						// The connections of processes that have ended close by themselves
+						if (isStopping && GetTickCount64() - stopTime > DrainMilliseconds) {
 							throw std::runtime_error(
-								std::format("WaitForMultipleObjects failed: {}", GetLastError()));
+								"A connection to the monitor is still open after the processes "
+								"of the operation ended");
+						}
+					} else {
+						throw std::runtime_error(
+							std::format("GetQueuedCompletionStatus failed: {}", error));
 					}
 
-					// Determine which pipe completed the operation.
-					auto pipeIndex = waitResult - WAIT_OBJECT_0;
-					if (pipeIndex < 0 || pipeIndex > (m_rawEventHandles.size() - 1)) {
-						throw std::runtime_error("The event signaled outside the range of pipes");
+					// Also while messages keep coming, a process that has filled the pipe of its
+					// output waits for this
+					// TODO: Look into using events or peeking
+					auto isQuiet = overlapped == nullptr && !isSuccess;
+					if (isQuiet || GetTickCount64() - outputTime >= timeoutMilliseconds) {
+						ReadAllAvailableStandardOutput();
+						outputTime = GetTickCount64();
 					}
-
-					// Handle the event
-					DebugTrace("Handle Event ", pipeIndex);
-					HandlePipeEvent(m_pipes[pipeIndex]);
 				}
+
+				if (!m_hasAnyClients)
+					m_eventListener.LogError("Main process never connected");
 			} catch (...) {
 				DebugTrace("WorkerThread Failed");
 				m_workerException = std::current_exception();
@@ -776,7 +838,7 @@ namespace Monitor::Windows {
 			}
 
 			// Cleanup
-			CleanupConnections();
+			m_isCleanupFailed = !CleanupConnections();
 		}
 
 		/// <summary>
@@ -784,33 +846,41 @@ namespace Monitor::Windows {
 		/// </summary>
 		void InitializePipes(int32_t traceProcessId, int32_t traceChildId) {
 			DebugTrace("InitializePipes");
-			for (auto i = 0u; i < m_pipes.size(); i++) {
-				// Create an unamed event object for this instance that is in the signaled state
-				SECURITY_ATTRIBUTES *eventAttributes = nullptr;
-				bool isManualReset = true;
-				bool initialState = true;
-				const char *eventName = nullptr;
-				auto eventHandle =
-					CreateEventA(eventAttributes, isManualReset, initialState, eventName);
-				if (eventHandle == NULL) {
+			m_pipeName = std::format("{}.{}.{}", TBLOG_PIPE_NAMEA, traceProcessId, traceChildId);
+
+			// One queue for the events of all pipes, it has no limit on their number
+			DWORD concurrentThreads = 1;
+			auto completionPort =
+				CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, concurrentThreads);
+			if (completionPort == NULL) {
+				throw std::runtime_error(
+					std::format("CreateIoCompletionPort failed: {}", GetLastError()));
+			}
+
+			m_completionPort = Opal::System::SmartHandle(completionPort);
+
+			AddFreePipes();
+		}
+
+		/// <summary>
+		/// Keep a few pipe instances without a client. A process that finds none waits, and
+		/// gives up when that takes too long.
+		/// </summary>
+		void AddFreePipes() {
+			while (m_pipes.size() - m_activeClientCount < FreePipeCount) {
+				// Has its own allocation, the system holds on to its address
+				m_pipes.push_back(std::make_unique<ServerPipeInstance>());
+				auto &pipe = *m_pipes.back();
+				pipe.PipeHandle = CreateNamedPipeInstance();
+
+				auto key = reinterpret_cast<ULONG_PTR>(&pipe);
+				if (CreateIoCompletionPort(
+						pipe.PipeHandle.Get(), m_completionPort.Get(), key, 0) == NULL) {
 					throw std::runtime_error(
-						std::format("CreateEventA failed: {}", GetLastError()));
+						std::format("CreateIoCompletionPort for pipe failed: {}", GetLastError()));
 				}
 
-				// Save the event handle on the pipe instance and register it in the raw array to
-				// allow for wait all calls and finally register this event in he overlap object
-				// so it will be signaled during overlapped calls to the pipe object
-				m_pipes[i].EventHandle = Opal::System::SmartHandle(eventHandle);
-				m_rawEventHandles[i] = m_pipes[i].EventHandle.Get();
-				m_pipes[i].Overlap.hEvent = m_pipes[i].EventHandle.Get();
-
-				// Create the new pipe object instance
-				m_pipes[i].PipeHandle = CreateNamedPipeInstance(traceProcessId, traceChildId);
-
-				// Create the connection so the clients can connect
-				// Note: This call will either connect to a client or initialize the event to notify
-				// when a client is connected.
-				ConnectToNewClient(m_pipes[i]);
+				ConnectToNewClient(pipe);
 			}
 		}
 
@@ -818,13 +888,8 @@ namespace Monitor::Windows {
 		/// Create a single instance of the named pipe that will allow a
 		/// single client to connect to the pipe server.
 		/// </summary>
-		Opal::System::SmartHandle CreateNamedPipeInstance(
-			int32_t traceProcessId, int32_t traceChildId) {
-			// Create a name for the pipe
+		Opal::System::SmartHandle CreateNamedPipeInstance() {
 			DebugTrace("CreateNamedPipeInstance");
-			std::stringstream pipeName;
-			pipeName << TBLOG_PIPE_NAMEA << "." << traceProcessId << "." << traceChildId;
-			std::string pipeNameString = pipeName.str();
 
 			// Open in Read-Only mode with overlapped operations enabled
 			// Turn on message type pipe in read mode with blocking waits
@@ -835,7 +900,7 @@ namespace Monitor::Windows {
 			DWORD inBufferSize = 0;
 			DWORD defaultTimeOut = 20000;
 			HANDLE hPipe = CreateNamedPipeA(
-				pipeNameString.c_str(),
+				m_pipeName.c_str(),
 				openMode,
 				pipeMode,
 				maxInstances,
@@ -852,158 +917,140 @@ namespace Monitor::Windows {
 		}
 
 		/// <summary>
-		/// Attempt to connect to a new client or register the event callback when a client
-		/// connects in the future.
+		/// Wait for a new client. One that is already there is read from right away.
 		/// </summary>
 		void ConnectToNewClient(ServerPipeInstance &pipe) {
-			// Connect to the pipe
-			DebugTrace("ConnectNamedPipe");
-			if (ConnectNamedPipe(pipe.PipeHandle.Get(), &pipe.Overlap)) {
-				// Asynchronous call to Connect Named Pipe always return zero
-				throw std::runtime_error("ConnectNamedPipe should not succeed.");
+			auto isStarted = false;
+			while (!isStarted) {
+				// Connect to the pipe
+				DebugTrace("ConnectNamedPipe");
+				if (ConnectNamedPipe(pipe.PipeHandle.Get(), &pipe.Overlap)) {
+					// Asynchronous call to Connect Named Pipe always return zero
+					throw std::runtime_error("ConnectNamedPipe should not succeed.");
+				}
+
+				// Check the error to determine the actual result
+				auto error = GetLastError();
+				switch (error) {
+					case ERROR_IO_PENDING:
+						DebugTrace("ConnectNamedPipe - Pending");
+						pipe.HasPendingIO = true;
+						isStarted = true;
+						break;
+					case ERROR_PIPE_CONNECTED:
+					case ERROR_NO_DATA:
+						// The client connected in the time between create named pipe and connect,
+						// and with no data it is already gone again. What it sent is still there.
+						// Rare, but possible. Nothing is queued for it.
+						DebugTrace("ConnectNamedPipe - Connected");
+						AddClient(pipe);
+						isStarted = TryStartRead(pipe);
+						if (!isStarted)
+							RemoveClient(pipe);
+						break;
+					default:
+						throw std::runtime_error(std::format("ConnectNamedPipe failed: {}", error));
+				}
 			}
+		}
 
-			// Check the error to determine the actual result
-			auto error = GetLastError();
-			switch (error) {
-				case ERROR_PIPE_CONNECTED:
-					// The client connected in the time between create named pipe and connect
-					// Rare, but possible.
-					DebugTrace("ConnectNamedPipe - Connected");
-					pipe.IsConnected = true;
-					pipe.HasPendingIO = false;
-					m_hasAnyClients = true;
-					m_activeClientCount++;
-
-					// Signal the event manually to force the update loop to signal on wait all
-					// events
-					if (!SetEvent(pipe.EventHandle.Get())) {
-						throw std::runtime_error(
-							std::format(
-								"Client already connected -> SetEvent failed: {}", GetLastError()));
-					}
-
-					break;
-				case ERROR_IO_PENDING:
-					DebugTrace("ConnectNamedPipe - Pending");
-					pipe.IsConnected = false;
-					pipe.HasPendingIO = true;
-					break;
-				default:
-					throw std::runtime_error(std::format("ConnectNamedPipe failed: {}", error));
+		void AddClient(ServerPipeInstance &pipe) {
+			pipe.IsConnected = true;
+			m_hasAnyClients = true;
+			m_activeClientCount++;
+			if (m_activeClientCount > m_maxConnections) {
+				throw std::runtime_error(
+					std::format(
+						"The operation has more than {} processes running at the same time, the "
+						"monitor cannot follow more",
+						m_maxConnections));
 			}
 		}
 
 		/// <summary>
-		/// Disconnect from a client and reset the pipe to prepare for a new client to connect.
+		/// Disconnect from a client that is gone, so the pipe can be used for a new one.
 		/// </summary>
-		VOID DisconnectAndReconnect(ServerPipeInstance &pipe) {
-			// Disconnect the old pipe instance
-			DebugTrace("DisconnectAndReconnect");
+		void RemoveClient(ServerPipeInstance &pipe) {
+			DebugTrace("RemoveClient");
 			if (!DisconnectNamedPipe(pipe.PipeHandle.Get())) {
 				throw std::runtime_error(
 					std::format("DisconnectNamedPipe failed: {}", GetLastError()));
 			}
 
-			m_activeClientCount--;
-			pipe.PartialContent.clear();
+			// The rest of a message never came. With a partial monitor no message is used.
+			if (!pipe.PartialContent.empty() && !m_partialMonitor)
+				m_isMessageLost = true;
 
-			// Connect to a new client
-			ConnectToNewClient(pipe);
+			pipe.IsConnected = false;
+			pipe.PartialContent.clear();
+			m_activeClientCount--;
 		}
 
-		void HandlePipeEvent(ServerPipeInstance &pipe) {
-			// Check if a pending IO operation requires a call to get Overlapped result
+		/// <summary>
+		/// Handle the end of the one operation that was pending on the pipe and start the next.
+		/// There is never more than one, which keeps the messages of a client in order.
+		/// </summary>
+		void HandlePipeEvent(ServerPipeInstance &pipe, DWORD error, DWORD bytesTransferred) {
 			DebugTrace("HandlePipeEvent");
-			if (pipe.HasPendingIO) {
-				bool shouldWait = false;
-				DWORD bytesTransferred = 0;
-				DebugTrace("HandlePipeEvent - GetOverlappedResult");
-				bool overlappedResult = GetOverlappedResult(
-					pipe.PipeHandle.Get(), &pipe.Overlap, &bytesTransferred, shouldWait);
+			pipe.HasPendingIO = false;
 
-				if (!pipe.IsConnected) {
-					if (!overlappedResult) {
-						throw std::runtime_error(
-							std::format(
-								"GetOverlappedResult failed when connecting: {}", GetLastError()));
-					}
-
-					// Connected to a new client
-					// Fall through and perform an initial read check
-					DebugTrace("HandlePipeEvent - GetOverlappedResult - Connected");
-					pipe.IsConnected = true;
-					m_hasAnyClients = true;
-					m_activeClientCount++;
-				} else {
-					// Check if the client is gone
-					DebugTrace("HandlePipeEvent - GetOverlappedResult - Read Finished");
-					if (!overlappedResult || bytesTransferred == 0) {
-						DebugTrace(
-							"HandlePipeEvent - GetOverlappedResult - Error: {}", GetLastError());
-						DisconnectAndReconnect(pipe);
-						return;
-					}
-
-					DWORD expectedSize = pipe.Message.ContentSize + sizeof(Message::Type) +
-										 sizeof(Message::ContentSize);
-					if (bytesTransferred != expectedSize) {
-						DebugTrace("HandlePipeEvent - GetOverlappedResult - Size Mismatched");
-						DisconnectAndReconnect(pipe);
-						return;
-					}
-
-					// Otherwise the Pending read has finished successfully
-					LogMessage(pipe);
-				}
-			}
-
-			// If we are connected attempt to perform a read
-			if (pipe.IsConnected) {
-				// Read the next message
-				DebugTrace("HandlePipeEvent - ReadFile");
-				DWORD bytesRead = 0;
-				if (!ReadFile(
-						pipe.PipeHandle.Get(),
-						&pipe.Message,
-						sizeof(pipe.Message),
-						&bytesRead,
-						&pipe.Overlap)) {
-					DWORD error = GetLastError();
-					switch (error) {
-						case ERROR_IO_PENDING:
-							DebugTrace("HandlePipeEvent - ReadFile - Pending");
-							pipe.HasPendingIO = true;
-							break;
-						case ERROR_BROKEN_PIPE:
-							// The client is gone
-							DebugTrace("HandlePipeEvent - ReadFile - Pipe Ended");
-							DisconnectAndReconnect(pipe);
-							break;
-						default:
-							// Unknown error
-							DebugTrace("HandlePipeEvent - ReadFile - Error: {}", GetLastError());
-							DisconnectAndReconnect(pipe);
-							break;
-					}
-
-					return;
-				}
-
-				if (bytesRead == 0) {
-					throw std::runtime_error("Bytes read did not match expected");
-				}
-
-				DWORD expectedSize =
-					pipe.Message.ContentSize + sizeof(Message::Type) + sizeof(Message::ContentSize);
-				if (bytesRead != expectedSize) {
+			auto isClientGone = false;
+			if (!pipe.IsConnected) {
+				if (error != ERROR_SUCCESS) {
 					throw std::runtime_error(
-						"HandlePipeEvent - GetOverlappedResult - Size Mismatched");
+						std::format("Connecting to a monitored process failed: {}", error));
 				}
+
+				DebugTrace("HandlePipeEvent - Connected");
+				AddClient(pipe);
+			} else if (error == ERROR_BROKEN_PIPE) {
+				// Everything the client sent was read before this
+				DebugTrace("HandlePipeEvent - Pipe Ended");
+				isClientGone = true;
+			} else if (error != ERROR_SUCCESS) {
+				throw std::runtime_error(
+					std::format("Reading a monitor message failed: {}", error));
+			} else {
+				DebugTrace("HandlePipeEvent - Read Finished");
+				auto expectedSize = sizeof(Message::Type) + sizeof(Message::ContentSize) +
+									size_t(pipe.Message.ContentSize);
+				if (bytesTransferred != expectedSize)
+					throw std::runtime_error("The size of a monitor message is not as expected");
 
 				LogMessage(pipe);
-				pipe.HasPendingIO = false;
 			}
+
+			if (!isClientGone)
+				isClientGone = !TryStartRead(pipe);
+
+			if (isClientGone) {
+				RemoveClient(pipe);
+				ConnectToNewClient(pipe);
+			}
+		}
+
+		/// <summary>
+		/// Start to read the next message. Returns false when the client is gone.
+		/// </summary>
+		bool TryStartRead(ServerPipeInstance &pipe) {
+			DebugTrace("TryStartRead");
+			auto isStarted = true;
+			if (!ReadFile(
+					pipe.PipeHandle.Get(),
+					&pipe.Message,
+					sizeof(pipe.Message),
+					nullptr,
+					&pipe.Overlap)) {
+				auto error = GetLastError();
+				if (error == ERROR_BROKEN_PIPE)
+					isStarted = false;
+				else if (error != ERROR_IO_PENDING)
+					throw std::runtime_error(std::format("ReadFile failed: {}", error));
+			}
+
+			// A read that finished right away is queued like one that did not
+			pipe.HasPendingIO = isStarted;
+			return isStarted;
 		}
 
 		void LogMessage(ServerPipeInstance &pipe) {
@@ -1038,23 +1085,64 @@ namespace Monitor::Windows {
 			}
 		}
 
-		void CleanupConnections() {
+		/// <summary>
+		/// Close every pipe. The system writes to an instance until its pending operation has
+		/// ended, so cancel them all and wait for the end of each before they are freed.
+		/// Returns false when some did not end in time.
+		/// </summary>
+		bool CleanupConnections() {
 			DebugTrace("CleanupConnections");
-			for (auto i = 0u; i < m_pipes.size(); i++) {
-				m_pipes[i].EventHandle.Close();
-				m_rawEventHandles[i] = NULL;
-				m_pipes[i].Overlap.hEvent = NULL;
-				m_pipes[i].PipeHandle.Close();
+			size_t pendingCount = 0;
+			for (auto &pipe : m_pipes) {
+				if (pipe->HasPendingIO) {
+					// Fails when the operation just ended, that is in the queue as well. After
+					// any other failure it may never end, which the wait below allows for.
+					CancelIoEx(pipe->PipeHandle.Get(), &pipe->Overlap);
+					pendingCount++;
+				}
 			}
-		}
 
-		void DebugTrace(std::string_view message, uint32_t value) {
-#ifdef TRACE_MONITOR_HOST
-			std::cout << "Monitor-HOST: " << message << " " << value << std::endl;
-#else
-			(message);
-			(value);
-#endif
+			const ULONGLONG GiveUpMilliseconds = 10000;
+			auto start = GetTickCount64();
+			auto isGivenUp = false;
+			while (pendingCount > 0 && !isGivenUp) {
+				// The limit is on all of them together
+				auto elapsed = GetTickCount64() - start;
+				auto timeoutMilliseconds = static_cast<DWORD>(
+					elapsed < GiveUpMilliseconds ? GiveUpMilliseconds - elapsed : 0);
+				DWORD bytesTransferred = 0;
+				ULONG_PTR key = 0;
+				OVERLAPPED *overlapped = nullptr;
+				auto isSuccess = GetQueuedCompletionStatus(
+					m_completionPort.Get(),
+					&bytesTransferred,
+					&key,
+					&overlapped,
+					timeoutMilliseconds);
+				if (overlapped != nullptr) {
+					auto &pipe = *reinterpret_cast<ServerPipeInstance *>(key);
+					if (pipe.HasPendingIO) {
+						pipe.HasPendingIO = false;
+						pendingCount--;
+					}
+				} else if (!isSuccess) {
+					isGivenUp = true;
+				}
+			}
+
+			for (auto &pipe : m_pipes) {
+				pipe->PipeHandle.Close();
+
+				// Not known to have ended, which should never happen. Leaking the instance,
+				// with the message and overlapped data in it, is better than the system
+				// writing to memory that is used for something else.
+				if (pipe->HasPendingIO)
+					pipe.release();
+			}
+
+			m_pipes.clear();
+
+			return pendingCount == 0;
 		}
 
 		void DebugTrace(std::string_view message) {
