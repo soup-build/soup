@@ -35,6 +35,15 @@ namespace Monitor::Tests {
 																	   "CopyFileTransactedA",
 																	   "CopyFileTransactedW"});
 
+		static constexpr auto MoveCalls = std::to_array<const char *>({"MoveFileA",
+																	   "MoveFileW",
+																	   "MoveFileExA",
+																	   "MoveFileExW",
+																	   "MoveFileTransactedA",
+																	   "MoveFileTransactedW",
+																	   "MoveFileWithProgressA",
+																	   "MoveFileWithProgressW"});
+
 		static constexpr auto GetFileAttributesCalls = std::to_array<const char *>(
 			{"GetFileAttributesA",
 			 "GetFileAttributesW",
@@ -161,6 +170,77 @@ namespace Monitor::Tests {
 			auto result = RunCall(0, {call, source, target});
 			VerifyFile(result, std::format("read: {} exists", source), source);
 			VerifyFile(result, "write: " + target, target);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// A move that failed wrote nothing.
+		// [[Theory]]
+		// [[MemberData(MoveCalls)]]
+		void MoveFile_MissingSource_IsReportedAsMissing(const std::string &call) {
+			auto source = m_context.GetFile("move-missing");
+			auto target = m_context.GetFile("move-missing-target");
+			auto result = RunCall(1, {call, source, target});
+			VerifyUnknown(result, std::format("read: {} missing", source), source);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// The error does not say that it is the folder of the target that is missing. The source
+		// must not be lost as an input.
+		// [[Theory]]
+		// [[MemberData(MoveCalls)]]
+		void MoveFile_MissingTargetFolder_IsReportedAsExisting(const std::string &call) {
+			m_context.WriteFile("move-no-folder");
+			auto source = m_context.GetFile("move-no-folder");
+			auto target = m_context.GetFile("move-no-such-folder/target");
+			auto result = RunCall(1, {call, source, target});
+			Assert::AreEqual(
+				std::to_string(ERROR_PATH_NOT_FOUND), result.StandardOutput, "Verify last error");
+			VerifyUnknown(result, std::format("read: {} exists", source), source);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// The target is not replaced, and both stay where they are.
+		// [[Theory]]
+		// [[MemberData(MoveCalls)]]
+		void MoveFile_TargetExists_IsReportedAsRead(const std::string &call) {
+			m_context.WriteFile("move-exists");
+			m_context.WriteFile("move-exists-target");
+			auto source = m_context.GetFile("move-exists");
+			auto target = m_context.GetFile("move-exists-target");
+			auto result = RunCall(1, {call, source, target});
+			Assert::AreEqual(
+				std::to_string(ERROR_ALREADY_EXISTS), result.StandardOutput, "Verify last error");
+			VerifyUnknown(result, std::format("read: {} exists", source), source);
+			VerifyUnknown(result, std::format("read: {} exists", target), target);
+			result.VerifyNoRemainingEvents();
+		}
+
+		// Without the flag to copy nothing is written on the other volume. A test cannot count
+		// on a second volume, so this gives the monitor the error that Windows was seen to give.
+		// [[Fact]]
+		void MoveFile_OtherVolume_TargetIsNotReported() {
+			auto log = std::make_shared<TestTraceListener>();
+			auto scopedLog = ScopedTraceListenerRegister(log);
+			auto recording = std::make_shared<RecordingMonitor>();
+			auto monitor = Monitor::Windows::WindowsSystemAccessMonitor(recording);
+
+			monitor.OnMoveFileExW(L"C:/a", L"D:/b", 0, false, ERROR_NOT_SAME_DEVICE, false);
+
+			auto events = recording->GetEvents();
+			Assert::AreEqual<size_t>(1, events.size(), "Verify one event");
+			Assert::AreEqual(std::string("read: C:/a exists"), events[0], "Verify source is read");
+		}
+
+		// Each of the calls reports a move that worked.
+		// [[Theory]]
+		// [[MemberData(MoveCalls)]]
+		void MoveFile_IsReportedAsRename(const std::string &call) {
+			auto name = std::format("move-any-{}", call);
+			m_context.WriteFile(name);
+			auto source = m_context.GetFile(name);
+			auto target = m_context.GetFile(name + "-target");
+			auto result = RunCall(0, {call, source, target});
+			result.VerifyEvent(std::format("rename: {} {}", source, target));
 			result.VerifyNoRemainingEvents();
 		}
 
@@ -848,6 +928,35 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "CopyFile_IsReportedAsFiles(\"CopyFileW\")", [&]() {
 			testClass->CopyFile_IsReportedAsFiles("CopyFileW");
+		});
+		state += RunMonitorTheory(
+			className,
+			"MoveFile_MissingSource_IsReportedAsMissing",
+			WindowsProcessTests::MoveCalls,
+			[&](const std::string &call) {
+				testClass->MoveFile_MissingSource_IsReportedAsMissing(call);
+			});
+		state += RunMonitorTheory(
+			className,
+			"MoveFile_MissingTargetFolder_IsReportedAsExisting",
+			WindowsProcessTests::MoveCalls,
+			[&](const std::string &call) {
+				testClass->MoveFile_MissingTargetFolder_IsReportedAsExisting(call);
+			});
+		state += RunMonitorTheory(
+			className,
+			"MoveFile_TargetExists_IsReportedAsRead",
+			WindowsProcessTests::MoveCalls,
+			[&](const std::string &call) {
+				testClass->MoveFile_TargetExists_IsReportedAsRead(call);
+			});
+		state += RunMonitorTheory(
+			className,
+			"MoveFile_IsReportedAsRename",
+			WindowsProcessTests::MoveCalls,
+			[&](const std::string &call) { testClass->MoveFile_IsReportedAsRename(call); });
+		state += RunMonitorTest(className, "MoveFile_OtherVolume_TargetIsNotReported", [&]() {
+			testClass->MoveFile_OtherVolume_TargetIsNotReported();
 		});
 		state += RunMonitorTheory(
 			className,

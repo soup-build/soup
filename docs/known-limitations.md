@@ -35,6 +35,6 @@ The operation has more than 1024 processes running at the same time, the monitor
 There is no setting to raise it. Run fewer processes at once.
 
 ### Copies that fail
-When a copy fails, Windows gives one error for both names and does not say which of them it is about. Unless the error is that the source file was not found, the build records the source as a file that is there. It does the same for the target when access to it was denied, it was in use or it already existed.
+When a copy fails, Windows gives one error for both names and does not say which of them it is about. Unless the error is that the source file was not found, the build records the source as a file that is there. It does the same for the target when access to it was denied, it was in use or it already existed. When a path was not found, or a move to another volume was not allowed to copy, the target is not recorded. With any other error a part of the target may have been written, so it is recorded as written. All of this also goes for a move that fails.
 
-If the recorded file is not there, an operation that carries on after the failed copy and succeeds runs again on every build. Check that the source and the folder of the target exist before the copy.
+If the recorded file is not there, an operation that carries on after the failed call and succeeds runs again on every build. Check that the source and the folder of the target exist before the copy or the move.

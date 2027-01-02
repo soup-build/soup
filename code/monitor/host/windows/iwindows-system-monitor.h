@@ -361,47 +361,55 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnMoveFileW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnMoveFileExA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnMoveFileExW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnMoveFileTransactedA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnMoveFileTransactedW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnMoveFileWithProgressA(
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnMoveFileWithProgressW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			uint32_t flags,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) = 0;
 		virtual void OnOpenEncryptedFileRawA(
 			std::string_view fileName, uint32_t flags, uint32_t result) = 0;

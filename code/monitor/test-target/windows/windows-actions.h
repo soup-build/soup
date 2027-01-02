@@ -129,6 +129,20 @@ namespace Monitor::TestTarget {
 			result = CopyFileExW(widePath, wideSecond, nullptr, nullptr, nullptr, 0);
 		else if (call == "CopyFileExW-directory")
 			result = CopyFileExW(widePath, wideSecond, nullptr, nullptr, nullptr, CopyDirectory);
+		else if (call == "MoveFileA")
+			result = MoveFileA(path, second);
+		else if (call == "MoveFileW")
+			result = MoveFileW(widePath, wideSecond);
+		else if (call == "MoveFileExA")
+			result = MoveFileExA(path, second, 0);
+		else if (call == "MoveFileTransactedA")
+			result = MoveFileTransactedA(path, second, nullptr, nullptr, 0, transaction);
+		else if (call == "MoveFileTransactedW")
+			result = MoveFileTransactedW(widePath, wideSecond, nullptr, nullptr, 0, transaction);
+		else if (call == "MoveFileWithProgressA")
+			result = MoveFileWithProgressA(path, second, nullptr, nullptr, 0);
+		else if (call == "MoveFileWithProgressW")
+			result = MoveFileWithProgressW(widePath, wideSecond, nullptr, nullptr, 0);
 		else if (call == "MoveFileExW")
 			result = MoveFileExW(widePath, wideSecond, 0);
 		else if (call == "SetFileAttributesW")
