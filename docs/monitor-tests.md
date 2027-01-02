@@ -55,6 +55,8 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `bad-pointers` | Linux. Calls every traced file system call with a pointer that cannot be read |
 | `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |
 | `leave-behind-thread-exec` | Linux. Leaves a process behind that was started by exec from a secondary thread |
+| `leave-behind-stopped` | Linux. Leaves a process behind that is stopped when it ends, and prints its id |
+| `stop-child <signal>` | Linux. Stops a child with `SIGSTOP`, `SIGTSTP`, `SIGTTIN` or `SIGTTOU`, checks that it stopped, continues it and checks that it ran on |
 | `children-exit-early` | Starts children that have ended by themselves when it ends |
 | `children-together <count> <path>` | Windows. Starts children that wait until all of them run and then each write a file, the path with its number added. Exit code 2 when a child ends before that |
 | `child-together <name> <path>` | Windows. One child of `children-together` |

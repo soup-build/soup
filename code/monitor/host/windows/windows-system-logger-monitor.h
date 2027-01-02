@@ -896,7 +896,7 @@ namespace Monitor::Windows {
 
 		virtual void OnGetFileAttributesTransactedA(
 			std::string_view fileName,
-			uint32_t /*result*/,
+			bool /*result*/,
 			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "GetFileAttributesTransactedA: " << fileName << " " << wasBlocked
@@ -905,7 +905,7 @@ namespace Monitor::Windows {
 
 		virtual void OnGetFileAttributesTransactedW(
 			std::wstring_view fileName,
-			uint32_t /*result*/,
+			bool /*result*/,
 			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "GetFileAttributesTransactedW: " << StringConverter::ToUTF8(fileName)
