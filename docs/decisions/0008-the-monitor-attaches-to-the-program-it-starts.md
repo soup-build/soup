@@ -1,4 +1,4 @@
-# 7. The monitor attaches to the program it starts
+# 8. The monitor attaches to the program it starts
 
 Status: In effect
 

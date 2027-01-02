@@ -114,6 +114,17 @@ namespace Monitor::TestTarget {
 			result = CopyFileA(path, second, FALSE);
 		else if (call == "CopyFileW")
 			result = CopyFileW(widePath, wideSecond, FALSE);
+		else if (call == "CopyFileW-new")
+			result = CopyFileW(widePath, wideSecond, TRUE);
+		else if (call == "CopyFile2")
+			result = SUCCEEDED(CopyFile2(widePath, wideSecond, nullptr));
+		else if (call == "CopyFileExA")
+			result = CopyFileExA(path, second, nullptr, nullptr, nullptr, 0);
+		else if (call == "CopyFileTransactedA")
+			result = CopyFileTransactedA(path, second, nullptr, nullptr, nullptr, 0, transaction);
+		else if (call == "CopyFileTransactedW")
+			result = CopyFileTransactedW(
+				widePath, wideSecond, nullptr, nullptr, nullptr, 0, transaction);
 		else if (call == "CopyFileExW")
 			result = CopyFileExW(widePath, wideSecond, nullptr, nullptr, nullptr, 0);
 		else if (call == "CopyFileExW-directory")

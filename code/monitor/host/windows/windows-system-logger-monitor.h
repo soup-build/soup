@@ -46,6 +46,7 @@ namespace Monitor::Windows {
 			uint32_t /*sharedMode*/,
 			uint32_t /*creationDisposition*/,
 			uint64_t /*result*/,
+			uint32_t /*error*/,
 			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFile2: " << StringConverter::ToUTF8(fileName) << " " << wasBlocked
@@ -59,6 +60,7 @@ namespace Monitor::Windows {
 			uint32_t /*creationDisposition*/,
 			uint32_t /*flagsAndAttributes*/,
 			uint64_t /*result*/,
+			uint32_t /*error*/,
 			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileA: " << fileName << " " << wasBlocked << std::endl;
@@ -71,6 +73,7 @@ namespace Monitor::Windows {
 			uint32_t creationDisposition,
 			uint32_t flagsAndAttributes,
 			uint64_t result,
+			uint32_t /*error*/,
 			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileW: " << StringConverter::ToUTF8(fileName) << " "
@@ -561,6 +564,7 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "PrivCopyFileExA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -570,6 +574,7 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "PrivCopyFileExW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName.data()) << " " << wasBlocked << std::endl;
@@ -581,6 +586,7 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			bool /*failIfExists*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -591,6 +597,7 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			bool /*failIfExists*/,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName) << " " << wasBlocked << std::endl;
@@ -599,7 +606,8 @@ namespace Monitor::Windows {
 		virtual void OnCopyFile2(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
-			uint64_t /*result*/,
+			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFile2: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName) << " " << wasBlocked << std::endl;
@@ -609,6 +617,7 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileExA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -618,6 +627,7 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileExW: " << StringConverter::ToUTF8(existingFileName) << " -> "
 					 << StringConverter::ToUTF8(newFileName) << " " << wasBlocked << std::endl;
@@ -627,6 +637,7 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileTransactedA: " << existingFileName << " -> " << newFileName << " "
 					 << wasBlocked << std::endl;
@@ -636,6 +647,7 @@ namespace Monitor::Windows {
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool /*result*/,
+			uint32_t /*error*/,
 			bool wasBlocked) override final {
 			m_stream << "CopyFileTransactedW: " << StringConverter::ToUTF8(existingFileName)
 					 << " -> " << StringConverter::ToUTF8(newFileName) << " " << wasBlocked
@@ -686,6 +698,7 @@ namespace Monitor::Windows {
 			uint32_t /*desiredAccess*/,
 			uint32_t /*shareMode*/,
 			uint64_t /*result*/,
+			uint32_t /*error*/,
 			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileTransactedA: " << fileName << " " << wasBlocked << std::endl;
@@ -696,6 +709,7 @@ namespace Monitor::Windows {
 			uint32_t /*desiredAccess*/,
 			uint32_t /*shareMode*/,
 			uint64_t /*result*/,
+			uint32_t /*error*/,
 			uint32_t /*attributes*/,
 			bool wasBlocked) override final {
 			m_stream << "CreateFileTransactedW: " << StringConverter::ToUTF8(fileName) << " "

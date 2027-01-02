@@ -19,10 +19,12 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 			result = Cache::WinBase::CopyFileA(lpExistingFileName, lpNewFileName, bFailIfExists);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(bFailIfExists);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -44,10 +46,12 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 			result = Cache::WinBase::CopyFileW(lpExistingFileName, lpNewFileName, bFailIfExists);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(bFailIfExists);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -73,9 +77,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				pwszExistingFileName, pwszNewFileName, pExtendedParameters);
 		}
 
+		DWORD error = SUCCEEDED(result) ? ERROR_SUCCESS : HRESULT_CODE(result);
 		message.AppendValue(pwszExistingFileName);
 		message.AppendValue(pwszNewFileName);
-		message.AppendValue(result);
+		message.AppendValue(SUCCEEDED(result));
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -109,9 +115,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				dwCopyFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -145,9 +153,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				dwCopyFlags);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -183,9 +193,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				hTransaction);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -221,9 +233,11 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				hTransaction);
 		}
 
+		DWORD error = result ? ERROR_SUCCESS : GetLastError();
 		message.AppendValue(lpExistingFileName);
 		message.AppendValue(lpNewFileName);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(blockAccess);
 
 		return result;
@@ -377,10 +391,12 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpExtendedParameter);
 		}
 
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
@@ -421,10 +437,12 @@ namespace Monitor::Windows::Functions::Overrides::WinBase {
 				lpExtendedParameter);
 		}
 
+		DWORD error = result == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
 		message.AppendValue(lpFileName);
 		message.AppendValue(dwDesiredAccess);
 		message.AppendValue(dwShareMode);
 		message.AppendValue(result);
+		message.AppendValue(error);
 		message.AppendValue(GetOpenedAttributes(result));
 		message.AppendValue(blockAccess);
 
