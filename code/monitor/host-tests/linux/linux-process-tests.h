@@ -782,6 +782,7 @@ namespace Monitor::Tests {
 
 			Assert::AreEqual(std::string(), result.StandardError, "Verify stderr");
 			result.VerifyExitCode(0);
+			result.VerifyLogContaining("and waits to be continued");
 			result.VerifyNoRemainingEvents();
 			Platform::VerifyNothingAttached();
 		}
