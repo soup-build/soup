@@ -103,11 +103,25 @@ namespace Monitor::Linux {
 				throw std::runtime_error("Failed to create stdErrPipe");
 			}
 
+			// The child waits on this for the parent to attach. A socket, so that writing
+			// to a child that was killed is an error and not a SIGPIPE.
+			int attachSocket[2];
+			if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, attachSocket) < 0) {
+				close(stdOutPipe[0]);
+				close(stdOutPipe[1]);
+				close(stdErrPipe[0]);
+				close(stdErrPipe[1]);
+				throw std::runtime_error("Failed to create attachSocket");
+			}
+
 			// Create a child process
 			DebugTrace("Fork");
+			auto parentId = getpid();
 			pid_t processId = fork();
 			if (processId == 0) {
 				SetupChildProcess(
+					parentId,
+					attachSocket,
 					stdOutPipe,
 					stdErrPipe,
 					workingDirectory.c_str(),
@@ -121,6 +135,8 @@ namespace Monitor::Linux {
 				close(stdOutPipe[1]);
 				close(stdErrPipe[0]);
 				close(stdErrPipe[1]);
+				close(attachSocket[0]);
+				close(attachSocket[1]);
 				throw std::runtime_error(std::format("Failed to fork child process {0}", error));
 			} else {
 				// Parent process still
@@ -134,6 +150,7 @@ namespace Monitor::Linux {
 				// Close our handle on the write end
 				close(stdOutPipe[1]);
 				close(stdErrPipe[1]);
+				close(attachSocket[1]);
 				m_stdOutReadHandle = stdOutPipe[0];
 				m_stdErrReadHandle = stdErrPipe[0];
 
@@ -144,6 +161,7 @@ namespace Monitor::Linux {
 				std::thread outputReader;
 				try {
 					InitializeProcess(activeProcesses, m_processId);
+					AttachProcess(attachSocket[0]);
 
 					// Only the read ends are non-blocking, the child keeps normal blocking
 					// writes and a dedicated thread drains both streams so a chatty child can
@@ -446,6 +464,8 @@ namespace Monitor::Linux {
 		/// what the seccomp library does to load the filter, and nothing can throw.
 		/// </summary>
 		[[noreturn]] static void SetupChildProcess(
+			pid_t parentId,
+			int attachSocket[2],
 			int stdOutPipe[2],
 			int stdErrPipe[2],
 			const char *workingDirectory,
@@ -453,6 +473,30 @@ namespace Monitor::Linux {
 			const char *const *arguments,
 			const char *const *environment,
 			scmp_filter_ctx filter) noexcept {
+			// End with the parent while waiting for it. Another child that was forked at
+			// the same moment holds the parent's end of the socket too, so the read below
+			// would not end when the parent is gone.
+			prctl(PR_SET_PDEATHSIG, SIGKILL);
+			if (getppid() != parentId)
+				_exit(127);
+
+			// Wait for the parent to attach before anything else, so that every failure
+			// below is seen by the trace loop. Without the byte the parent could not
+			// attach or is gone, and nobody is left to read a message.
+			close(attachSocket[0]);
+			char attached;
+			ssize_t count;
+			do {
+				count = read(attachSocket[1], &attached, 1);
+			} while (count < 0 && errno == EINTR);
+			if (count != 1)
+				_exit(127);
+			close(attachSocket[1]);
+
+			// Traced from here: the parent ends what it traces, and the program must not
+			// get a signal of its own when the thread that started it ends
+			prctl(PR_SET_PDEATHSIG, 0);
+
 			// Close the read pipe
 			close(stdOutPipe[0]);
 			close(stdErrPipe[0]);
@@ -479,8 +523,6 @@ namespace Monitor::Linux {
 
 			// The filter is not released, that would only free memory that the exec or
 			// the exit below gives back anyway
-
-			ptrace(PTRACE_TRACEME, 0, 0, 0);
 
 			// Replace runtime with child program
 			execve(executable, const_cast<char **>(arguments), const_cast<char **>(environment));
@@ -730,51 +772,12 @@ namespace Monitor::Linux {
 			return !gaveUp;
 		}
 
-		ProcessTraceState &FindProcess(
-			std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
-			auto result = std::find_if(
-				activeProcesses.begin(),
-				activeProcesses.end(),
-				[processId](const ProcessTraceState &value) {
-					return value.ProcessId == processId;
-				});
-
-			if (result == activeProcesses.end()) {
-				// A thread that is killed by exit_group before it reports its initial
-				// stop shows up here for the first time with an exit event, track it now
-				return InitializeProcess(activeProcesses, processId);
-			} else {
-				return *result;
-			}
-		}
-
-		void TraceProcesses(
-			std::vector<ProcessTraceState> &activeProcesses, bool &mainProcessExited) {
-			// Wait for the first notification from the child
-			int status;
-			pid_t currentProcessId;
-			do {
-				currentProcessId = waitpid(m_processId, &status, 0);
-			} while (currentProcessId == -1 && errno == EINTR);
-			DebugTrace("WaitPID:", currentProcessId);
-			if (currentProcessId == -1)
-				throw std::runtime_error("Wait failed");
-
-			if (!WIFSTOPPED(status)) {
-				// The child ended before it ran the program: the working directory or the
-				// executable is missing. It has written the reason to stderr, report this
-				// as a failed operation.
-				mainProcessExited = true;
-				if (WIFEXITED(status))
-					m_exitCode = WEXITSTATUS(status);
-				else if (WIFSIGNALED(status))
-					m_exitCode = 128 + WTERMSIG(status);
-				DebugTrace("Main exit before exec:", m_exitCode);
-				return;
-			}
-
-			// Enable SecComp filtering
-			unsigned int ptraceOptions =
+		/// <summary>
+		/// Start tracing the child and let it go on to the program. Seized and not
+		/// attached with PTRACE_TRACEME: only a seized process can be left stopped.
+		/// </summary>
+		void AttachProcess(int attachSocket) {
+			unsigned long ptraceOptions =
 				// Make it easier to track our SIGTRAP events
 				PTRACE_O_TRACESYSGOOD |
 				// Trace Secure Compute
@@ -788,10 +791,54 @@ namespace Monitor::Linux {
 				// Monitor child exit
 				PTRACE_O_TRACEEXIT;
 
-			if (ptrace(PTRACE_SETOPTIONS, m_processId, 0, ptraceOptions) < 0)
-				throw std::runtime_error(std::format("ptrace PTRACE_SETOPTIONS failed {0}", errno));
-			if (ptrace(PTRACE_CONT, m_processId, 0, 0) < 0)
-				throw std::runtime_error(std::format("ptrace PTRACE_CONT failed {0}", errno));
+			auto result = ptrace(PTRACE_SEIZE, m_processId, 0, ptraceOptions);
+			auto error = errno;
+
+			// A child that ends after this is traced, the trace loop sees how it ended.
+			// Closing without the byte ends a child that is not traced.
+			if (result == 0)
+				(void)!send(attachSocket, "", 1, MSG_NOSIGNAL);
+			close(attachSocket);
+
+			if (result < 0) {
+				// The kernel refuses when tracing is restricted, when this program is not
+				// dumpable, or when the child was killed first
+				throw std::runtime_error(
+					std::format(
+						"ptrace PTRACE_SEIZE failed {0}{1}",
+						error,
+						error == EPERM ? ", the program could not be traced" : ""));
+			}
+		}
+
+		ProcessTraceState &FindProcess(
+			std::vector<ProcessTraceState> &activeProcesses, pid_t processId) {
+			auto result = std::find_if(
+				activeProcesses.begin(),
+				activeProcesses.end(),
+				[processId](const ProcessTraceState &value) {
+					return value.ProcessId == processId;
+				});
+
+			if (result == activeProcesses.end()) {
+				// A new task is tracked from its first event. That is its initial stop, or
+				// an exit event when exit_group killed a thread before it reported one
+				return InitializeProcess(activeProcesses, processId);
+			} else {
+				return *result;
+			}
+		}
+
+		void TraceProcesses(
+			std::vector<ProcessTraceState> &activeProcesses, bool &mainProcessExited) {
+			int status;
+			pid_t currentProcessId;
+
+			// The start of the program of the operation is not an access of the operation
+			bool isProgramStarted = false;
+
+			// A stopped process waits for something to continue it, say so once
+			bool isStopReported = false;
 
 			int eventCount = 0;
 			while (true) {
@@ -927,7 +974,17 @@ namespace Monitor::Linux {
 										FindProcess(activeProcesses, currentProcessId);
 									currentProcess.IsRunning = true;
 									currentProcess.InSystemCall = false;
-									m_eventListener.ProcessExec(currentProcessId);
+									if (currentProcessId == m_processId && !isProgramStarted)
+										isProgramStarted = true;
+									else
+										m_eventListener.ProcessExec(currentProcessId);
+									break;
+								}
+								case PTRACE_EVENT_STOP: {
+									// The first stop of a new process, which is now known, or
+									// the notice that a stopped one was continued
+									DebugTrace("PTRACE_EVENT_STOP");
+									FindProcess(activeProcesses, currentProcessId);
 									break;
 								}
 								case PTRACE_EVENT_EXIT: {
@@ -952,18 +1009,29 @@ namespace Monitor::Linux {
 
 							break;
 						}
-						case SIGSTOP: {
-							DebugTrace("SIGSTOP");
-
-							// Check if this is the signal that a child process has started
-							if (HasProcess(activeProcesses, currentProcessId)) {
-								// Tracee received or was stopped by a signal
-								// Restart the tracee with that signal
-								continueSignal = signal;
+						case SIGSTOP:
+						case SIGTSTP:
+						case SIGTTIN:
+						case SIGTTOU: {
+							if (((unsigned int)status >> 16) == PTRACE_EVENT_STOP) {
+								// The signal has stopped the process. It is left stopped and
+								// reports again when it is continued, which PTRACE_CONT would
+								// do right here.
+								DebugTrace("Group stop");
+								FindProcess(activeProcesses, currentProcessId);
+								continueRequest = PTRACE_LISTEN;
+								if (!isStopReported) {
+									isStopReported = true;
+									Log::Warning(
+										"Process {0} was stopped by signal {1} and waits to be "
+										"continued",
+										currentProcessId,
+										signal);
+								}
 							} else {
-								// Ignore the signal and initialize the new process
-								DebugTrace("Initialize Process");
-								InitializeProcess(activeProcesses, currentProcessId);
+								// The signal is on its way to the tracee, it stops once it
+								// is delivered
+								continueSignal = signal;
 							}
 
 							break;
@@ -986,7 +1054,7 @@ namespace Monitor::Linux {
 						// The tracee can be killed between the stop and the continue
 						if (errno != ESRCH)
 							throw std::runtime_error(
-								std::format("ptrace PTRACE_SYSCALL failed {0}", errno));
+								std::format("ptrace failed to continue a process {0}", errno));
 					}
 
 				} else if (WIFSIGNALED(status)) {

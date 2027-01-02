@@ -333,4 +333,118 @@ namespace Monitor::TestTarget {
 		(void)!read(done[0], &byte, 1);
 		return 0;
 	}
+
+	/// <summary>
+	/// Leave a process behind that is stopped when this one ends, and print its id
+	/// </summary>
+	export int LeaveBehindStopped() {
+		auto error = std::string();
+		auto child = fork();
+		if (child < 0) {
+			error = "fork failed";
+		} else if (child == 0) {
+			sleep(WaitForeverSeconds);
+			_exit(0);
+		} else {
+			int status = 0;
+			if (kill(child, SIGSTOP) != 0 || waitpid(child, &status, WUNTRACED) != child ||
+				!WIFSTOPPED(status))
+				error = "the child did not stop";
+			std::cout << child << std::endl;
+		}
+
+		return error.empty() ? 0 : Fail(error);
+	}
+
+	// The state of a process the way /proc/<pid>/stat has it: pid (name) state ...
+	char GetProcessState(pid_t processId) {
+		auto file = std::ifstream(std::format("/proc/{}/stat", processId));
+		auto content = std::string();
+		std::getline(file, content);
+		auto end = content.rfind(')');
+		return end != std::string::npos && end + 2 < content.size() ? content[end + 2] : '?';
+	}
+
+	// Wait for a byte of the other process, but not for ever
+	bool WaitForByte(int handle, int milliseconds) {
+		struct pollfd descriptor = {handle, POLLIN, 0};
+		char byte;
+		return poll(&descriptor, 1, milliseconds) == 1 && read(handle, &byte, 1) == 1;
+	}
+
+	// The child that is stopped. It answers every byte with a byte, which shows
+	// whether it runs.
+	[[noreturn]] void AnswerBytes(int request[2], int answer[2]) {
+		// A group of its own, with its parent outside of it. In a group with no parent
+		// outside, which the group of a build may be, the kernel drops every stop
+		// signal but SIGSTOP.
+		setpgid(0, 0);
+		close(request[1]);
+		close(answer[0]);
+		char byte;
+		while (read(request[0], &byte, 1) == 1)
+			(void)!write(answer[1], &byte, 1);
+		_exit(0);
+	}
+
+	/// <summary>
+	/// Stop a child with the signal and continue it. Checks that it stopped and ran
+	/// on and that this process, its parent, was told of both.
+	/// </summary>
+	export int StopChild(std::string_view signalName) {
+		int stopSignal = signalName == "SIGSTOP"   ? SIGSTOP
+						 : signalName == "SIGTSTP" ? SIGTSTP
+						 : signalName == "SIGTTIN" ? SIGTTIN
+						 : signalName == "SIGTTOU" ? SIGTTOU
+												   : 0;
+		const int StartLimit = WaitForeverSeconds * 1000;
+
+		// Long enough for a child that still runs to answer, and for its state to settle
+		const int StoppedWait = 200;
+
+		// A wait below that is never answered must not keep this program around
+		alarm(WaitForeverSeconds);
+
+		auto error = std::string();
+		int request[2];
+		int answer[2];
+		pid_t child = -1;
+		if (stopSignal == 0) {
+			error = "unknown signal";
+		} else if (pipe(request) != 0 || pipe(answer) != 0) {
+			error = "pipe failed";
+		} else if ((child = fork()) < 0) {
+			error = "fork failed";
+		} else if (child == 0) {
+			AnswerBytes(request, answer);
+		} else {
+			close(request[0]);
+			close(answer[1]);
+
+			int status = 0;
+			char byte = 0;
+			char state = '?';
+			if (write(request[1], &byte, 1) != 1 || !WaitForByte(answer[0], StartLimit)) {
+				error = "the child did not start";
+			} else if (kill(child, stopSignal) != 0 ||
+					   waitpid(child, &status, WUNTRACED) != child || !WIFSTOPPED(status) ||
+					   WSTOPSIG(status) != stopSignal) {
+				error = "the parent was not told that the child stopped";
+			} else if (write(request[1], &byte, 1) != 1 || WaitForByte(answer[0], StoppedWait)) {
+				error = "the child ran after it was stopped";
+			} else if ((state = GetProcessState(child)) != 'T' && state != 't') {
+				error = std::format("the state of the stopped child is {}", state);
+			} else if (kill(child, SIGCONT) != 0 || waitpid(child, &status, WCONTINUED) != child ||
+					   !WIFCONTINUED(status)) {
+				error = "the parent was not told that the child was continued";
+			} else if (!WaitForByte(answer[0], StartLimit)) {
+				error = "the child did not run on";
+			}
+
+			kill(child, SIGKILL);
+			waitpid(child, &status, 0);
+		}
+
+		return error.empty() ? 0 : Fail(error);
+	}
 }

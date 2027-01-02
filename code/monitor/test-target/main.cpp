@@ -75,6 +75,10 @@ int main(int argc, char **argv) {
 		return BadPointers();
 	if (mode == "leave-behind-thread-exec")
 		return LeaveBehindThreadExec();
+	if (mode == "leave-behind-stopped")
+		return LeaveBehindStopped();
+	if (mode == "stop-child")
+		return StopChild(argument);
 #endif
 
 	return Fail("unknown mode '" + mode + "'");

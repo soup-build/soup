@@ -55,6 +55,8 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `bad-pointers` | Linux. Calls every traced file system call with a pointer that cannot be read |
 | `leave-behind <count>` | Starts processes that are still running when it ends, and prints their ids. They end by themselves after a minute |
 | `leave-behind-thread-exec` | Linux. Leaves a process behind that was started by exec from a secondary thread |
+| `leave-behind-stopped` | Linux. Leaves a process behind that is stopped when it ends, and prints its id |
+| `stop-child <signal>` | Linux. Stops a child with `SIGSTOP`, `SIGTSTP`, `SIGTTIN` or `SIGTTOU`, checks that it stopped, continues it and checks that it ran on |
 | `children-exit-early` | Starts children that have ended by themselves when it ends |
 
 The test program asks whether `soup-monitor-test-started` exists before it does anything else, and whether `soup-monitor-test-starting` exists before `spawn` and `spawn-program` start a program. `VerifyNoRemainingEvents()` uses these to leave out what the system does to start a program.
