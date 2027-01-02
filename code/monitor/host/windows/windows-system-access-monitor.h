@@ -4,7 +4,7 @@
 
 namespace Monitor::Windows {
 	/// The monitor wrapper that maps Windows Detour events to the shared events
-	class WindowsSystemAccessMonitor : public IWindowsSystemMonitor {
+	export class WindowsSystemAccessMonitor : public IWindowsSystemMonitor {
 	private:
 		std::shared_ptr<ISystemAccessMonitor> _monitor;
 
@@ -878,16 +878,18 @@ namespace Monitor::Windows {
 			std::string_view existingFileName,
 			std::string_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileW(
 			std::wstring_view existingFileName,
 			std::wstring_view newFileName,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileExA(
@@ -895,8 +897,9 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t /*flags*/,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileExW(
@@ -904,8 +907,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t /*flags*/,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileTransactedA(
@@ -913,8 +917,9 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t /*flags*/,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileTransactedW(
@@ -922,8 +927,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t /*flags*/,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileWithProgressA(
@@ -931,8 +937,9 @@ namespace Monitor::Windows {
 			std::string_view newFileName,
 			uint32_t /*flags*/,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnMoveFileWithProgressW(
@@ -940,8 +947,9 @@ namespace Monitor::Windows {
 			std::wstring_view newFileName,
 			uint32_t /*flags*/,
 			bool result,
+			uint32_t error,
 			bool wasBlocked) override final {
-			TouchMoveFile(existingFileName, newFileName, result, wasBlocked);
+			TouchMoveFile(existingFileName, newFileName, result, error, wasBlocked);
 		}
 
 		void OnOpenEncryptedFileRawA(
@@ -1186,22 +1194,28 @@ namespace Monitor::Windows {
 				TouchFileRead(existingFileName, copiedKind, result, wasBlocked);
 				TouchFileWrite(newFileName, copiedKind, wasBlocked);
 			} else {
-				// There is one error for both names. When it can be about either of them they are
-				// reported as there, which at worst runs the operation again. A missing read is
-				// not an input, so that would lose one.
-				bool exists = error != ERROR_FILE_NOT_FOUND;
-				TouchFileRead(existingFileName, PathKind::Unknown, exists, wasBlocked);
-
-				// A copy that did not start wrote nothing, with any other error a part may have
-				// been written
-				if (IsCopyRefused(error))
-					TouchFileRead(newFileName, PathKind::Unknown, true, wasBlocked);
-				else if (!IsNotFound(error))
-					TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+				TouchFailedTransfer(existingFileName, newFileName, error);
 			}
 		}
 
-		static bool IsCopyRefused(uint32_t error) {
+		// A copy or a move that failed. There is one error for both names. When it can be about
+		// either of them they are reported as there, which at worst runs the operation again. A
+		// missing read is not an input, so that would lose one.
+		template <typename T>
+		void TouchFailedTransfer(T existingFileName, T newFileName, uint32_t error) {
+			bool exists = error != ERROR_FILE_NOT_FOUND;
+			TouchFileRead(existingFileName, PathKind::Unknown, exists, false);
+
+			// One that did not start wrote nothing, with any other error a part may have been
+			// written. A move to another volume is a copy, and does not start when the program
+			// did not allow that. Then nothing is known about the target.
+			if (IsTransferRefused(error))
+				TouchFileRead(newFileName, PathKind::Unknown, true, false);
+			else if (!IsNotFound(error) && error != ERROR_NOT_SAME_DEVICE)
+				TouchFileWrite(newFileName, PathKind::Unknown, false);
+		}
+
+		static bool IsTransferRefused(uint32_t error) {
 			return error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION ||
 				   error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS;
 		}
@@ -1222,13 +1236,15 @@ namespace Monitor::Windows {
 
 		// A move that worked is a rename, which takes what is below a directory along
 		template <typename T>
-		void TouchMoveFile(T existingFileName, T newFileName, bool result, bool wasBlocked) {
+		void TouchMoveFile(
+			T existingFileName, T newFileName, bool result, uint32_t error, bool wasBlocked) {
 			if (result) {
 				TouchFileRename(existingFileName, newFileName, wasBlocked);
-			} else {
-				// TODO: May want to check the last error for ERROR_FILE_NOT_FOUND
-				TouchFileRead(existingFileName, PathKind::Unknown, result, wasBlocked);
+			} else if (wasBlocked) {
+				TouchFileRead(existingFileName, PathKind::Unknown, false, wasBlocked);
 				TouchFileWrite(newFileName, PathKind::Unknown, wasBlocked);
+			} else {
+				TouchFailedTransfer(existingFileName, newFileName, error);
 			}
 		}
 

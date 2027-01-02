@@ -1173,16 +1173,20 @@ namespace Monitor::Windows {
 					auto existingFileName = ReadStringValue(message, offset);
 					auto newFileName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnMoveFileA(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnMoveFileA(
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::MoveFileW: {
 					auto existingFileName = ReadWStringValue(message, offset);
 					auto newFileName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
-					m_monitor->OnMoveFileW(existingFileName, newFileName, result, wasBlocked);
+					m_monitor->OnMoveFileW(
+						existingFileName, newFileName, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::MoveFileExA: {
@@ -1190,9 +1194,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadStringValue(message, offset);
 					auto flags = ReadUInt32Value(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnMoveFileExA(
-						existingFileName, newFileName, flags, result, wasBlocked);
+						existingFileName, newFileName, flags, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::MoveFileExW: {
@@ -1200,9 +1205,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadWStringValue(message, offset);
 					auto flags = ReadUInt32Value(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnMoveFileExW(
-						existingFileName, newFileName, flags, result, wasBlocked);
+						existingFileName, newFileName, flags, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::MoveFileTransactedA: {
@@ -1210,9 +1216,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadStringValue(message, offset);
 					auto flags = ReadUInt32Value(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnMoveFileTransactedA(
-						existingFileName, newFileName, flags, result, wasBlocked);
+						existingFileName, newFileName, flags, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::MoveFileTransactedW: {
@@ -1220,9 +1227,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadWStringValue(message, offset);
 					auto flags = ReadUInt32Value(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnMoveFileTransactedW(
-						existingFileName, newFileName, flags, result, wasBlocked);
+						existingFileName, newFileName, flags, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::MoveFileWithProgressA: {
@@ -1230,9 +1238,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadStringValue(message, offset);
 					auto flags = ReadUInt32Value(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnMoveFileWithProgressA(
-						existingFileName, newFileName, flags, result, wasBlocked);
+						existingFileName, newFileName, flags, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::MoveFileWithProgressW: {
@@ -1240,9 +1249,10 @@ namespace Monitor::Windows {
 					auto newFileName = ReadWStringValue(message, offset);
 					auto flags = ReadUInt32Value(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto error = ReadUInt32Value(message, offset);
 					auto wasBlocked = ReadBoolValue(message, offset);
 					m_monitor->OnMoveFileWithProgressW(
-						existingFileName, newFileName, flags, result, wasBlocked);
+						existingFileName, newFileName, flags, result, error, wasBlocked);
 					break;
 				}
 				case DetourEventType::OpenEncryptedFileRawA: {
