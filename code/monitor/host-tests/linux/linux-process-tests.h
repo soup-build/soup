@@ -755,6 +755,55 @@ namespace Monitor::Tests {
 			Platform::VerifyNothingAttached();
 		}
 
+		// The monitor starts the program of the operation, the operation did not
+		// read it. Looks at every event: the start of the program is what
+		// VerifyNoRemainingEvents leaves out.
+		// Linux only: it is the exec under ptrace that could be taken for an access.
+		// [[Fact]]
+		void Start_OwnProgram_IsNotReportedAsRead() {
+			auto result = m_context.Run({"exit", "0"});
+
+			result.VerifyExitCode(0);
+			result.VerifyNoEventContaining(m_context.GetTarget());
+			result.VerifyNoRemainingEvents();
+		}
+
+		// A stop signal stops a process until it is continued, and its parent is told
+		// of both. The monitor sees the stop first and must leave the process in it.
+		// SIGTSTP, SIGTTIN and SIGTTOU are sent with kill, which needs no terminal.
+		// Linux only: Windows has no stop signals.
+		// [[Theory]]
+		// [[InlineData("SIGSTOP")]]
+		// [[InlineData("SIGTSTP")]]
+		// [[InlineData("SIGTTIN")]]
+		// [[InlineData("SIGTTOU")]]
+		void Stop_Child_StaysStoppedUntilContinued(std::string stopSignal) {
+			auto result = m_context.Run({"stop-child", stopSignal});
+
+			Assert::AreEqual(std::string(), result.StandardError, "Verify stderr");
+			result.VerifyExitCode(0);
+			result.VerifyLogContaining("and waits to be continued");
+			result.VerifyNoRemainingEvents();
+			Platform::VerifyNothingAttached();
+		}
+
+		// A stopped process does not report anything until it is continued. The
+		// cleanup has to end it where it is, and the warning has to name it.
+		// Linux only: Windows has no stop signals.
+		// [[Fact]]
+		void LeftBehind_StoppedProcess_IsEndedAndReported() {
+			auto result = m_context.Run({"leave-behind-stopped"});
+
+			result.VerifyExitCode(0);
+			auto processIds = TestContext::ParseProcessIds(result.StandardOutput);
+			VerifyEqual((size_t)1, processIds.size(), "Verify one process was started");
+			TestContext::VerifyNotRunning(processIds);
+			result.VerifyLogContaining("1 process(es) of the operation had not exited");
+			result.VerifyLogContaining(std::format("({})", processIds[0]));
+			result.VerifyNoRemainingEvents();
+			Platform::VerifyNothingAttached();
+		}
+
 	private:
 		// The calls that take a directory and a name get the directory of the file,
 		// which the test program opens
@@ -1003,6 +1052,19 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "LeftBehind_ExecFromThread_IsEndedAndReported", [&]() {
 			testClass->LeftBehind_ExecFromThread_IsEndedAndReported();
+		});
+		state += RunMonitorTest(className, "Start_OwnProgram_IsNotReportedAsRead", [&]() {
+			testClass->Start_OwnProgram_IsNotReportedAsRead();
+		});
+		for (auto stopSignal : {"SIGSTOP", "SIGTSTP", "SIGTTIN", "SIGTTOU"}) {
+			state += RunMonitorTest(
+				className,
+				std::format("Stop_Child_StaysStoppedUntilContinued(\"{}\")", stopSignal),
+				[&]() { testClass->Stop_Child_StaysStoppedUntilContinued(stopSignal); });
+		}
+
+		state += RunMonitorTest(className, "LeftBehind_StoppedProcess_IsEndedAndReported", [&]() {
+			testClass->LeftBehind_StoppedProcess_IsEndedAndReported();
 		});
 		return state;
 	}

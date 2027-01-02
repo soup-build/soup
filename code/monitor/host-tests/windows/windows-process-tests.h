@@ -56,14 +56,6 @@ namespace Monitor::Tests {
 		// that one wait of Windows takes
 		static constexpr auto ChildrenTogetherCounts = std::to_array<const char *>({"8", "100"});
 
-		// Skips the transacted calls, the monitor reports a missing file as one that is
-		// there. Use GetFileAttributesCalls again when that is fixed.
-		static constexpr auto GetMissingFileAttributesCalls = std::to_array<const char *>(
-			{"GetFileAttributesA",
-			 "GetFileAttributesW",
-			 "GetFileAttributesExA",
-			 "GetFileAttributesExW"});
-
 		WindowsProcessTests(const TestContext &context)
 			: m_context(context) {
 		}
@@ -384,7 +376,7 @@ namespace Monitor::Tests {
 		}
 
 		// [[Theory]]
-		// [[MemberData(GetMissingFileAttributesCalls)]]
+		// [[MemberData(GetFileAttributesCalls)]]
 		void GetFileAttributes_Missing_IsReportedAsUnknown(const std::string &call) {
 			auto missing = m_context.GetFile("attributes-missing");
 			auto result = RunCall(1, {call, missing});
@@ -1088,7 +1080,10 @@ namespace Monitor::Tests {
 				testClass->GetFileAttributes_JunctionWithSeparator_IsReportedAsDirectory(call);
 			});
 		state += RunMonitorTheory(
-			className, "GetFileAttributes_Missing_IsReportedAsUnknown", WindowsProcessTests::GetMissingFileAttributesCalls, [&](const std::string &call) {
+			className,
+			"GetFileAttributes_Missing_IsReportedAsUnknown",
+			WindowsProcessTests::GetFileAttributesCalls,
+			[&](const std::string &call) {
 				testClass->GetFileAttributes_Missing_IsReportedAsUnknown(call);
 			});
 		state += RunMonitorTheory(

@@ -807,20 +807,18 @@ namespace Monitor::Windows {
 
 		void OnGetFileAttributesTransactedA(
 			std::string_view fileName,
-			uint32_t result,
+			bool result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			auto exists = result != INVALID_FILE_ATTRIBUTES;
-			TouchFileRead(fileName, ToPathKind(attributes), exists, wasBlocked);
+			TouchFileRead(fileName, ToPathKind(attributes), result, wasBlocked);
 		}
 
 		void OnGetFileAttributesTransactedW(
 			std::wstring_view fileName,
-			uint32_t result,
+			bool result,
 			uint32_t attributes,
 			bool wasBlocked) override final {
-			auto exists = result != INVALID_FILE_ATTRIBUTES;
-			TouchFileRead(fileName, ToPathKind(attributes), exists, wasBlocked);
+			TouchFileRead(fileName, ToPathKind(attributes), result, wasBlocked);
 		}
 
 		void OnGetFileBandwidthReservation(bool /*result*/) override final {
