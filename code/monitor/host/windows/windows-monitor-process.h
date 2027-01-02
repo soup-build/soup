@@ -60,6 +60,7 @@ namespace Monitor::Windows {
 
 		// Written by the worker thread, read once it has ended
 		bool m_isCleanupFailed;
+		bool m_isMessageLost;
 		std::atomic<bool> m_workerFailed;
 		std::exception_ptr m_workerException = nullptr;
 
@@ -124,6 +125,7 @@ namespace Monitor::Windows {
 			  m_hasAnyClients(false),
 			  m_isAbandoned(false),
 			  m_isCleanupFailed(false),
+			  m_isMessageLost(false),
 			  m_workerFailed(false),
 			  m_jobHandle(),
 			  m_threadHandle(),
@@ -450,6 +452,13 @@ namespace Monitor::Windows {
 						m_executable.ToString()));
 			}
 
+			// Recording what is known would leave out an input or an output
+			if (m_exitCode == 0 && m_isMessageLost) {
+				throw std::runtime_error(
+					"A process of the operation ended while it reported what it did, the files it "
+					"used are unknown");
+			}
+
 			// The monitor is in a state that should not exist, do not trust what it recorded.
 			// Last, so it does not hide an error of the program or one from above.
 			if (m_exitCode == 0 && m_isCleanupFailed) {
@@ -769,6 +778,7 @@ namespace Monitor::Windows {
 				// Read until the processes have ended and everything they sent is handled
 				const DWORD DrainMilliseconds = 10000;
 				ULONGLONG stopTime = 0;
+				auto outputTime = GetTickCount64();
 				auto isStopping = false;
 				while ((!isStopping || m_activeClientCount > 0) && !m_isAbandoned) {
 					// Wait for a client to connect, write to an open connection or disconnect
@@ -793,11 +803,6 @@ namespace Monitor::Windows {
 						isStopping = true;
 						stopTime = GetTickCount64();
 					} else if (error == WAIT_TIMEOUT) {
-						// The process hasn't done anything for awhile.
-						// Check for any standard output
-						// TODO: Look into using events or peeking
-						ReadAllAvailableStandardOutput();
-
 						// The connections of processes that have ended close by themselves
 						if (isStopping && GetTickCount64() - stopTime > DrainMilliseconds) {
 							throw std::runtime_error(
@@ -807,6 +812,15 @@ namespace Monitor::Windows {
 					} else {
 						throw std::runtime_error(
 							std::format("GetQueuedCompletionStatus failed: {}", error));
+					}
+
+					// Also while messages keep coming, a process that has filled the pipe of its
+					// output waits for this
+					// TODO: Look into using events or peeking
+					auto isQuiet = overlapped == nullptr && !isSuccess;
+					if (isQuiet || GetTickCount64() - outputTime >= timeoutMilliseconds) {
+						ReadAllAvailableStandardOutput();
+						outputTime = GetTickCount64();
 					}
 				}
 
@@ -962,6 +976,10 @@ namespace Monitor::Windows {
 				throw std::runtime_error(
 					std::format("DisconnectNamedPipe failed: {}", GetLastError()));
 			}
+
+			// The rest of a message never came. With a partial monitor no message is used.
+			if (!pipe.PartialContent.empty() && !m_partialMonitor)
+				m_isMessageLost = true;
 
 			pipe.IsConnected = false;
 			pipe.PartialContent.clear();

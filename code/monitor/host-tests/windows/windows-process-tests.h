@@ -677,6 +677,44 @@ namespace Monitor::Tests {
 			}
 		}
 
+		// The output is read while messages keep coming. The child fills the pipe and cannot
+		// end before that, and its parent never stops asking for a file.
+		// [[Fact]]
+		void OutputWhileBusy_IsRead() {
+			auto result = m_context.Run({"output-while-busy", m_context.GetFile("busy.txt")});
+
+			result.VerifyExitCode(0);
+			Assert::AreEqual<size_t>(
+				100000, result.StandardOutput.size(), "Verify all output is read");
+		}
+
+		// The start of a message says that there was an access, not which one.
+		// [[Fact]]
+		void MessageCutOff_FailsOperation() {
+			auto outcome = std::string();
+			try {
+				auto result = m_context.Run({"send-part", GetMonitorProcessId(), "0"});
+				outcome = "The run ended without an error\n" + result.Describe();
+			} catch (const std::runtime_error &error) {
+				outcome = error.what();
+			}
+
+			Assert::AreEqual(
+				std::string(
+					"A process of the operation ended while it reported what it did, the "
+					"files it used are unknown"),
+				outcome,
+				"Verify error");
+		}
+
+		// A program that failed has its own error, which must not be hidden.
+		// [[Fact]]
+		void MessageCutOff_ProgramFails_KeepsExitCode() {
+			auto result = m_context.Run({"send-part", GetMonitorProcessId(), "3"});
+
+			result.VerifyExitCode(3);
+		}
+
 		// A build runs many operations in one process, a handle that is left open by each
 		// adds up.
 		// [[Fact]]
@@ -694,11 +732,12 @@ namespace Monitor::Tests {
 			// The first run also opens what the process keeps
 			run();
 			auto before = GetHandleCount();
-			for (int i = 0; i < 3; i++)
+			for (int i = 0; i < 6; i++)
 				run();
 			auto after = GetHandleCount();
 
-			// Not exact, Windows opens some for itself. One pipe of each run would be six.
+			// Not exact, Windows opens some for itself. One handle that only the operation that
+			// works or only the one that fails leaves open would be six.
 			Assert::IsTrue(
 				after < before + 6, std::format("Verify handles {} to {}", before, after));
 		}
@@ -713,6 +752,10 @@ namespace Monitor::Tests {
 				false,
 				false,
 				&manager);
+		}
+
+		static std::string GetMonitorProcessId() {
+			return std::to_string(GetCurrentProcessId());
 		}
 
 		static DWORD GetHandleCount() {
@@ -1108,6 +1151,14 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "WriteThenTerminate_IsReported", [&]() {
 			testClass->WriteThenTerminate_IsReported();
+		});
+		state += RunMonitorTest(
+			className, "OutputWhileBusy_IsRead", [&]() { testClass->OutputWhileBusy_IsRead(); });
+		state += RunMonitorTest(className, "MessageCutOff_FailsOperation", [&]() {
+			testClass->MessageCutOff_FailsOperation();
+		});
+		state += RunMonitorTest(className, "MessageCutOff_ProgramFails_KeepsExitCode", [&]() {
+			testClass->MessageCutOff_ProgramFails_KeepsExitCode();
 		});
 		state += RunMonitorTest(className, "Connections_AreClosed", [&]() {
 			testClass->Connections_AreClosed();
