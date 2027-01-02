@@ -285,4 +285,234 @@ namespace Monitor::TestTarget {
 			return Fail("WaitForMultipleObjects failed");
 		return 0;
 	}
+
+	/// <summary>
+	/// Write the file and end without telling the monitor
+	/// </summary>
+	export int WriteThenTerminate(const char *path) {
+		auto result = WriteFile(path);
+		TerminateProcess(GetCurrentProcess(), (UINT)result);
+		return result;
+	}
+
+	/// <summary>
+	/// Write this many bytes to the standard output
+	/// </summary>
+	export int WriteOutput(int size) {
+		std::cout << std::string(size, 'x') << std::flush;
+		return std::cout.good() ? 0 : Fail("writing the output failed");
+	}
+
+	/// <summary>
+	/// Ask for a file over and over until a child has written more than fits in the pipe of
+	/// the standard output. Fails when the child cannot finish.
+	/// </summary>
+	export int OutputWhileBusy(const char *path) {
+		auto command = std::format("\"{}\" write-output 100000", GetSelf());
+		STARTUPINFOA startup = {};
+		startup.cb = sizeof(startup);
+		PROCESS_INFORMATION process = {};
+		if (!CreateProcessA(
+				nullptr,
+				command.data(),
+				nullptr,
+				nullptr,
+				TRUE,
+				0,
+				nullptr,
+				nullptr,
+				&startup,
+				&process))
+			return Fail("CreateProcess failed");
+
+		const ULONGLONG GiveUpMilliseconds = 10000;
+		auto start = GetTickCount64();
+		auto isEnded = false;
+		while (!isEnded && GetTickCount64() - start < GiveUpMilliseconds) {
+			GetFileAttributesA(path);
+			isEnded = WaitForSingleObject(process.hProcess, 10) == WAIT_OBJECT_0;
+		}
+
+		DWORD exitCode = 0;
+		if (!isEnded)
+			TerminateProcess(process.hProcess, 1);
+		GetExitCodeProcess(process.hProcess, &exitCode);
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
+		return isEnded ? static_cast<int>(exitCode) : Fail("the output of the child was not read");
+	}
+
+	/// <summary>
+	/// Connect to the monitor in the process with this id and send it a message that is
+	/// only a number. Then end with the exit code.
+	/// </summary>
+	int SendToMonitor(
+		const std::string &monitorProcessId, uint32_t type, uint32_t value, int exitCode) {
+		// The name ends with a number that only the monitor knows
+		auto prefix = std::format("monitor.{}.", monitorProcessId);
+		auto name = std::string();
+		WIN32_FIND_DATAA entry;
+		auto search = FindFirstFileA("\\\\.\\pipe\\*", &entry);
+		auto isFound = search != INVALID_HANDLE_VALUE;
+		while (isFound && name.empty()) {
+			if (std::string_view(entry.cFileName).starts_with(prefix))
+				name = std::format("\\\\.\\pipe\\{}", entry.cFileName);
+			isFound = FindNextFileA(search, &entry);
+		}
+		FindClose(search);
+		if (name.empty())
+			return Fail("the pipe of the monitor was not found");
+
+		if (!WaitNamedPipeA(name.c_str(), 1000))
+			return Fail("WaitNamedPipe failed");
+		auto pipe = CreateFileA(name.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+		if (pipe == INVALID_HANDLE_VALUE)
+			return Fail("opening the pipe failed");
+
+		// The type, the size of the content and the content
+		uint32_t message[] = {type, sizeof(value), value};
+		DWORD countWritten = 0;
+		auto isWritten = ::WriteFile(pipe, message, sizeof(message), &countWritten, nullptr);
+		CloseHandle(pipe);
+		return isWritten ? exitCode : Fail("writing to the pipe failed");
+	}
+
+	/// <summary>
+	/// Send the first part of a message and never the rest, MessageType::Part
+	/// </summary>
+	export int SendPart(const std::string &monitorProcessId, int exitCode) {
+		return SendToMonitor(monitorProcessId, 4, 0, exitCode);
+	}
+
+	/// <summary>
+	/// Say that a message could not be sent, MessageType::Shutdown
+	/// </summary>
+	export int SendFailure(const std::string &monitorProcessId, int exitCode) {
+		return SendToMonitor(monitorProcessId, 1, 1, exitCode);
+	}
+
+	/// <summary>
+	/// Start a child with a dll that does nothing in the place of the one of the monitor, so
+	/// it runs and never connects. Then end with the exit code.
+	/// </summary>
+	export int ChildNotMonitored(int exitCode) {
+		auto client = GetModuleHandleA("monitor-client.64.dll");
+		if (client == nullptr)
+			client = GetModuleHandleA("monitor-client.32.dll");
+		char clientPath[MAX_PATH];
+		char systemDirectory[MAX_PATH];
+		if (client == nullptr || GetModuleFileNameA(client, clientPath, MAX_PATH) == 0 ||
+			GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
+			return Fail("the dll of the monitor was not found");
+
+		// A dll that is in use can be renamed
+		auto original = std::string(clientPath) + ".original";
+		auto replacement = std::string(systemDirectory) + "\\version.dll";
+		if (!MoveFileA(clientPath, original.c_str()))
+			return Fail("renaming the dll of the monitor failed");
+		auto isReplaced = CopyFileA(replacement.c_str(), clientPath, TRUE);
+		auto result = isReplaced ? RunSelf("exit", "0") : Fail("replacing the dll failed");
+		::DeleteFileA(clientPath);
+		if (!MoveFileA(original.c_str(), clientPath))
+			result = Fail("restoring the dll of the monitor failed");
+		return result == 0 ? exitCode : result;
+	}
+
+	/// <summary>
+	/// Children that run one after the other
+	/// </summary>
+	export int ChildrenInTurn(int count) {
+		auto result = 0;
+		for (int i = 0; i < count && result == 0; i++)
+			result = RunSelf("exit", "0");
+		return result;
+	}
+
+	/// <summary>
+	/// Start children that only go on once all of them run their own code, so all of
+	/// them are there at the same time. Each then writes a file, the path with its number
+	/// added. Fails when a child ends before that.
+	/// </summary>
+	export int ChildrenTogether(int count, const std::string &path) {
+		// Not the working directory of the operation, see LeaveBehind: the monitor ends the
+		// children when there are too many
+		char systemDirectory[MAX_PATH];
+		if (GetSystemDirectoryA(systemDirectory, MAX_PATH) == 0)
+			return Fail("GetSystemDirectory failed");
+
+		auto name = std::format("monitor-test-target-{}", GetCurrentProcessId());
+		auto ready = CreateSemaphoreA(nullptr, 0, count, (name + "-ready").c_str());
+		auto go = CreateEventA(nullptr, TRUE, FALSE, (name + "-go").c_str());
+		if (ready == nullptr || go == nullptr)
+			return Fail("creating the semaphore or event failed");
+
+		auto children = std::vector<HANDLE>();
+		for (int i = 0; i < count; i++) {
+			auto command =
+				std::format("\"{}\" child-together {} \"{}{}\"", GetSelf(), name, path, i);
+			STARTUPINFOA startup = {};
+			startup.cb = sizeof(startup);
+			PROCESS_INFORMATION process = {};
+			if (!CreateProcessA(
+					nullptr,
+					command.data(),
+					nullptr,
+					nullptr,
+					FALSE,
+					0,
+					nullptr,
+					systemDirectory,
+					&startup,
+					&process))
+				return Fail("CreateProcess failed");
+			CloseHandle(process.hThread);
+			children.push_back(process.hProcess);
+		}
+
+		auto readyCount = 0;
+		while (readyCount < count) {
+			if (WaitForSingleObject(ready, 100) == WAIT_OBJECT_0) {
+				readyCount++;
+			} else {
+				// A child that is ready waits, so one that has ended never was
+				for (auto child : children) {
+					if (WaitForSingleObject(child, 0) == WAIT_OBJECT_0) {
+						return Fail(
+							std::format("a child ended when {} of {} ran", readyCount, count));
+					}
+				}
+			}
+		}
+
+		SetEvent(go);
+
+		auto result = 0;
+		for (auto child : children) {
+			DWORD exitCode = 0;
+			WaitForSingleObject(child, INFINITE);
+			GetExitCodeProcess(child, &exitCode);
+			CloseHandle(child);
+			if (exitCode != 0)
+				result = Fail(std::format("a child ended with {}", exitCode));
+		}
+
+		CloseHandle(ready);
+		CloseHandle(go);
+		return result;
+	}
+
+	/// <summary>
+	/// One child of the above, with the name of what its parent made
+	/// </summary>
+	export int ChildTogether(const std::string &name, const char *path) {
+		auto ready = OpenSemaphoreA(SEMAPHORE_MODIFY_STATE, FALSE, (name + "-ready").c_str());
+		auto go = OpenEventA(SYNCHRONIZE, FALSE, (name + "-go").c_str());
+		if (ready == nullptr || go == nullptr)
+			return Fail("opening the semaphore or event failed");
+
+		ReleaseSemaphore(ready, 1, nullptr);
+		if (WaitForSingleObject(go, WaitForeverSeconds * 1000) != WAIT_OBJECT_0)
+			return Fail("the other children did not start");
+		return WriteFile(path);
+	}
 }

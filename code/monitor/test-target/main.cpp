@@ -56,6 +56,24 @@ int main(int argc, char **argv) {
 #if defined(_WIN32)
 	if (mode == "windows-call")
 		return WindowsCall(argument, secondArgument, argc > 4 ? argv[4] : "");
+	if (mode == "write-terminate")
+		return WriteThenTerminate(argument);
+	if (mode == "output-while-busy")
+		return OutputWhileBusy(argument);
+	if (mode == "write-output")
+		return WriteOutput(std::atoi(argument));
+	if (mode == "send-part")
+		return SendPart(argument, std::atoi(secondArgument));
+	if (mode == "send-failure")
+		return SendFailure(argument, std::atoi(secondArgument));
+	if (mode == "child-not-monitored")
+		return ChildNotMonitored(std::atoi(argument));
+	if (mode == "children-together")
+		return ChildrenTogether(std::atoi(argument), secondArgument);
+	if (mode == "child-together")
+		return ChildTogether(argument, secondArgument);
+	if (mode == "children-in-turn")
+		return ChildrenInTurn(std::atoi(argument));
 #endif
 
 #if defined(__linux__)

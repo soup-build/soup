@@ -11,11 +11,19 @@ namespace Monitor::Windows {
 	/// A windows platform specific process executable using system
 	/// </summary>
 	export class WindowsMonitorProcessManager : public IMonitorProcessManager {
+	private:
+		// The most processes of one operation that can be connected at the same time. Far more
+		// than a build step runs, it stops one that starts processes without end.
+		static constexpr size_t DefaultMaxConnections = 1024;
+
+		size_t m_maxConnections;
+
 	public:
 		/// <summary>
 		/// Initializes a new instance of the <see cref='WindowsMonitorProcessManager'/> class.
 		/// </summary>
-		WindowsMonitorProcessManager() {
+		WindowsMonitorProcessManager(size_t maxConnections = DefaultMaxConnections)
+			: m_maxConnections(maxConnections) {
 		}
 
 		/// <summary>
@@ -40,7 +48,8 @@ namespace Monitor::Windows {
 				enableAccessChecks,
 				partialMonitor,
 				std::move(allowedReadAccess),
-				std::move(allowedWriteAccess));
+				std::move(allowedWriteAccess),
+				m_maxConnections);
 		}
 	};
 }

@@ -58,6 +58,15 @@ The script builds the two packages below and runs the tests. On Windows it also 
 | `leave-behind-stopped` | Linux. Leaves a process behind that is stopped when it ends, and prints its id |
 | `stop-child <signal>` | Linux. Stops a child with `SIGSTOP`, `SIGTSTP`, `SIGTTIN` or `SIGTTOU`, checks that it stopped, continues it and checks that it ran on |
 | `children-exit-early` | Starts children that have ended by themselves when it ends |
+| `children-together <count> <path>` | Windows. Starts children that wait until all of them run and then each write a file, the path with its number added. Exit code 2 when a child ends before that |
+| `child-together <name> <path>` | Windows. One child of `children-together` |
+| `children-in-turn <count>` | Windows. Starts children one after the other |
+| `write-terminate <file>` | Windows. Writes the file and ends with `TerminateProcess`, so the monitor is not told |
+| `output-while-busy <path>` | Windows. Asks for the path until a child has written more than the pipe of the output holds. Exit code 2 when the child cannot finish |
+| `write-output <size>` | Windows. Writes this many bytes to the output |
+| `send-part <process id> <exit code>` | Windows. Sends the monitor in that process the first part of a message and never the rest |
+| `send-failure <process id> <exit code>` | Windows. Tells the monitor in that process that a message could not be sent |
+| `child-not-monitored <exit code>` | Windows. Starts a child that runs without the dll of the monitor |
 
 The test program asks whether `soup-monitor-test-started` exists before it does anything else, and whether `soup-monitor-test-starting` exists before `spawn` and `spawn-program` start a program. `VerifyNoRemainingEvents()` uses these to leave out what the system does to start a program.
 
@@ -84,6 +93,7 @@ A test for a fix should fail without the fix. Check that by reverting the fix lo
 
 ## Not covered
 
+- The limit of 1024 connected processes with that many processes. The tests of the limit set a lower one.
 - A failure between the start of the child process and the start of tracing, and a process that cannot be ended within the time limit. Both need a way to make the monitor fail on purpose.
 - The race in which a process that had ended by itself is described before its exit was seen. It cannot be forced from outside the monitor.
 - What only the Windows monitor does: `CopyFile` and `MoveFile`, delete on close, `SearchPath` and access checks.

@@ -52,6 +52,10 @@ namespace Monitor::Tests {
 			 "GetFileAttributesTransactedA",
 			 "GetFileAttributesTransactedW"});
 
+		// More than the connections the monitor starts with, and more than the 64 handles
+		// that one wait of Windows takes
+		static constexpr auto ChildrenTogetherCounts = std::to_array<const char *>({"8", "100"});
+
 		WindowsProcessTests(const TestContext &context)
 			: m_context(context) {
 		}
@@ -589,7 +593,204 @@ namespace Monitor::Tests {
 			result.VerifyExitCode(0);
 		}
 
+		// Every process stays connected until it ends. One that finds no free connection
+		// waits for ten seconds and then ends before it runs any of its own code, so the
+		// children here only go on once all of them run.
+		// [[Theory]]
+		// [[MemberData(ChildrenTogetherCounts)]]
+		void ChildrenTogether_AreAllReported(const std::string &count) {
+			auto path = m_context.GetFile(std::format("together-{}-", count));
+
+			auto result = m_context.Run({"children-together", count, path});
+
+			result.VerifyExitCode(0);
+			for (int i = 0; i < std::stoi(count); i++)
+				result.VerifyEvent(std::format("write: {}{}", path, i));
+			result.VerifyNoLogContaining("had not exited");
+		}
+
+		// The main process counts too: with seven children the limit is reached and not
+		// passed.
+		// [[Fact]]
+		void ConnectionLimit_Reached_Succeeds() {
+			auto path = m_context.GetFile("limit-reached-");
+
+			auto result = RunWithConnectionLimit(8, {"children-together", "7", path});
+
+			result.VerifyExitCode(0);
+			for (int i = 0; i < 7; i++)
+				result.VerifyEvent(std::format("write: {}{}", path, i));
+		}
+
+		// A process that cannot be followed must fail the operation. It must not be left
+		// waiting, or run without being seen.
+		// [[Fact]]
+		void ConnectionLimit_Passed_FailsOperation() {
+			auto path = m_context.GetFile("limit-passed-");
+
+			auto outcome = std::string();
+			try {
+				auto result = RunWithConnectionLimit(8, {"children-together", "8", path});
+				outcome = "The run ended without an error\n" + result.Describe();
+			} catch (const std::runtime_error &error) {
+				outcome = error.what();
+			}
+
+			Assert::AreEqual(
+				std::string("The operation has more than 8 processes running at the same time, the "
+							"monitor cannot follow more"),
+				outcome,
+				"Verify error names the limit");
+			Assert::IsFalse(m_context.Exists("limit-passed-0"), "Verify children did not go on");
+
+			// The failed operation leaves nothing behind for the next one
+			auto next = m_context.GetFile("limit-passed-next.txt");
+			m_context.Run({"write", next}).VerifyEvent("write: " + next);
+		}
+
+		// The limit is on processes at the same time, one that has ended makes room.
+		// [[Fact]]
+		void ConnectionLimit_ChildrenInTurn_DoNotAddUp() {
+			auto result = RunWithConnectionLimit(2, {"children-in-turn", "10"});
+
+			result.VerifyExitCode(0);
+		}
+
+		// What a process sent is handled also when it ends without a word. It races with the
+		// end of the operation, so repeat to catch it.
+		// [[Fact]]
+		void WriteThenTerminate_IsReported() {
+			auto file = m_context.GetFile("write-terminate.txt");
+			for (int i = 0; i < 20; i++) {
+				auto result = m_context.Run({"write-terminate", file});
+
+				result.VerifyExitCode(0);
+				result.VerifyEvent("write: " + file);
+			}
+		}
+
+		// The output is read while messages keep coming. The child fills the pipe and cannot
+		// end before that, and its parent never stops asking for a file.
+		// [[Fact]]
+		void OutputWhileBusy_IsRead() {
+			auto result = m_context.Run({"output-while-busy", m_context.GetFile("busy.txt")});
+
+			result.VerifyExitCode(0);
+			Assert::AreEqual<size_t>(
+				100000, result.StandardOutput.size(), "Verify all output is read");
+		}
+
+		// The start of a message says that there was an access, not which one.
+		// [[Fact]]
+		void MessageCutOff_FailsOperation() {
+			VerifyFails(
+				{"send-part", GetMonitorProcessId(), "0"},
+				"A process of the operation ended while it reported what it did, the files it "
+				"used are unknown");
+		}
+
+		// A program that failed has its own error, which must not be hidden.
+		// [[Fact]]
+		void MessageCutOff_ProgramFails_KeepsExitCode() {
+			auto result = m_context.Run({"send-part", GetMonitorProcessId(), "3"});
+
+			result.VerifyExitCode(3);
+		}
+
+		// A process says at its end that something it did could not be sent.
+		// [[Fact]]
+		void MessageNotSent_FailsOperation() {
+			VerifyFails(
+				{"send-failure", GetMonitorProcessId(), "0"},
+				"A process of the operation could not report what it did, the files it used are "
+				"unknown");
+		}
+
+		// [[Fact]]
+		void MessageNotSent_ProgramFails_KeepsExitCode() {
+			auto result = m_context.Run({"send-failure", GetMonitorProcessId(), "3"});
+
+			result.VerifyExitCode(3);
+		}
+
+		// The main program is monitored and a process it starts is not.
+		// [[Fact]]
+		void ChildNotMonitored_FailsOperation() {
+			VerifyFails(
+				{"child-not-monitored", "0"},
+				"A process that the operation started could not be monitored, the files it used "
+				"are unknown");
+		}
+
+		// [[Fact]]
+		void ChildNotMonitored_ProgramFails_KeepsExitCode() {
+			auto result = m_context.Run({"child-not-monitored", "3"});
+
+			result.VerifyExitCode(3);
+		}
+
+		// A build runs many operations in one process, a handle that is left open by each
+		// adds up.
+		// [[Fact]]
+		void Connections_AreClosed() {
+			auto path = m_context.GetFile("closed-");
+			auto run = [&]() {
+				m_context.Run({"children-together", "8", path}).VerifyExitCode(0);
+				try {
+					RunWithConnectionLimit(4, {"children-together", "8", path});
+				} catch (const std::runtime_error &) {
+					// This is the error of the limit, which has a test of its own
+				}
+			};
+
+			// The first run also opens what the process keeps
+			run();
+			auto before = GetHandleCount();
+			for (int i = 0; i < 6; i++)
+				run();
+			auto after = GetHandleCount();
+
+			// Not exact, Windows opens some for itself. One handle that only the operation that
+			// works or only the one that fails leaves open would be six.
+			Assert::IsTrue(
+				after < before + 6, std::format("Verify handles {} to {}", before, after));
+		}
+
 	private:
+		RunResult RunWithConnectionLimit(size_t limit, std::vector<std::string> arguments) const {
+			auto manager = Monitor::Windows::WindowsMonitorProcessManager(limit);
+			return m_context.Run(
+				m_context.GetTarget(),
+				m_context.GetFile(""),
+				std::move(arguments),
+				false,
+				false,
+				&manager);
+		}
+
+		void VerifyFails(std::vector<std::string> arguments, const std::string &expected) const {
+			auto outcome = std::string();
+			try {
+				auto result = m_context.Run(std::move(arguments));
+				outcome = "The run ended without an error\n" + result.Describe();
+			} catch (const std::runtime_error &error) {
+				outcome = error.what();
+			}
+
+			Assert::AreEqual(expected, outcome, "Verify error");
+		}
+
+		static std::string GetMonitorProcessId() {
+			return std::to_string(GetCurrentProcessId());
+		}
+
+		static DWORD GetHandleCount() {
+			DWORD result = 0;
+			Assert::IsTrue(
+				GetProcessHandleCount(GetCurrentProcess(), &result), "Verify handles are counted");
+			return result;
+		}
+
 		std::string MakeDirectory(const std::string &name) const {
 			std::filesystem::create_directory(m_context.GetRoot() / name);
 			return m_context.GetFile(name);
@@ -963,6 +1164,45 @@ namespace Monitor::Tests {
 		});
 		state += RunMonitorTest(className, "NotMonitored_PartialMonitor_IsAllowed", [&]() {
 			testClass->NotMonitored_PartialMonitor_IsAllowed();
+		});
+		state += RunMonitorTheory(
+			className, "ChildrenTogether_AreAllReported", WindowsProcessTests::ChildrenTogetherCounts, [&](const std::string &count) {
+				testClass->ChildrenTogether_AreAllReported(count);
+			});
+		state += RunMonitorTest(className, "ConnectionLimit_Reached_Succeeds", [&]() {
+			testClass->ConnectionLimit_Reached_Succeeds();
+		});
+		state += RunMonitorTest(className, "ConnectionLimit_Passed_FailsOperation", [&]() {
+			testClass->ConnectionLimit_Passed_FailsOperation();
+		});
+		state += RunMonitorTest(className, "ConnectionLimit_ChildrenInTurn_DoNotAddUp", [&]() {
+			testClass->ConnectionLimit_ChildrenInTurn_DoNotAddUp();
+		});
+		state += RunMonitorTest(className, "WriteThenTerminate_IsReported", [&]() {
+			testClass->WriteThenTerminate_IsReported();
+		});
+		state += RunMonitorTest(
+			className, "OutputWhileBusy_IsRead", [&]() { testClass->OutputWhileBusy_IsRead(); });
+		state += RunMonitorTest(className, "MessageCutOff_FailsOperation", [&]() {
+			testClass->MessageCutOff_FailsOperation();
+		});
+		state += RunMonitorTest(className, "MessageCutOff_ProgramFails_KeepsExitCode", [&]() {
+			testClass->MessageCutOff_ProgramFails_KeepsExitCode();
+		});
+		state += RunMonitorTest(className, "MessageNotSent_FailsOperation", [&]() {
+			testClass->MessageNotSent_FailsOperation();
+		});
+		state += RunMonitorTest(className, "MessageNotSent_ProgramFails_KeepsExitCode", [&]() {
+			testClass->MessageNotSent_ProgramFails_KeepsExitCode();
+		});
+		state += RunMonitorTest(className, "ChildNotMonitored_FailsOperation", [&]() {
+			testClass->ChildNotMonitored_FailsOperation();
+		});
+		state += RunMonitorTest(className, "ChildNotMonitored_ProgramFails_KeepsExitCode", [&]() {
+			testClass->ChildNotMonitored_ProgramFails_KeepsExitCode();
+		});
+		state += RunMonitorTest(className, "Connections_AreClosed", [&]() {
+			testClass->Connections_AreClosed();
 		});
 		return state;
 	}

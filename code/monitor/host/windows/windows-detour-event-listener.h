@@ -22,12 +22,27 @@ namespace Monitor::Windows {
 		// Input
 		std::shared_ptr<IWindowsSystemMonitor> m_monitor;
 
+		// The processes that were started with the client in them, each has to connect
+		std::vector<DWORD> m_startedProcessIds;
+		bool m_hasClientError = false;
+
 	public:
 		/// <summary>
 		/// Initializes a new instance of the <see cref='EventListener'/> class.
 		/// </summary>
 		WindowsDetourEventListener(std::shared_ptr<IWindowsSystemMonitor> monitor)
 			: m_monitor(std::move(monitor)) {
+		}
+
+		const std::vector<DWORD> &GetStartedProcessIds() const {
+			return m_startedProcessIds;
+		}
+
+		/// <summary>
+		/// A client said that it could not report everything its process did
+		/// </summary>
+		bool HasClientError() const {
+			return m_hasClientError;
 		}
 
 		void LogError(std::string_view message) {
@@ -50,11 +65,13 @@ namespace Monitor::Windows {
 				}
 				case MessageType::Shutdown: {
 					auto hadError = ReadBoolValue(message, offset);
+					m_hasClientError = m_hasClientError || hadError;
 					m_monitor->OnShutdown(hadError);
 					break;
 				}
 				case MessageType::Error: {
 					auto errorMessage = ReadStringValue(message, offset);
+					m_hasClientError = true;
 					m_monitor->OnError(errorMessage);
 					break;
 				}
@@ -700,6 +717,9 @@ namespace Monitor::Windows {
 					auto wasDetoured = ReadBoolValue(message, offset);
 					auto applicationName = ReadStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto processId = ReadUInt32Value(message, offset);
+					if (wasDetoured && result)
+						m_startedProcessIds.push_back(processId);
 					m_monitor->OnCreateProcessA(wasDetoured, applicationName, result);
 					break;
 				}
@@ -707,6 +727,9 @@ namespace Monitor::Windows {
 					auto wasDetoured = ReadBoolValue(message, offset);
 					auto applicationName = ReadWStringValue(message, offset);
 					auto result = ReadBoolValue(message, offset);
+					auto processId = ReadUInt32Value(message, offset);
+					if (wasDetoured && result)
+						m_startedProcessIds.push_back(processId);
 					m_monitor->OnCreateProcessW(wasDetoured, applicationName, result);
 					break;
 				}
